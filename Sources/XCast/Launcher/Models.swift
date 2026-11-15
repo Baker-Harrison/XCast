@@ -74,6 +74,13 @@ struct ItemDetail {
     var metadata: [(label: String, value: String)] = []
 }
 
+/// How a result row is drawn.
+enum ItemStyle {
+    case standard
+    /// A large two-sided card: the expression on the left, the answer on the right.
+    case calculation(expression: String, expressionCaption: String, resultCaption: String)
+}
+
 /// A row in the launcher list.
 struct ResultItem: Identifiable {
     let id: String
@@ -84,6 +91,7 @@ struct ResultItem: Identifiable {
     /// Additional strings the item should be findable by.
     var keywords: [String] = []
     var detail: ItemDetail?
+    var style: ItemStyle = .standard
     /// The first action runs on ↵, the second on ⌘↵.
     var actions: [ItemAction]
 

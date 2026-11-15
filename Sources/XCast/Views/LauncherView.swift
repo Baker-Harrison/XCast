@@ -151,6 +151,16 @@ struct ResultRow: View {
     var compact = false
 
     var body: some View {
+        if case let .calculation(expression, expressionCaption, resultCaption) = item.style, !compact {
+            CalculationCard(expression: expression, result: item.title,
+                            expressionCaption: expressionCaption, resultCaption: resultCaption,
+                            isSelected: isSelected)
+        } else {
+            standardRow
+        }
+    }
+
+    private var standardRow: some View {
         HStack(spacing: 10) {
             IconView(icon: item.icon, size: 22)
             Text(item.title)
@@ -178,6 +188,61 @@ struct ResultRow: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isSelected ? Color.primary.opacity(0.11) : Color.clear)
         )
+    }
+}
+
+/// The calculator result: expression → answer, big enough to spot at a glance.
+struct CalculationCard: View {
+    let expression: String
+    let result: String
+    let expressionCaption: String
+    let resultCaption: String
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            side(text: expression, caption: expressionCaption, weight: .regular, primary: false)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 44)
+            side(text: result, caption: resultCaption, weight: .semibold, primary: true)
+        }
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+        .frame(height: 104)
+        .background(cardBackground)
+        .overlay(cardBorder)
+        .padding(.vertical, 2)
+    }
+
+    private func side(text: String, caption: String, weight: Font.Weight, primary: Bool) -> some View {
+        VStack(spacing: 8) {
+            Text(text)
+                .font(.system(size: 30, weight: weight, design: .rounded))
+                .foregroundStyle(primary ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+                .textSelection(.enabled)
+            Text(caption)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.primary.opacity(0.07)))
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var cardBackground: some View {
+        let fill: Color = isSelected ? Color.orange.opacity(0.16) : Color.primary.opacity(0.05)
+        return RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill)
+    }
+
+    private var cardBorder: some View {
+        let stroke: Color = isSelected ? Color.orange.opacity(0.55) : Color.primary.opacity(0.08)
+        return RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(stroke, lineWidth: 1)
     }
 }
 

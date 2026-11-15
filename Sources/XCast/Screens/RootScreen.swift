@@ -167,11 +167,16 @@ final class RootScreen: LauncherScreen {
 
     private func calculatorItem(_ calc: Calculation) -> ResultItem {
         let subtitle: String
+        let style: ItemStyle
         switch calc.kind {
-        case .arithmetic: subtitle = calc.input
-        case .conversion(let from, let to): subtitle = "\(calc.input) (\(from) → \(to))"
+        case .arithmetic:
+            subtitle = calc.input
+            style = .calculation(expression: calc.input, expressionCaption: "Expression", resultCaption: "Result")
+        case .conversion(let from, let to):
+            subtitle = "\(calc.input) (\(from) → \(to))"
+            style = .calculation(expression: calc.input, expressionCaption: from, resultCaption: to)
         }
-        return ResultItem(id: "calculator", title: calc.formatted, subtitle: subtitle,
+        var item = ResultItem(id: "calculator", title: calc.formatted, subtitle: subtitle,
                           icon: .symbol("equal.square.fill", .orange), accessory: "Calculator",
                           actions: [
                             ItemAction("Copy Answer", symbol: "doc.on.doc") { vm in
@@ -181,6 +186,8 @@ final class RootScreen: LauncherScreen {
                             CommonActions.copy(calc.formatted, title: "Copy Answer with Units", shortcut: .commandShift("c")),
                             CommonActions.copy("\(calc.input) = \(calc.formatted)", title: "Copy Equation", shortcut: .commandShift("e"))
                           ])
+        item.style = style
+        return item
     }
 
     private func fileItem(path: String, id: String) -> ResultItem {
