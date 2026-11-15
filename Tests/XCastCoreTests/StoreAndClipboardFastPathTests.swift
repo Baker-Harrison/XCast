@@ -1,0 +1,30 @@
+import XCTest
+@testable import XCastCore
+
+final class ClipboardFastPathTests: XCTestCase {
+    func testVisibleContentMatchesTrimming() {
+        for s in ["", " ", "\n\t ", "\u{00A0}", "\u{2028}", "a", "  a  ", "\u{200B}", "é", " \n x"] {
+            XCTAssertEqual(ClipboardHistory.hasVisibleContent(s), !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, s.debugDescription)
+        }
+    }
+
+    func testLimitMatchesCount() {
+        let max = ClipboardHistory.maxTextLength
+        for s in [String(repeating: "a", count: max), String(repeating: "a", count: max + 1),
+                  String(repeating: "é", count: max), String(repeating: "é", count: max + 1),
+                  String(repeating: "👨‍👩‍👧", count: max / 4), "short"] {
+            XCTAssertEqual(ClipboardHistory.fitsLimit(s), s.count <= max)
+        }
+    }
+}
+
+final class BackgroundSaveTests: XCTestCase {
+    func testCoalescedBackgroundSaveWritesLatestValue() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = JSONFileStore(directory: dir)
+        for i in 0..<50 { store.saveInBackground([i], to: "x.json") }
+        JSONFileStore.flushPendingWrites()
+        XCTAssertEqual(store.load([Int].self, from: "x.json"), [49])
+    }
+}

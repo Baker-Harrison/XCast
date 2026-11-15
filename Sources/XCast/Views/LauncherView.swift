@@ -137,7 +137,7 @@ struct ResultListView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
             }
-            .onChange(of: viewModel.selectedID) { id in
+            .onChange(of: viewModel.selectedID) { _, id in
                 guard let id else { return }
                 proxy.scrollTo(id)
             }
@@ -151,11 +151,15 @@ struct ResultRow: View {
     var compact = false
 
     var body: some View {
-        if case let .calculation(expression, expressionCaption, resultCaption) = item.style, !compact {
+        switch item.style {
+        case let .calculation(expression, expressionCaption, resultCaption) where !compact:
             CalculationCard(expression: expression, result: item.title,
                             expressionCaption: expressionCaption, resultCaption: resultCaption,
                             isSelected: isSelected)
-        } else {
+        case let .metric(value, caption, symbol, color) where !compact:
+            MetricCard(value: value, caption: caption, title: item.title, subtitle: item.subtitle,
+                       symbol: symbol, color: color, isSelected: isSelected)
+        default:
             standardRow
         }
     }
@@ -243,6 +247,56 @@ struct CalculationCard: View {
     private var cardBorder: some View {
         let stroke: Color = isSelected ? Color.orange.opacity(0.55) : Color.primary.opacity(0.08)
         return RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(stroke, lineWidth: 1)
+    }
+}
+
+/// One headline number from a module (System Monitor's CPU, battery…).
+struct MetricCard: View {
+    let value: String
+    let caption: String
+    let title: String
+    let subtitle: String?
+    let symbol: String
+    let color: Color
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 16) {
+            IconView(icon: .symbol(symbol, color), size: 44)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 12)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(value)
+                    .font(.system(size: 30, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text(caption)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity)
+        .frame(height: 84)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isSelected ? color.opacity(0.16) : Color.primary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isSelected ? color.opacity(0.55) : Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .padding(.vertical, 2)
     }
 }
 

@@ -3,10 +3,13 @@ import Combine
 import ServiceManagement
 import SwiftUI
 import XCastCore
+import XCastKit
 
-enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, snippets, quickLinks, scripts, about
-    var id: String { rawValue }
+enum SettingsTab: Hashable {
+    case general, snippets, quickLinks, scripts, permissions, about
+    case module(String)
+
+    static let builtIn: [SettingsTab] = [.general, .snippets, .quickLinks, .scripts]
 
     var title: String {
         switch self {
@@ -14,23 +17,39 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .snippets: return "Snippets"
         case .quickLinks: return "Quick Links"
         case .scripts: return "Scripts"
+        case .permissions: return "Permissions"
         case .about: return "About"
+        case .module(let id): return id
         }
     }
 
     var symbol: String {
         switch self {
-        case .general: return "gearshape"
+        case .general: return "gearshape.fill"
         case .snippets: return "text.quote"
         case .quickLinks: return "link"
-        case .scripts: return "terminal"
-        case .about: return "info.circle"
+        case .scripts: return "terminal.fill"
+        case .permissions: return "hand.raised.fill"
+        case .about: return "info.circle.fill"
+        case .module: return "square.grid.2x2.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .general: return .gray
+        case .snippets: return .purple
+        case .quickLinks: return .teal
+        case .scripts: return .indigo
+        case .permissions: return .blue
+        case .about: return .gray
+        case .module: return .accentColor
         }
     }
 }
 
 final class SettingsState: ObservableObject {
-    @Published var tab: SettingsTab = .general
+    @Published var tab: SettingsTab? = .general
 }
 
 /// Hosts the settings window.
@@ -51,12 +70,18 @@ final class SettingsWindowController {
                                     snippets: environment.snippets,
                                     quickLinks: environment.quickLinks,
                                     scripts: environment.scripts,
+                                    registry: environment.modules,
                                     state: state)
             let hosting = NSHostingController(rootView: root)
+            // The window sizes itself; letting SwiftUI drive the window size from its content
+            // makes grouped Forms re-lay out in a loop.
+            hosting.sizingOptions = []
             let window = NSWindow(contentViewController: hosting)
             window.title = "XCast Settings"
-            window.styleMask = [.titled, .closable, .miniaturizable]
-            window.setContentSize(NSSize(width: 760, height: 520))
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+            window.toolbarStyle = .unified
+            window.setContentSize(NSSize(width: 900, height: 620))
+            window.contentMinSize = NSSize(width: 820, height: 520)
             window.isReleasedWhenClosed = false
             window.center()
             self.window = window
@@ -72,28 +97,91 @@ struct SettingsView: View {
     @ObservedObject var snippets: SnippetStore
     @ObservedObject var quickLinks: QuickLinkStore
     @ObservedObject var scripts: ScriptCommandStore
+    @ObservedObject var registry: ModuleRegistry
     @ObservedObject var state: SettingsState
 
     var body: some View {
-        TabView(selection: $state.tab) {
-            GeneralSettingsView(settings: settings, clipboard: environment.clipboard)
-                .tabItem { Label(SettingsTab.general.title, systemImage: SettingsTab.general.symbol) }
-                .tag(SettingsTab.general)
-            SnippetSettingsView(store: snippets, settings: settings)
-                .tabItem { Label(SettingsTab.snippets.title, systemImage: SettingsTab.snippets.symbol) }
-                .tag(SettingsTab.snippets)
-            QuickLinkSettingsView(store: quickLinks)
-                .tabItem { Label(SettingsTab.quickLinks.title, systemImage: SettingsTab.quickLinks.symbol) }
-                .tag(SettingsTab.quickLinks)
-            ScriptSettingsView(settings: settings, scripts: scripts)
-                .tabItem { Label(SettingsTab.scripts.title, systemImage: SettingsTab.scripts.symbol) }
-                .tag(SettingsTab.scripts)
-            AboutView()
-                .tabItem { Label(SettingsTab.about.title, systemImage: SettingsTab.about.symbol) }
-                .tag(SettingsTab.about)
+        NavigationSplitView {
+            List(selection: $state.tab) {
+                Section {
+                    ForEach(SettingsTab.builtIn, id: \.self) { tab in
+                        SidebarLabel(title: tab.title, symbol: tab.symbol, color: tab.color).tag(tab)
+                    }
+                }
+                Section("Modules") {
+                    ForEach(registry.modules, id: \.id) { module in
+                        let info = MainActor.assumeIsolated { (module.id, module.name, module.symbol, module.color) }
+                        SidebarLabel(title: info.1, symbol: info.2, color: info.3,
+                                     dimmed: !registry.enabledIDs.contains(info.0))
+                            .tag(SettingsTab.module(info.0))
+                    }
+                }
+                Section {
+                    SidebarLabel(title: "Permissions", symbol: SettingsTab.permissions.symbol, color: .blue)
+                        .tag(SettingsTab.permissions)
+                    SidebarLabel(title: "About", symbol: SettingsTab.about.symbol, color: .gray)
+                        .tag(SettingsTab.about)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 200, ideal: 215, max: 260)
+        } detail: {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .padding(20)
-        .frame(width: 760, height: 520)
+        .frame(minWidth: 820, minHeight: 520)
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch state.tab ?? .general {
+        case .general:
+            GeneralSettingsView(settings: settings, clipboard: environment.clipboard)
+                .navigationTitle("General")
+        case .snippets:
+            SnippetSettingsView(store: snippets, settings: settings).padding(20)
+                .navigationTitle("Snippets")
+        case .quickLinks:
+            QuickLinkSettingsView(store: quickLinks).padding(20)
+                .navigationTitle("Quick Links")
+        case .scripts:
+            ScriptSettingsView(settings: settings, scripts: scripts).padding(20)
+                .navigationTitle("Scripts")
+        case .permissions:
+            PermissionsSettingsView(registry: registry)
+                .navigationTitle("Permissions")
+        case .about:
+            AboutView(registry: registry)
+                .navigationTitle("About")
+        case .module(let id):
+            if let module = registry.modules.first(where: { m in MainActor.assumeIsolated { m.id } == id }) {
+                ModulePageView(module: module, registry: registry)
+                    .id(id)
+            }
+        }
+    }
+}
+
+/// A sidebar row with a small coloured icon, like System Settings.
+struct SidebarLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    var dimmed = false
+
+    var body: some View {
+        Label {
+            Text(title).foregroundStyle(dimmed ? .secondary : .primary)
+        } icon: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(color.gradient)
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+            .frame(width: 22, height: 22)
+            .opacity(dimmed ? 0.45 : 1)
+        }
     }
 }
 
@@ -103,7 +191,6 @@ struct GeneralSettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var clipboard: ClipboardMonitor
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var accessibilityGranted = Permissions.isAccessibilityTrusted
     @State private var loginError: String?
 
     var body: some View {
@@ -113,7 +200,7 @@ struct GeneralSettingsView: View {
                     HotKeyRecorder(combo: $settings.launcherHotKey)
                 }
                 Toggle("Launch XCast at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { enabled in
+                    .onChange(of: launchAtLogin) { _, enabled in
                         do {
                             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                             loginError = nil
@@ -147,30 +234,14 @@ struct GeneralSettingsView: View {
                 Toggle("Only search my home folder", isOn: $settings.fileSearchInHomeOnly)
             }
 
-            Section("Permissions") {
-                HStack {
-                    Image(systemName: accessibilityGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundColor(accessibilityGranted ? .green : .orange)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Accessibility")
-                        Text("Needed to paste into apps, manage windows and expand snippets.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if !accessibilityGranted {
-                        Button("Grant Access…") {
-                            Permissions.requestAccessibility()
-                            Permissions.openAccessibilitySettings()
-                        }
-                    }
-                }
+            Section {
+                Button("Review Permissions…") { XCastHost.openPermissions() }
+            } footer: {
+                Text("Accessibility and the permissions modules use are on the Permissions page.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
-            accessibilityGranted = Permissions.isAccessibilityTrusted
-        }
     }
 }
 
@@ -408,9 +479,179 @@ struct ScriptSettingsView: View {
     }
 }
 
+// MARK: - Modules
+
+/// A module's page: what it is, an on/off switch, then its own settings.
+struct ModulePageView: View {
+    let module: XCastModule
+    @ObservedObject var registry: ModuleRegistry
+
+    var body: some View {
+        let info = MainActor.assumeIsolated { (module.id, module.name, module.summary, module.symbol, module.color) }
+        let enabled = registry.enabledIDs.contains(info.0)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(info.4.gradient)
+                    Image(systemName: info.3).font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
+                }
+                .frame(width: 42, height: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(info.1).font(.system(size: 17, weight: .semibold))
+                    Text(info.2).font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                Toggle("", isOn: Binding(get: { enabled }, set: { registry.setEnabled(module, $0) }))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .help(enabled ? "Turn \(info.1) off" : "Turn \(info.1) on")
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            Divider()
+            if enabled {
+                if let view = MainActor.assumeIsolated({ module.settingsView() }) {
+                    view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                } else {
+                    Text("No settings.").foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "power").font(.system(size: 26)).foregroundStyle(.tertiary)
+                    Text("\(info.1) is off").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+                    Text("Its commands, menu items and shortcuts are gone until you turn it back on.")
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .navigationTitle(info.1)
+    }
+}
+
+// MARK: - Permissions
+
+/// Every permission XCast and its enabled modules use, in one place.
+struct PermissionsSettingsView: View {
+    @ObservedObject var registry: ModuleRegistry
+    @State private var tick = 0
+
+    private struct Need: Identifiable {
+        let permission: Permission
+        var reasons: [(who: String, why: String, required: Bool)]
+        var id: String { permission.rawValue }
+    }
+
+    private var needs: [Need] {
+        var byPermission: [Permission: Need] = [
+            .accessibility: Need(permission: .accessibility,
+                                 reasons: [("XCast", "Paste into apps, manage windows and expand snippets.", true)])
+        ]
+        MainActor.assumeIsolated {
+            for module in registry.active {
+                for p in module.permissions {
+                    byPermission[p.permission, default: Need(permission: p.permission, reasons: [])]
+                        .reasons.append((module.name, p.reason, p.required))
+                }
+            }
+        }
+        return Permission.allCases.compactMap { byPermission[$0] }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(needs) { need in
+                    PermissionRow(permission: need.permission, reasons: need.reasons, tick: tick)
+                }
+            } footer: {
+                Text("Only permissions used by modules that are turned on are listed. This page updates by itself when you change something in System Settings.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        // Permissions change in System Settings, so re-check when XCast comes back to the front,
+        // plus a slow tick while this page is open.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in tick &+= 1 }
+        .onReceive(Timer.publish(every: 3, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in tick &+= 1 }
+    }
+}
+
+private struct PermissionRow: View {
+    let permission: Permission
+    let reasons: [(who: String, why: String, required: Bool)]
+    let tick: Int
+
+    private var help: String {
+        var text = "Turn on XCast in System Settings → Privacy & Security → \(permission.title)."
+        if permission.needsRelaunchAfterGranting { text += " Then relaunch XCast: macOS applies it on restart." }
+        if permission.canReset { text += " If it’s already on and this still says Off, the switch belongs to an older copy of XCast: click Reset, then allow it again." }
+        return text
+    }
+
+    var body: some View {
+        let status = MainActor.assumeIsolated { permission.status }
+        HStack(alignment: .top, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.blue.gradient)
+                Image(systemName: permission.symbol).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+            }
+            .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(permission.title).font(.system(size: 13, weight: .semibold))
+                ForEach(Array(reasons.enumerated()), id: \.offset) { _, reason in
+                    (Text(reason.who).fontWeight(.medium) + Text(" – \(reason.why)\(reason.required ? "" : " (optional)")"))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if status == .denied {
+                    Text(help)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
+                    HStack(spacing: 8) {
+                        Button("Open System Settings") { permission.openSystemSettings() }
+                        if permission.canReset {
+                            Button("Reset") { MainActor.assumeIsolated { permission.reset() } }
+                                .help("Removes XCast from this list in System Settings and asks again")
+                        }
+                        if permission.needsRelaunchAfterGranting {
+                            Button("Relaunch XCast") { MainActor.assumeIsolated { Permission.relaunch() } }
+                        }
+                    }
+                    .controlSize(.small)
+                    .padding(.top, 2)
+                }
+            }
+            Spacer(minLength: 12)
+            switch status {
+            case .granted:
+                Label("Allowed", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.system(size: 12, weight: .medium))
+            case .denied:
+                Label("Off", systemImage: "xmark.circle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.system(size: 12, weight: .medium))
+            case .notDetermined:
+                Button("Allow…") { MainActor.assumeIsolated { permission.request() } }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.vertical, 3)
+        .id(tick)
+    }
+}
+
 // MARK: - About
 
 struct AboutView: View {
+    @ObservedObject var registry: ModuleRegistry
+
     private var version: String {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "dev"
@@ -431,6 +672,8 @@ struct AboutView: View {
             Text("XCast").font(.system(size: 26, weight: .bold))
             Text(version).foregroundStyle(.secondary)
             Text("A fast, keyboard-first launcher for macOS.")
+            Text("\(registry.enabledIDs.count) of \(registry.modules.count) modules on")
+                .font(.caption).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 shortcut("⌥Space", "Open XCast (configurable)")
                 shortcut("↑ ↓", "Move selection")

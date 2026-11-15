@@ -24,7 +24,6 @@ final class SnippetExpander {
     private func setEnabled(_ enabled: Bool) {
         if enabled {
             guard monitor == nil else { return }
-            if !Permissions.isAccessibilityTrusted { Permissions.requestAccessibility() }
             monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 self?.handle(event)
             }

@@ -1,0 +1,199 @@
+import AppKit
+import AwakeKit
+import CaptureKit
+import Combine
+import FocusKit
+import MonitorKit
+import SwitcherKit
+import PDFLibraryKit
+import XCastCore
+import XCastKit
+import WindowsKit
+
+/// Every built-in module, and which ones are turned on.
+///
+/// Modules are main-actor objects; XCast's launcher code always runs on the main
+/// thread, so calls into them are wrapped in `MainActor.assumeIsolated`.
+final class ModuleRegistry: ObservableObject {
+    let modules: [XCastModule]
+    @Published private(set) var enabledIDs: Set<String>
+    private let defaults = UserDefaults.standard
+    private var started = Set<String>()
+    /// Module commands, built once per launcher opening rather than on every keystroke.
+    private var commandCache: [(id: String, name: String, items: [ResultItem])]?
+
+    /// Drops cached commands; the launcher calls this when it opens and when it refreshes.
+    func invalidateCommands() { commandCache = nil }
+
+    init() {
+        let modules: [XCastModule] = MainActor.assumeIsolated {
+            // Sidebar and launcher order.
+            [CaptureModule(), WindowsModule(), SwitcherModule(), MonitorModule(), FocusModule(), AwakeModule(), PDFLibraryModule()]
+        }
+        self.modules = modules
+        let all = MainActor.assumeIsolated { modules.map(\.id) }
+        var enabled = Set<String>()
+        for id in all {
+            let key = ModuleRegistry.enabledKey(id)
+            if defaults.object(forKey: key) == nil || defaults.bool(forKey: key) { enabled.insert(id) }
+        }
+        enabledIDs = enabled
+    }
+
+    private static func enabledKey(_ id: String) -> String { "module.\(id).enabled" }
+
+    var active: [XCastModule] {
+        MainActor.assumeIsolated { modules.filter { enabledIDs.contains($0.id) } }
+    }
+
+    func isEnabled(_ module: XCastModule) -> Bool {
+        MainActor.assumeIsolated { enabledIDs.contains(module.id) }
+    }
+
+    func setEnabled(_ module: XCastModule, _ enabled: Bool) {
+        MainActor.assumeIsolated {
+            let id = module.id
+            defaults.set(enabled, forKey: ModuleRegistry.enabledKey(id))
+            commandCache = nil
+            if enabled {
+                enabledIDs.insert(id)
+                if !started.contains(id) { module.start(); started.insert(id) }
+            } else {
+                enabledIDs.remove(id)
+                if started.contains(id) { module.stop(); started.remove(id) }
+            }
+        }
+    }
+
+    func startEnabled() {
+        MainActor.assumeIsolated {
+            for module in modules where enabledIDs.contains(module.id) && !started.contains(module.id) {
+                module.start()
+                started.insert(module.id)
+            }
+        }
+    }
+
+    func stopAll() {
+        MainActor.assumeIsolated {
+            for module in modules where started.contains(module.id) { module.stop() }
+            started.removeAll()
+        }
+    }
+
+    /// Required permissions that enabled modules (and XCast) still lack.
+    func missingRequiredPermissions() -> [Permission] {
+        MainActor.assumeIsolated {
+            var needed: [Permission] = [.accessibility]
+            for module in active {
+                for p in module.permissions where p.required && !needed.contains(p.permission) {
+                    needed.append(p.permission)
+                }
+            }
+            return needed.filter { $0.status != .granted }
+        }
+    }
+
+    // MARK: Launcher
+
+    /// Commands grouped by module, for the launcher's empty state.
+    func commandSections() -> [(id: String, name: String, items: [ResultItem])] {
+        if let commandCache { return commandCache }
+        let sections = MainActor.assumeIsolated {
+            active.map { module in
+                (id: module.id, name: module.name, items: module.commands().map { ModuleItems.item($0, module: module) })
+            }
+            .filter { !$0.items.isEmpty }
+        }
+        commandCache = sections
+        return sections
+    }
+
+    func commandItems() -> [ResultItem] {
+        commandSections().flatMap(\.items)
+    }
+
+    func queryItems(_ query: String) -> [ResultItem] {
+        MainActor.assumeIsolated {
+            active.flatMap { module in module.results(for: query).map { ModuleItems.item($0, module: module) } }
+        }
+    }
+
+    func menuItems() -> [NSMenuItem] {
+        // NSMenuItem isn't Sendable, so it can't be the closure's return value.
+        nonisolated(unsafe) var items: [NSMenuItem] = []
+        MainActor.assumeIsolated { items = active.flatMap { $0.menuItems() } }
+        return items
+    }
+}
+
+/// Turns module commands into launcher rows.
+enum ModuleItems {
+    static func item(_ command: ModuleCommand, module: XCastModule, idPrefix: String? = nil) -> ResultItem {
+        let (moduleID, moduleName) = MainActor.assumeIsolated { (module.id, module.name) }
+        let icon: ItemIcon = command.iconPath.map { .file($0) } ?? .symbol(command.symbol, command.color)
+        let action: ItemAction
+        switch command.action {
+        case .run(let run):
+            let symbol = command.symbol
+            action = ItemAction(command.title, symbol: "return") { vm in
+                vm.close()
+                let message = MainActor.assumeIsolated { run() }
+                if let message { HUD.show(message, symbol: symbol) }
+            }
+        case .list(let title, let placeholder, let provider):
+            action = ItemAction("Open", symbol: "arrow.right") { vm in
+                vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, provider: provider))
+            }
+        }
+        let extras = command.extraActions.map { extra in
+            ItemAction(extra.title, symbol: extra.symbol) { vm in
+                vm.close()
+                let message = MainActor.assumeIsolated { extra.run() }
+                if let message { HUD.show(message, symbol: extra.symbol) }
+            }
+        }
+        var item = ResultItem(id: "\(idPrefix ?? "module:\(moduleID)"):\(command.id)", title: command.title,
+                              subtitle: command.subtitle, icon: icon, accessory: command.accessory ?? moduleName,
+                              keywords: command.keywords + [moduleName],
+                              detail: command.detail.map { ItemDetail(text: $0) },
+                              actions: [action] + extras)
+        if case .metric(let value, let caption) = command.display {
+            item.style = .metric(value: value, caption: caption, symbol: command.symbol, color: command.color)
+        }
+        return item
+    }
+}
+
+/// A searchable list of a module's commands (durations, running apps…).
+final class ModuleListScreen: LauncherScreen {
+    let title: String
+    let searchPlaceholder: String
+    var onUpdate: (() -> Void)?
+    private let module: XCastModule
+    private let provider: @MainActor () -> [ModuleCommand]
+    private var hasDetail = false
+    var showsDetailPane: Bool { hasDetail }
+
+    init(title: String, placeholder: String, module: XCastModule, provider: @escaping @MainActor () -> [ModuleCommand]) {
+        self.title = title
+        self.searchPlaceholder = placeholder
+        self.module = module
+        self.provider = provider
+    }
+
+    func sections(for rawQuery: String) -> [ResultSection] {
+        let query = rawQuery.trimmingCharacters(in: .whitespaces)
+        let prefix = "list:\(title)"
+        let commands = MainActor.assumeIsolated { provider() }
+        hasDetail = commands.contains { $0.detail != nil }
+        let items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
+        guard !query.isEmpty else { return [ResultSection(id: "items", title: nil, items: items)] }
+        let prepared = FuzzyMatcher.Query(query)
+        let ranked = items
+            .compactMap { item in FuzzyMatcher.bestScore(prepared, candidates: [item.title] + item.keywords).map { (item, $0) } }
+            .sorted { $0.1 > $1.1 }
+            .map { $0.0 }
+        return [ResultSection(id: "items", title: nil, items: ranked)]
+    }
+}

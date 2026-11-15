@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCastCore
+import XCastKit
 
 /// The main search: apps, commands, scripts, quick links, calculator and fallbacks.
 final class RootScreen: LauncherScreen {
@@ -10,8 +11,31 @@ final class RootScreen: LauncherScreen {
 
     private let environment: AppEnvironment
 
+    /// App rows are rebuilt only when the app list or the set of running apps changes,
+    /// not on every keystroke.
+    private var appCache: (version: Int, running: Set<String>, items: [ResultItem])?
+    private var runningPaths: Set<String>?
+    private var workspaceObservers: [NSObjectProtocol] = []
+
     init(environment: AppEnvironment) {
         self.environment = environment
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.runningPaths = nil
+            })
+        }
+    }
+
+    deinit {
+        workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+    }
+
+    private func currentRunningPaths() -> Set<String> {
+        if let runningPaths { return runningPaths }
+        let paths = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.resolvingSymlinksInPath().path })
+        runningPaths = paths
+        return paths
     }
 
     func sections(for rawQuery: String) -> [ResultSection] {
@@ -43,6 +67,7 @@ final class RootScreen: LauncherScreen {
                                      accessory: "URL",
                                      actions: [CommonActions.open(url), CommonActions.copy(url.absoluteString, title: "Copy URL")]))
         }
+        direct += environment.modules.queryItems(query)
         if query.hasPrefix("/") || query.hasPrefix("~") {
             let path = (query as NSString).expandingTildeInPath
             if FileManager.default.fileExists(atPath: path) {
@@ -54,8 +79,9 @@ final class RootScreen: LauncherScreen {
         }
 
         var scored: [(item: ResultItem, score: Double)] = []
+        let prepared = FuzzyMatcher.Query(query)
         for item in searchable {
-            guard let match = FuzzyMatcher.bestScore(query, candidates: [item.title] + item.keywords) else { continue }
+            guard let match = FuzzyMatcher.bestScore(prepared, candidates: [item.title] + item.keywords) else { continue }
             let total = match + 0.3 * environment.frecency.score(for: item.id)
             if total > 0.2 { scored.append((item: item, score: total)) }
         }
@@ -77,26 +103,68 @@ final class RootScreen: LauncherScreen {
     private func emptyQuerySections(_ searchable: [ResultItem]) -> [ResultSection] {
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let suggestionIDs = environment.frecency.store.topIDs(limit: 8)
-        let suggestions = suggestionIDs.compactMap { byID[$0] }
+        let suggestions = suggestionIDs.compactMap { byID[$0] }.map(Self.asRow)
         let suggested = Set(suggestions.map(\.id))
 
         let commands = BuiltInCommands.all(environment: environment)
             .filter { !suggested.contains($0.id) && !$0.id.hasPrefix("window:") }
-        return [
-            ResultSection(id: "suggestions", title: "Suggestions", items: suggestions),
-            ResultSection(id: "commands", title: "Commands", items: commands)
-        ]
+        var sections: [ResultSection] = []
+        if let setup = setupItem() {
+            sections.append(ResultSection(id: "setup", title: nil, items: [setup]))
+        }
+        sections.append(ResultSection(id: "suggestions", title: "Suggestions", items: suggestions))
+        sections.append(ResultSection(id: "commands", title: "Commands", items: commands))
+        for module in environment.modules.commandSections() {
+            let items = module.items.filter { !suggested.contains($0.id) }.map(Self.asRow)
+            if !items.isEmpty {
+                sections.append(ResultSection(id: "module-\(module.id)", title: module.name, items: items))
+            }
+        }
+        return sections
+    }
+
+    /// The empty launcher lists everything as compact rows; big live cards
+    /// are kept for when you search for them ("cpu", "focus").
+    private static func asRow(_ item: ResultItem) -> ResultItem {
+        guard case .metric(let value, let caption, _, _) = item.style else { return item }
+        var row = item
+        row.style = .standard
+        row.accessory = "\(caption) \(value)"
+        return row
+    }
+
+    /// Shown only while a module is missing a permission it can't work without.
+    private func setupItem() -> ResultItem? {
+        let missing = environment.modules.missingRequiredPermissions()
+        guard !missing.isEmpty else { return nil }
+        let names = missing.map(\.title)
+        let list = names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        return ResultItem(id: "setup:permissions", title: "Finish Setting Up XCast",
+                          subtitle: "Allow \(list)", icon: .symbol("hand.raised.fill", .blue), accessory: "Setup",
+                          actions: [ItemAction("Review Permissions", symbol: "arrow.right") { vm in
+                              vm.close()
+                              XCastHost.openPermissions()
+                          }])
     }
 
     // MARK: - Items
 
     private func searchableItems() -> [ResultItem] {
-        appItems() + BuiltInCommands.all(environment: environment) + scriptItems() + quickLinkItems()
+        appItems() + BuiltInCommands.all(environment: environment) + environment.modules.commandItems()
+            + scriptItems() + quickLinkItems()
     }
 
     private func appItems() -> [ResultItem] {
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.resolvingSymlinksInPath().path })
-        return environment.appIndex.apps.map { app in
+        let running = currentRunningPaths()
+        let version = environment.appIndex.version
+        if let cache = appCache, cache.version == version, cache.running == running { return cache.items }
+        let items = buildAppItems(running: running)
+        appCache = (version, running, items)
+        return items
+    }
+
+    private func buildAppItems(running: Set<String>) -> [ResultItem] {
+        environment.appIndex.apps.map { app in
             let url = URL(fileURLWithPath: app.path)
             var actions = [
                 ItemAction("Open Application", symbol: "arrow.up.forward.app") { vm in

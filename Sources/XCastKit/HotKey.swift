@@ -2,19 +2,19 @@ import AppKit
 import Carbon.HIToolbox
 
 /// A key combination stored in Carbon terms (virtual key code + Carbon modifier mask).
-struct HotKeyCombo: Codable, Equatable {
-    var keyCode: UInt32
-    var carbonModifiers: UInt32
+public struct HotKeyCombo: Codable, Equatable {
+    public var keyCode: UInt32
+    public var carbonModifiers: UInt32
 
     /// ⌥Space, the default launcher shortcut.
-    static let defaultLauncher = HotKeyCombo(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(optionKey))
+    public static let defaultLauncher = HotKeyCombo(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(optionKey))
 
-    init(keyCode: UInt32, carbonModifiers: UInt32) {
+    public init(keyCode: UInt32, carbonModifiers: UInt32) {
         self.keyCode = keyCode
         self.carbonModifiers = carbonModifiers
     }
 
-    init?(event: NSEvent) {
+    public init?(event: NSEvent) {
         let mods = HotKeyCombo.carbonModifiers(from: event.modifierFlags)
         // Require at least one of ⌘ ⌥ ⌃ (shift alone is not enough), except for function keys.
         let isFunctionKey = HotKeyCombo.functionKeyCodes.contains(Int(event.keyCode))
@@ -22,7 +22,7 @@ struct HotKeyCombo: Codable, Equatable {
         self.init(keyCode: UInt32(event.keyCode), carbonModifiers: mods)
     }
 
-    static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
+    public static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
         var result: UInt32 = 0
         if flags.contains(.command) { result |= UInt32(cmdKey) }
         if flags.contains(.option) { result |= UInt32(optionKey) }
@@ -31,7 +31,7 @@ struct HotKeyCombo: Codable, Equatable {
         return result
     }
 
-    var displayString: String {
+    public var displayString: String {
         var s = ""
         if carbonModifiers & UInt32(controlKey) != 0 { s += "⌃" }
         if carbonModifiers & UInt32(optionKey) != 0 { s += "⌥" }
@@ -40,12 +40,12 @@ struct HotKeyCombo: Codable, Equatable {
         return s + HotKeyCombo.keyName(for: Int(keyCode))
     }
 
-    static let functionKeyCodes: Set<Int> = [
+    public static let functionKeyCodes: Set<Int> = [
         kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
         kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19
     ]
 
-    static func keyName(for code: Int) -> String {
+    public static func keyName(for code: Int) -> String {
         if let name = keyNames[code] { return name }
         return "Key \(code)"
     }
@@ -72,7 +72,10 @@ struct HotKeyCombo: Codable, Equatable {
 }
 
 /// A system-wide hotkey registered through Carbon. Doesn't need Accessibility permission.
-final class HotKey {
+///
+/// Every hotkey in XCast and its modules goes through this one Carbon event handler.
+/// A second handler would swallow the first one's key presses.
+public final class HotKey {
     private static var handlers: [UInt32: () -> Void] = [:]
     private static var nextID: UInt32 = 1
     private static var eventHandlerInstalled = false
@@ -80,7 +83,7 @@ final class HotKey {
     private var hotKeyRef: EventHotKeyRef?
     private let id: UInt32
 
-    init?(combo: HotKeyCombo, handler: @escaping () -> Void) {
+    public init?(combo: HotKeyCombo, handler: @escaping () -> Void) {
         HotKey.installEventHandlerIfNeeded()
         id = HotKey.nextID
         HotKey.nextID += 1

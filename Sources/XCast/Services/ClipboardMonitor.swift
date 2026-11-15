@@ -41,9 +41,13 @@ final class ClipboardMonitor: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+        // macOS has no clipboard-change notification, so this polls; once a second with a
+        // generous tolerance lets the system batch the wake-up with others. The launcher also
+        // checks right before it opens, so history is never visibly behind.
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.poll()
         }
+        timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -53,7 +57,7 @@ final class ClipboardMonitor: ObservableObject {
         timer = nil
     }
 
-    private func poll() {
+    func poll() {
         let pasteboard = NSPasteboard.general
         guard pasteboard.changeCount != lastChangeCount else { return }
         lastChangeCount = pasteboard.changeCount
@@ -85,6 +89,6 @@ final class ClipboardMonitor: ObservableObject {
     }
 
     private func save() {
-        files.save(history, to: ClipboardMonitor.fileName)
+        files.saveInBackground(history, to: ClipboardMonitor.fileName)
     }
 }

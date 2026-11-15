@@ -48,8 +48,7 @@ public struct ClipboardHistory: Codable, Equatable {
     /// to the top instead of duplicating it. Returns `false` if ignored.
     @discardableResult
     public mutating func add(_ text: String, sourceApp: String? = nil, date: Date = Date()) -> Bool {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              text.count <= ClipboardHistory.maxTextLength else { return false }
+        guard Self.hasVisibleContent(text), Self.fitsLimit(text) else { return false }
 
         if let index = entries.firstIndex(where: { $0.text == text }) {
             var existing = entries.remove(at: index)
@@ -61,6 +60,18 @@ public struct ClipboardHistory: Codable, Equatable {
         }
         trim()
         return true
+    }
+
+    /// Same answer as `!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty`, but stops at
+    /// the first visible character instead of copying a possibly huge string.
+    static func hasVisibleContent(_ text: String) -> Bool {
+        text.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) }
+    }
+
+    /// Same answer as `text.count <= maxTextLength`, counting characters only up to the limit.
+    static func fitsLimit(_ text: String) -> Bool {
+        if text.utf8.count <= maxTextLength { return true } // a character is at least one byte
+        return text.index(text.startIndex, offsetBy: maxTextLength + 1, limitedBy: text.endIndex) == nil
     }
 
     public mutating func remove(id: UUID) {

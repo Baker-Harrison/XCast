@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import XCastCore
+import XCastKit
 
 extension Notification.Name {
     static let xcastHotKeyChanged = Notification.Name("XCastHotKeyChanged")
