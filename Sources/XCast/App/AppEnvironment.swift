@@ -12,6 +12,7 @@ final class AppEnvironment {
     let quickLinks: QuickLinkStore
     let scripts: ScriptCommandStore
     let frecency: FrecencyRecorder
+    let modules: ModuleRegistry
     private(set) var snippetExpander: SnippetExpander?
 
     /// Set by the app delegate; lets commands open settings or toggle the launcher.
@@ -25,6 +26,7 @@ final class AppEnvironment {
         quickLinks = QuickLinkStore()
         scripts = ScriptCommandStore(settings: settings)
         frecency = FrecencyRecorder()
+        modules = ModuleRegistry()
     }
 
     func bootstrap() {

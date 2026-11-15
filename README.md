@@ -2,7 +2,7 @@
 
 A fast, keyboard-first launcher for macOS, in the spirit of Raycast. Press **⌥Space**, type, hit **↵**.
 
-Native Swift (AppKit + SwiftUI), no dependencies, macOS 13 Ventura or later.
+Native Swift (AppKit + SwiftUI), no dependencies, macOS 15 Sequoia or later.
 
 ## Features
 
@@ -20,6 +20,7 @@ Native Swift (AppKit + SwiftUI), no dependencies, macOS 13 Ventura or later.
 | **File search** | Spotlight-backed search by file name; open, Quick Look, Open With, reveal, copy path. |
 | **Emoji picker** | Every emoji the system knows, searchable by name. |
 | **Script commands** | Drop a script in the scripts folder with `# @xcast.title …` metadata and it becomes a command — with arguments, and full-output / compact / silent modes. Existing `@raycast.*` script commands work unchanged. |
+| **Keep Awake** *(module)* | Formerly XAmphetamine. `awake 2h`, keep awake while an app runs or a file downloads, triggers (power, Wi-Fi, schedule, displays…), Drive Alive. ⌃⌥⌘A toggles a session. Lives in XCast’s menu bar menu; its own icon can show during sessions. |
 | **Utilities** | Open URLs and paths typed directly, generate UUIDs, copy timestamps. |
 
 ## Keyboard
@@ -39,7 +40,9 @@ Items also have their own shortcuts, e.g. ⌘⇧C copy, ⌘⇧F show in Finder, 
 
 ## Build & run
 
-Requires Xcode 15+ (or the Swift 5.9+ toolchain) on macOS 13+.
+Requires Xcode 16+ (or the Swift 6 toolchain) on macOS 15+.
+
+Modules (features that used to be standalone apps) live in `Sources/Modules/` and plug in through the `XCastModule` protocol in `Sources/XCastKit/`. Turn them on or off in Settings → Modules.
 
 ```sh
 make run        # builds build/XCast.app and opens it

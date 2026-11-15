@@ -79,6 +79,8 @@ enum ItemStyle {
     case standard
     /// A large two-sided card: the expression on the left, the answer on the right.
     case calculation(expression: String, expressionCaption: String, resultCaption: String)
+    /// A large card with one headline value (CPU 23%, Battery 81%…).
+    case metric(value: String, caption: String, symbol: String, color: Color)
 }
 
 /// A row in the launcher list.

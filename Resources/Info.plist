@@ -25,11 +25,15 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>XCast uses Apple Events to run system commands such as Sleep, Empty Trash, Toggle Dark Mode and volume control.</string>
+	<string>XCast uses Apple Events to run system commands such as Sleep, Empty Trash, Toggle Dark Mode and volume control, and to ask for administrator rights when Keep Awake keeps your Mac awake with the lid closed.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>XCast uses your location permission only to read the current Wi-Fi network name for Keep Awake triggers.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>XCast uses your location permission only to read the current Wi-Fi network name for Keep Awake triggers.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>

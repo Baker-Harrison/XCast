@@ -1,10 +1,10 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.0
 import PackageDescription
 
 let package = Package(
     name: "XCast",
     platforms: [
-        .macOS(.v13)
+        .macOS(.v15)
     ],
     products: [
         .executable(name: "XCast", targets: ["XCast"]),
@@ -17,16 +17,40 @@ let package = Package(
             name: "XCastCore",
             path: "Sources/XCastCore"
         ),
+        // Shared by the app and its modules: the module protocol and global hotkeys.
+        .target(
+            name: "XCastKit",
+            path: "Sources/XCastKit"
+        ),
+        // Modules. Each one used to be a standalone app.
+        .target(
+            name: "AwakeKit",
+            dependencies: ["XCastKit"],
+            path: "Sources/Modules/Awake",
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreWLAN"),
+                .linkedFramework("CoreAudio"),
+                .linkedFramework("CoreLocation"),
+                .linkedFramework("UserNotifications"),
+            ]
+        ),
         // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
-            dependencies: ["XCastCore"],
+            dependencies: ["XCastCore", "XCastKit", "AwakeKit"],
             path: "Sources/XCast"
         ),
         .testTarget(
             name: "XCastCoreTests",
             dependencies: ["XCastCore"],
             path: "Tests/XCastCoreTests"
+        ),
+        .testTarget(
+            name: "AwakeKitTests",
+            dependencies: ["AwakeKit"],
+            path: "Tests/AwakeKitTests"
         )
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )

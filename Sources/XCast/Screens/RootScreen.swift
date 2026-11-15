@@ -43,6 +43,7 @@ final class RootScreen: LauncherScreen {
                                      accessory: "URL",
                                      actions: [CommonActions.open(url), CommonActions.copy(url.absoluteString, title: "Copy URL")]))
         }
+        direct += environment.modules.queryItems(query)
         if query.hasPrefix("/") || query.hasPrefix("~") {
             let path = (query as NSString).expandingTildeInPath
             if FileManager.default.fileExists(atPath: path) {
@@ -80,7 +81,7 @@ final class RootScreen: LauncherScreen {
         let suggestions = suggestionIDs.compactMap { byID[$0] }
         let suggested = Set(suggestions.map(\.id))
 
-        let commands = BuiltInCommands.all(environment: environment)
+        let commands = (BuiltInCommands.all(environment: environment) + environment.modules.commandItems())
             .filter { !suggested.contains($0.id) && !$0.id.hasPrefix("window:") }
         return [
             ResultSection(id: "suggestions", title: "Suggestions", items: suggestions),
@@ -91,7 +92,8 @@ final class RootScreen: LauncherScreen {
     // MARK: - Items
 
     private func searchableItems() -> [ResultItem] {
-        appItems() + BuiltInCommands.all(environment: environment) + scriptItems() + quickLinkItems()
+        appItems() + BuiltInCommands.all(environment: environment) + environment.modules.commandItems()
+            + scriptItems() + quickLinkItems()
     }
 
     private func appItems() -> [ResultItem] {

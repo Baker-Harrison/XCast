@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import XCastCore
+import XCastKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let environment = AppEnvironment.shared
@@ -12,9 +13,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         environment.bootstrap()
+        environment.modules.startEnabled()
         launcher = LauncherWindowController(environment: environment)
         settingsWindow = SettingsWindowController(environment: environment)
         environment.openSettings = { [weak self] tab in self?.settingsWindow.show(tab: tab) }
+        XCastHost.openSettings = { [weak self] id in
+            self?.launcher.hide()
+            self?.settingsWindow.show(tab: id.map { .module($0) } ?? .general)
+        }
+        XCastHost.openPermissions = { [weak self] in
+            self?.launcher.hide()
+            self?.settingsWindow.show(tab: .permissions)
+        }
+        XCastHost.showHUD = { message, symbol in HUD.show(message, symbol: symbol) }
+        XCastHost.showLauncher = { [weak self] in self?.launcher.show() }
+        XCastHost.previousApp = { [weak self] in
+            self?.launcher.previousApp ?? NSWorkspace.shared.frontmostApplication
+        }
 
         buildMainMenu()
         registerHotKey()
@@ -27,6 +42,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] show in self?.setStatusItemVisible(show) }
             .store(in: &cancellables)
 
+        // Turning a module on or off changes what the menu bar menu holds.
+        environment.modules.$enabledIDs
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.statusItem?.menu = self?.buildStatusMenu() }
+            .store(in: &cancellables)
+
         // First launch: show the launcher so people know it's running.
         if !UserDefaults.standard.bool(forKey: "hasLaunchedBefore") {
             UserDefaults.standard.set(true, forKey: "hasLaunchedBefore")
@@ -36,6 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                          symbol: "command")
             }
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Modules release what they hold: Keep Awake ends its session and restores lid-close sleep.
+        environment.modules.stopAll()
     }
 
     /// Re-opening the app from Finder/Dock shows the launcher.
@@ -84,6 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let clipboard = NSMenuItem(title: "Clipboard History", action: #selector(openClipboardHistory), keyEquivalent: "")
         clipboard.target = self
         menu.addItem(clipboard)
+        let moduleItems = environment.modules.menuItems()
+        if !moduleItems.isEmpty {
+            menu.addItem(.separator())
+            moduleItems.forEach(menu.addItem)
+        }
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
