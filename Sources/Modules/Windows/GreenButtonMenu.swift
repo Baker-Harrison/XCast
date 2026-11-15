@@ -45,6 +45,7 @@ final class GreenButtonMenu {
         }
         guard Date().timeIntervalSince(lastCheck) > 0.05 else { return }
         lastCheck = Date()
+        guard WindowEngine.canHitTest(cocoaPoint: loc) else { timer?.invalidate(); hoverButtonFrame = nil; return }
         let axP = CGPoint(x: loc.x, y: (NSScreen.screens.first?.frame.height ?? 0) - loc.y)
         let sys = AXUIElementCreateSystemWide()
         var el: AXUIElement?

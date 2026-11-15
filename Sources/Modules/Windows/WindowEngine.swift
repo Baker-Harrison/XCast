@@ -83,6 +83,23 @@ final class WindowEngine {
         return ManagedWindow(element: first, pid: app.processIdentifier)
     }
 
+    /// Whether an Accessibility hit test at this point (Cocoa coordinates) is safe and useful.
+    ///
+    /// The menu bar holds XCast's own icons. Asking Accessibility what's under the mouse there
+    /// makes XCast query itself from the main thread, which can only answer once that query has
+    /// timed out, so every hover or click on an XCast menu bar icon would freeze XCast and the
+    /// click would be lost. Snapping never needs the menu bar or XCast's own windows, so skip them.
+    static func canHitTest(cocoaPoint p: NSPoint) -> Bool {
+        for screen in NSScreen.screens where screen.frame.contains(p) {
+            let menuBar = max(NSStatusBar.system.thickness,
+                              screen.frame.maxY - screen.visibleFrame.maxY,
+                              screen.safeAreaInsets.top)
+            if p.y >= screen.frame.maxY - menuBar { return false }
+        }
+        if NSApp.windows.contains(where: { $0.isVisible && $0.frame.contains(p) }) { return false }
+        return true
+    }
+
     func window(at point: CGPoint) -> ManagedWindow? {
         let sys = AXUIElementCreateSystemWide()
         var el: AXUIElement?

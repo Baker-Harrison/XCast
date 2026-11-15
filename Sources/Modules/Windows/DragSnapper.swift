@@ -40,6 +40,7 @@ final class DragSnapper {
         window = nil; startFrame = nil; dragging = false; active = nil
         guard Store.shared.snapWindows, Accessibility.trusted else { return }
         let p = NSEvent.mouseLocation
+        guard WindowEngine.canHitTest(cocoaPoint: p) else { return }
         let axP = CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y)
         guard let w = WindowEngine.shared.window(at: axP), w.isStandard, let f = w.frame else { return }
         if Store.shared.isIgnored(w.bundleID) { return }
