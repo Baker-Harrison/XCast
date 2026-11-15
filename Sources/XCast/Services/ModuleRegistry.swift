@@ -1,5 +1,6 @@
 import AppKit
 import AwakeKit
+import CaptureKit
 import Combine
 import XCastCore
 import XCastKit
@@ -15,7 +16,7 @@ final class ModuleRegistry: ObservableObject {
     private var started = Set<String>()
 
     init() {
-        let modules: [XCastModule] = MainActor.assumeIsolated { [AwakeModule()] }
+        let modules: [XCastModule] = MainActor.assumeIsolated { [AwakeModule(), CaptureModule()] }
         self.modules = modules
         let all = MainActor.assumeIsolated { modules.map(\.id) }
         var enabled = Set<String>()

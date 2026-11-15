@@ -35,10 +35,22 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
             ]
         ),
+        .target(
+            name: "CaptureKit",
+            dependencies: ["XCastKit"],
+            path: "Sources/Modules/Capture",
+            linkerSettings: [
+                .linkedFramework("Carbon"),
+                .linkedFramework("ScreenCaptureKit"),
+                .linkedFramework("Vision"),
+                .linkedFramework("AVFoundation"),
+                .linkedFramework("AVKit"),
+            ]
+        ),
         // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
-            dependencies: ["XCastCore", "XCastKit", "AwakeKit"],
+            dependencies: ["XCastCore", "XCastKit", "AwakeKit", "CaptureKit"],
             path: "Sources/XCast"
         ),
         .testTarget(
@@ -50,6 +62,11 @@ let package = Package(
             name: "AwakeKitTests",
             dependencies: ["AwakeKit"],
             path: "Tests/AwakeKitTests"
+        ),
+        .testTarget(
+            name: "CaptureKitTests",
+            dependencies: ["CaptureKit"],
+            path: "Tests/CaptureKitTests"
         )
     ],
     swiftLanguageModes: [.v5]
