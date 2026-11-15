@@ -393,6 +393,7 @@ final class FocusModel: ObservableObject {
 
     /// Saves everything, stops the clock and takes the website block out of /etc/hosts.
     func deactivate() {
+        defer { flushWrites() }
         guard active else { return }
         goalSave?.cancel()
         saveSettings()
@@ -945,15 +946,24 @@ final class FocusModel: ObservableObject {
         sessions = (try? decoder.decode([Session].self, from: data)) ?? []
     }
 
+    /// Session history only grows, so it's encoded and written off the main thread, in order.
+    private static let sessionsIO = DispatchQueue(label: "xcast.focus.sessions", qos: .utility)
+
     private func saveSessions() {
         guard let sessionsURL else { return }
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(sessions) {
-            try? data.write(to: sessionsURL, options: .atomic)
+        nonisolated(unsafe) let snapshot = sessions
+        Self.sessionsIO.async {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            if let data = try? encoder.encode(snapshot) {
+                try? data.write(to: sessionsURL, options: .atomic)
+            }
         }
     }
+
+    /// Waits for queued session-history writes (Focus Timer stopping or XCast quitting).
+    func flushWrites() { Self.sessionsIO.sync {} }
 
     private func saveRunning() {
         guard ready, endMode != .syncHour else { return }

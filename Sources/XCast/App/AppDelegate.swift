@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Modules release what they hold: Keep Awake ends its session and restores lid-close sleep.
         environment.modules.stopAll()
+        JSONFileStore.flushPendingWrites()
     }
 
     /// Re-opening the app from Finder/Dock shows the launcher.

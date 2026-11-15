@@ -5,7 +5,7 @@ import XCastCore
 /// Persisted list of snippets.
 final class SnippetStore: ObservableObject {
     @Published var snippets: [Snippet] {
-        didSet { store.save(snippets, to: SnippetStore.fileName) }
+        didSet { store.saveInBackground(snippets, to: SnippetStore.fileName) }
     }
     private let store = JSONFileStore.applicationSupport
     private static let fileName = "snippets.json"
@@ -35,7 +35,7 @@ final class SnippetStore: ObservableObject {
 /// Persisted list of quick links / web searches.
 final class QuickLinkStore: ObservableObject {
     @Published var links: [QuickLink] {
-        didSet { store.save(links, to: QuickLinkStore.fileName) }
+        didSet { store.saveInBackground(links, to: QuickLinkStore.fileName) }
     }
     private let store = JSONFileStore.applicationSupport
     private static let fileName = "quicklinks.json"
@@ -71,12 +71,12 @@ final class FrecencyRecorder {
 
     func record(_ id: String) {
         store.record(id)
-        files.save(store, to: FrecencyRecorder.fileName)
+        files.saveInBackground(store, to: FrecencyRecorder.fileName)
     }
 
     func remove(_ id: String) {
         store.remove(id)
-        files.save(store, to: FrecencyRecorder.fileName)
+        files.saveInBackground(store, to: FrecencyRecorder.fileName)
     }
 
     func score(for id: String) -> Double { store.score(for: id) }

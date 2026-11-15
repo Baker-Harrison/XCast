@@ -93,14 +93,19 @@ final class AppIndex {
 }
 
 /// Caches Finder icons so list scrolling stays smooth.
+/// Bounded: file-search results would otherwise keep every icon ever shown in memory.
 enum IconCache {
-    private static var cache: [String: NSImage] = [:]
+    private static let cache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 500
+        return c
+    }()
 
     static func icon(forPath path: String) -> NSImage {
-        if let cached = cache[path] { return cached }
+        if let cached = cache.object(forKey: path as NSString) { return cached }
         let image = NSWorkspace.shared.icon(forFile: path)
         image.size = NSSize(width: 64, height: 64)
-        cache[path] = image
+        cache.setObject(image, forKey: path as NSString)
         return image
     }
 }

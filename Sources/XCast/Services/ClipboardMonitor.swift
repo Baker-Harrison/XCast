@@ -89,6 +89,6 @@ final class ClipboardMonitor: ObservableObject {
     }
 
     private func save() {
-        files.save(history, to: ClipboardMonitor.fileName)
+        files.saveInBackground(history, to: ClipboardMonitor.fileName)
     }
 }
