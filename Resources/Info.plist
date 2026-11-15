@@ -31,9 +31,15 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>XCast uses Apple Events to run system commands such as Sleep, Empty Trash, Toggle Dark Mode and volume control, and to ask for administrator rights when Keep Awake keeps your Mac awake with the lid closed.</string>
 	<key>NSLocationUsageDescription</key>
-	<string>XCast uses your location permission only to read the current Wi-Fi network name for Keep Awake triggers.</string>
+	<string>XCast uses your location to show local weather in System Monitor and to read the Wi-Fi network name for System Monitor and Keep Awake triggers.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>XCast uses your location permission only to read the current Wi-Fi network name for Keep Awake triggers.</string>
+	<string>XCast uses your location to show local weather in System Monitor and to read the Wi-Fi network name for System Monitor and Keep Awake triggers.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>XCast’s Capture module uses the camera only to show a webcam overlay in screen recordings when you turn it on.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>XCast’s Capture module records your microphone in screen recordings when you turn it on.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>XCast’s Capture module captures your screen to take screenshots and recordings.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>XCast shows your upcoming events in System Monitor’s Time section.</string>
 	<key>NSCalendarsUsageDescription</key>

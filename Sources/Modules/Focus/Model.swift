@@ -331,7 +331,8 @@ final class FocusModel: ObservableObject {
     @Published var blockingEnabled = false { didSet { blockingChanged() } }
     @Published var blockedSites: [String] = [] { didSet { blockingChanged() } }
     @Published var blockedApps: [BlockedApp] = [] { didSet { changedSettings() } }
-    @Published var hotkey: HotkeyPreset = .controlOptionT { didSet { changedSettings() } }
+    // ⌃⌥T belongs to Window Snapping (Right Two Thirds) in XCast.
+    @Published var hotkey: HotkeyPreset = .controlCommandT { didSet { changedSettings() } }
     @Published var appearance: AppearanceMode = .system { didSet { changedSettings() } }
     @Published var sessions: [Session] = []
     @Published var blockingProblem: String?
@@ -889,7 +890,8 @@ final class FocusModel: ObservableObject {
         blockingEnabled = blob.blockingEnabled
         blockedSites = blob.blockedSites
         blockedApps = blob.blockedApps
-        hotkey = blob.hotkey
+        // Tomato 2 defaulted to ⌃⌥T, which Window Snapping uses in XCast.
+        hotkey = blob.hotkey == .controlOptionT ? .controlCommandT : blob.hotkey
         appearance = blob.appearance ?? .system
         goal = blob.goal
         completedTomatoesInCycle = blob.completedTomatoesInCycle

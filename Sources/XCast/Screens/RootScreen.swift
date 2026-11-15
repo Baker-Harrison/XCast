@@ -79,7 +79,7 @@ final class RootScreen: LauncherScreen {
     private func emptyQuerySections(_ searchable: [ResultItem]) -> [ResultSection] {
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let suggestionIDs = environment.frecency.store.topIDs(limit: 8)
-        let suggestions = suggestionIDs.compactMap { byID[$0] }
+        let suggestions = suggestionIDs.compactMap { byID[$0] }.map(Self.asRow)
         let suggested = Set(suggestions.map(\.id))
 
         let commands = BuiltInCommands.all(environment: environment)
@@ -91,12 +91,22 @@ final class RootScreen: LauncherScreen {
         sections.append(ResultSection(id: "suggestions", title: "Suggestions", items: suggestions))
         sections.append(ResultSection(id: "commands", title: "Commands", items: commands))
         for module in environment.modules.commandSections() {
-            let items = module.items.filter { !suggested.contains($0.id) }
+            let items = module.items.filter { !suggested.contains($0.id) }.map(Self.asRow)
             if !items.isEmpty {
                 sections.append(ResultSection(id: "module-\(module.id)", title: module.name, items: items))
             }
         }
         return sections
+    }
+
+    /// The empty launcher lists everything as compact rows; big live cards
+    /// are kept for when you search for them ("cpu", "focus").
+    private static func asRow(_ item: ResultItem) -> ResultItem {
+        guard case .metric(let value, let caption, _, _) = item.style else { return item }
+        var row = item
+        row.style = .standard
+        row.accessory = "\(caption) \(value)"
+        return row
     }
 
     /// Shown only while a module is missing a permission it can't work without.

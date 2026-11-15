@@ -25,6 +25,8 @@ final class LauncherViewModel: ObservableObject {
     private var items: [ResultItem] = []
     private var savedQueries: [String] = []
     private var toastWorkItem: DispatchWorkItem?
+    /// Ticks while the launcher is open, so live cards (timers, stats) stay current.
+    private var liveTimer: Timer?
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -50,9 +52,12 @@ final class LauncherViewModel: ObservableObject {
         if !query.isEmpty { query = "" }
         environment.appIndex.reloadIfStale()
         reload(resetSelection: true)
+        startLiveUpdates()
     }
 
     func didHide() {
+        liveTimer?.invalidate()
+        liveTimer = nil
         closeActionPanel()
         popToRoot()
         if !query.isEmpty { query = "" }
@@ -109,6 +114,21 @@ final class LauncherViewModel: ObservableObject {
     }
 
     // MARK: - Results
+
+    private func startLiveUpdates() {
+        liveTimer?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, !self.isActionPanelOpen else { return }
+            let hasLiveCard = self.items.contains { item in
+                if case .metric = item.style { return true }
+                return false
+            }
+            if hasLiveCard { self.refresh() }
+        }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        liveTimer = timer
+    }
 
     func refresh() {
         reload(resetSelection: false)

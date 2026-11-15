@@ -5,7 +5,29 @@ menu bar app and now plugs in through `XCastModule` (`Sources/XCastKit/Module.sw
 
 | Module | id | Target | Was |
 |---|---|---|---|
+| Capture | `capture` | `CaptureKit` | XShot |
+| Window Snapping | `windows` | `WindowsKit` | Magnet clone |
+| Window Switcher | `switcher` | `SwitcherKit` | AltTab clone |
+| System Monitor | `monitor` | `MonitorKit` + `CMonitor` | Statline |
+| Focus Timer | `focus` | `FocusKit` | Tomato 2 |
 | Keep Awake | `awake` | `AwakeKit` | XAmphetamine |
+| PDF Library | `pdfs` | `PDFLibraryKit` | connects to XPDF (still its own app) |
+
+## Default global shortcuts
+
+| Shortcut | What |
+|---|---|
+| ⌥Space | Open XCast |
+| ⌥⇥ / ⌥⇧⇥ / ⌥\` | Window Switcher (all windows / backwards / current app) |
+| ⌃⌥ ← → ↑ ↓, U I J K, D F G, E R T, ↵, C, ⌫ | Window Snapping (halves, quarters, thirds, two thirds, maximize, center, restore) |
+| ⌃⌥⌘ ← → | Window Snapping: previous / next display |
+| ⇧⌘3 / ⇧⌘4 / ⇧⌘5 | Capture fullscreen / area / record (replaces the macOS shortcuts while on) |
+| ⌃⌥1, ⌃⌥6, ⌃⌥W, ⌃⌥P, ⌃⌥S, ⌃⌥O, ⌃⌥H | Capture: all-in-one, GIF, window, previous area, scrolling, text, history |
+| ⌃⌥⇧T / ⌃⌥⇧D | Capture: self-timer / toggle desktop icons |
+| ⌃⌘T | Focus Timer window |
+| ⌃⌥⌘A | Keep Awake on/off |
+
+Two modules must never claim the same default. Check this table when adding one.
 
 ## The contract
 

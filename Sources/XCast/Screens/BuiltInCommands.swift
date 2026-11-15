@@ -6,7 +6,8 @@ import XCastCore
 enum BuiltInCommands {
 
     static func all(environment: AppEnvironment) -> [ResultItem] {
-        xcastCommands(environment) + systemCommands() + windowCommands() + utilityCommands()
+        xcastCommands(environment) + systemCommands()
+            + windowCommands(snappingModuleOn: environment.modules.enabledIDs.contains("windows")) + utilityCommands()
     }
 
     // MARK: - XCast
@@ -174,10 +175,17 @@ enum BuiltInCommands {
 
     // MARK: - Window management
 
-    private static func windowCommands() -> [ResultItem] {
-        var items = WindowPosition.allCases.map { position -> ResultItem in
-            ResultItem(id: "window:\(position.rawValue)", title: position.title, subtitle: "Window Management",
-                       icon: .symbol(position.symbolName, .blue), accessory: "Command",
+    /// Window Snapping provides halves, quarters, thirds, maximize, center and displays.
+    /// While it's on, XCast only adds the layouts it doesn't have, styled to match.
+    private static let snappingExtras: Set<WindowPosition> = [.almostMaximize, .maximizeHeight, .reasonableSize]
+
+    private static func windowCommands(snappingModuleOn: Bool) -> [ResultItem] {
+        let positions = WindowPosition.allCases.filter { !snappingModuleOn || snappingExtras.contains($0) }
+        var items = positions.map { position -> ResultItem in
+            ResultItem(id: "window:\(position.rawValue)", title: position.title,
+                       subtitle: snappingModuleOn ? "Window Snapping" : "Window Management",
+                       icon: .symbol(position.symbolName, snappingModuleOn ? .cyan : .blue),
+                       accessory: snappingModuleOn ? "Window Snapping" : "Command",
                        keywords: ["window", "resize", "move", "snap"],
                        actions: [ItemAction(position.title, symbol: position.symbolName) { vm in
                            let target = vm.previousApp
@@ -185,6 +193,7 @@ enum BuiltInCommands {
                            handleWindowResult(WindowManager.apply(position, to: target))
                        }])
         }
+        guard !snappingModuleOn else { return items }
         items.append(ResultItem(id: "window:next-display", title: "Next Display", subtitle: "Window Management",
                                 icon: .symbol("rectangle.on.rectangle", .blue), accessory: "Command",
                                 keywords: ["window", "monitor", "screen", "move"],

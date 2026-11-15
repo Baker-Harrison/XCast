@@ -46,11 +46,12 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .recordGIF: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_6), carbonModifiers: co)
         case .captureWindow: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_W), carbonModifiers: co)
         case .capturePrevious: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_P), carbonModifiers: co)
-        case .selfTimer: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_T), carbonModifiers: co)
+        // ⌃⌥T and ⌃⌥D belong to Window Snapping, so these two add ⇧.
+        case .selfTimer: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_T), carbonModifiers: co | UInt32(shiftKey))
         case .scrolling: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_S), carbonModifiers: co)
         case .ocr: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_O), carbonModifiers: co)
         case .history: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_H), carbonModifiers: co)
-        case .toggleDesktopIcons: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_D), carbonModifiers: co)
+        case .toggleDesktopIcons: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_D), carbonModifiers: co | UInt32(shiftKey))
         case .annotateClipboard, .pinClipboard: return nil
         }
     }

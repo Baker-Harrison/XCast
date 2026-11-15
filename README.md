@@ -20,6 +20,12 @@ Native Swift (AppKit + SwiftUI), no dependencies, macOS 15 Sequoia or later.
 | **File search** | Spotlight-backed search by file name; open, Quick Look, Open With, reveal, copy path. |
 | **Emoji picker** | Every emoji the system knows, searchable by name. |
 | **Script commands** | Drop a script in the scripts folder with `# @xcast.title …` metadata and it becomes a command — with arguments, and full-output / compact / silent modes. Existing `@raycast.*` script commands work unchanged. |
+| **Capture** *(module)* | Screenshots, recordings and GIFs, scrolling capture, text recognition, annotation, pinning and searchable capture history. ⇧⌘3/4/5 by default. |
+| **Window Snapping** *(module)* | Drag windows to screen edges or use ⌃⌥ shortcuts for halves, quarters, thirds, displays and Restore. |
+| **Window Switcher** *(module)* | ⌥⇥ switcher with thumbnails across Spaces. Type part of any window title in XCast to jump to it. |
+| **System Monitor** *(module)* | Menu bar stats and dashboard. Type `cpu`, `ram`, `battery`, `ip` or `weather` for a live answer. |
+| **Focus Timer** *(module)* | Pomodoro timer with a menu bar countdown, weekly stats and site/app blocking. `focus 50` starts a 50-minute session. |
+| **PDF Library** *(module)* | Recent PDFs and Study Sets from XPDF, opened where you left off. |
 | **Keep Awake** *(module)* | Formerly XAmphetamine. `awake 2h`, keep awake while an app runs or a file downloads, triggers (power, Wi-Fi, schedule, displays…), Drive Alive. ⌃⌥⌘A toggles a session. Lives in XCast’s menu bar menu; its own icon can show during sessions. |
 | **Utilities** | Open URLs and paths typed directly, generate UUIDs, copy timestamps. |
 
@@ -42,7 +48,7 @@ Items also have their own shortcuts, e.g. ⌘⇧C copy, ⌘⇧F show in Finder, 
 
 Requires Xcode 16+ (or the Swift 6 toolchain) on macOS 15+.
 
-Modules (features that used to be standalone apps) live in `Sources/Modules/` and plug in through the `XCastModule` protocol in `Sources/XCastKit/`. Turn them on or off in Settings → Modules.
+Modules (features that used to be standalone apps) live in `Sources/Modules/` and plug in through the `XCastModule` protocol in `Sources/XCastKit/`. Turn each one on or off on its page in Settings. See `docs/MODULES.md` for the contract and the default shortcuts.
 
 ```sh
 make run        # builds build/XCast.app and opens it
