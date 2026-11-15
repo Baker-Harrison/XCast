@@ -157,7 +157,62 @@ final class LauncherViewModel: ObservableObject {
         selectedID = item.id
     }
 
+    // MARK: - Mouse
+
+    /// Set when the mouse picked the selection, so the list doesn't scroll the row out from
+    /// under the pointer (keyboard moves still scroll to keep the selection visible).
+    private(set) var selectionByMouse = false
+    private var lastHoverLocation: NSPoint?
+    private var lastClick: (id: String, time: TimeInterval)?
+
+    /// Hovering highlights a row, but only when the mouse really moved: rows sliding under a
+    /// still pointer (typing, arrow keys, scrolling) never steal the selection.
+    func hover(_ item: ResultItem) {
+        let location = NSEvent.mouseLocation
+        defer { lastHoverLocation = location }
+        guard let last = lastHoverLocation, last != location, !isActionPanelOpen, selectedID != item.id else { return }
+        selectionByMouse = true
+        selectedID = item.id
+    }
+
+    /// One click opens a row. In lists with a detail pane (clipboard, snippets, captures) one
+    /// click selects to preview and a double-click opens. Both respond immediately.
+    func click(_ item: ResultItem) {
+        if isActionPanelOpen { closeActionPanel(); return }
+        if selectedID != item.id {
+            selectionByMouse = true
+            selectedID = item.id
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        if currentScreen.showsDetailPane {
+            if let last = lastClick, last.id == item.id, now - last.time <= NSEvent.doubleClickInterval {
+                lastClick = nil
+                run(item)
+            } else {
+                lastClick = (item.id, now)
+            }
+        } else {
+            run(item)
+        }
+        controller?.focusSearchField()
+    }
+
+    /// Highlights the action under the pointer in the ⌘K panel (only when the mouse moved).
+    func hoverAction(_ index: Int) {
+        let location = NSEvent.mouseLocation
+        defer { lastHoverLocation = location }
+        guard let last = lastHoverLocation, last != location else { return }
+        actionPanelIndex = index
+    }
+
+    /// Reads and clears the "selected with the mouse" flag.
+    func consumeMouseSelection() -> Bool {
+        defer { selectionByMouse = false }
+        return selectionByMouse
+    }
+
     private func moveSelection(_ delta: Int) {
+        selectionByMouse = false
         guard !items.isEmpty else { return }
         let current = items.firstIndex { $0.id == selectedID } ?? 0
         let next = min(max(current + delta, 0), items.count - 1)
@@ -165,6 +220,7 @@ final class LauncherViewModel: ObservableObject {
     }
 
     private func moveSelectionToSection(_ delta: Int) {
+        selectionByMouse = false
         guard !sections.isEmpty else { return }
         let current = sections.firstIndex { $0.items.contains { $0.id == selectedID } } ?? 0
         let next = min(max(current + delta, 0), sections.count - 1)

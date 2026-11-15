@@ -16,7 +16,8 @@ struct LauncherView: View {
         .frame(width: LauncherWindowController.size.width, height: LauncherWindowController.size.height)
         .overlay(alignment: .bottomTrailing) {
             if viewModel.isActionPanelOpen, let item = viewModel.selectedItem {
-                ActionPanelView(item: item, selectedIndex: viewModel.actionPanelIndex) { index in
+                ActionPanelView(item: item, selectedIndex: viewModel.actionPanelIndex,
+                                onHover: { viewModel.hoverAction($0) }) { index in
                     viewModel.actionPanelIndex = index
                     viewModel.performActionPanelSelection()
                 }
@@ -129,8 +130,22 @@ struct ResultListView: View {
                                       compact: viewModel.currentScreen.showsDetailPane)
                                 .id(item.id)
                                 .contentShape(Rectangle())
-                                .onTapGesture(count: 2) { viewModel.run(item) }
-                                .onTapGesture { viewModel.select(item) }
+                                .onContinuousHover { phase in
+                                    if case .active = phase { viewModel.hover(item) }
+                                }
+                                // A single tap gesture: pairing it with a double-tap one made every
+                                // click wait out the double-click interval.
+                                .onTapGesture { viewModel.click(item) }
+                                .contextMenu {
+                                    ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
+                                        Button(role: action.isDestructive ? .destructive : nil) {
+                                            viewModel.select(item)
+                                            viewModel.perform(action, on: item)
+                                        } label: {
+                                            Label(action.title, systemImage: action.symbol)
+                                        }
+                                    }
+                                }
                         }
                     }
                 }
@@ -138,7 +153,8 @@ struct ResultListView: View {
                 .padding(.vertical, 6)
             }
             .onChange(of: viewModel.selectedID) { _, id in
-                guard let id else { return }
+                // Only keyboard moves scroll; a row picked with the mouse is already in view.
+                guard let id, !viewModel.consumeMouseSelection() else { return }
                 proxy.scrollTo(id)
             }
         }
@@ -380,6 +396,7 @@ struct DetailPaneView: View {
 struct ActionPanelView: View {
     let item: ResultItem
     let selectedIndex: Int
+    var onHover: (Int) -> Void = { _ in }
     let onSelect: (Int) -> Void
 
     var body: some View {
@@ -412,6 +429,9 @@ struct ActionPanelView: View {
                         .fill(index == selectedIndex ? Color.primary.opacity(0.11) : Color.clear)
                 )
                 .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    if case .active = phase { onHover(index) }
+                }
                 .onTapGesture { onSelect(index) }
             }
         }
