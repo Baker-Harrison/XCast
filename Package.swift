@@ -35,10 +35,28 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
             ]
         ),
+        .target(
+            name: "CMonitor",
+            path: "Sources/Modules/MonitorC",
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreFoundation")]
+        ),
+        .target(
+            name: "MonitorKit",
+            dependencies: ["XCastKit", "CMonitor"],
+            path: "Sources/Modules/Monitor",
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreWLAN"),
+                .linkedFramework("SystemConfiguration"),
+                .linkedFramework("EventKit"),
+                .linkedFramework("CoreLocation"),
+                .linkedFramework("UserNotifications"),
+            ]
+        ),
         // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
-            dependencies: ["XCastCore", "XCastKit", "AwakeKit"],
+            dependencies: ["XCastCore", "XCastKit", "AwakeKit", "MonitorKit"],
             path: "Sources/XCast"
         ),
         .testTarget(
@@ -50,6 +68,11 @@ let package = Package(
             name: "AwakeKitTests",
             dependencies: ["AwakeKit"],
             path: "Tests/AwakeKitTests"
+        ),
+        .testTarget(
+            name: "MonitorKitTests",
+            dependencies: ["MonitorKit"],
+            path: "Tests/MonitorKitTests"
         )
     ],
     swiftLanguageModes: [.v5]
