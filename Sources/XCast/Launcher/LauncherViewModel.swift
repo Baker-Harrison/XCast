@@ -1,0 +1,310 @@
+import AppKit
+import Carbon.HIToolbox
+import Combine
+import SwiftUI
+import XCastCore
+
+/// State and behaviour of the launcher UI: the screen stack, the query,
+/// the selection, the action panel and keyboard handling.
+final class LauncherViewModel: ObservableObject {
+    @Published var query: String = "" {
+        didSet {
+            if query != oldValue { reload(resetSelection: true) }
+        }
+    }
+    @Published private(set) var sections: [ResultSection] = []
+    @Published var selectedID: String?
+    @Published private(set) var isActionPanelOpen = false
+    @Published var actionPanelIndex = 0
+    @Published private(set) var stack: [LauncherScreen] = []
+    @Published private(set) var toast: Toast?
+
+    weak var controller: LauncherWindowController?
+    let environment: AppEnvironment
+
+    private var items: [ResultItem] = []
+    private var savedQueries: [String] = []
+    private var toastWorkItem: DispatchWorkItem?
+
+    init(environment: AppEnvironment) {
+        self.environment = environment
+        let root = RootScreen(environment: environment)
+        stack = [root]
+        attach(root)
+        environment.appIndex.onChange = { [weak self] in self?.refresh() }
+        reload(resetSelection: true)
+    }
+
+    // MARK: - Derived state
+
+    var currentScreen: LauncherScreen { stack[stack.count - 1] }
+    var isAtRoot: Bool { stack.count == 1 }
+    var selectedItem: ResultItem? { items.first { $0.id == selectedID } ?? items.first }
+    var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
+    var previousApp: NSRunningApplication? { controller?.previousApp }
+
+    // MARK: - Lifecycle
+
+    func prepareForShow() {
+        popToRoot()
+        if !query.isEmpty { query = "" }
+        environment.appIndex.reloadIfStale()
+        reload(resetSelection: true)
+    }
+
+    func didHide() {
+        closeActionPanel()
+        popToRoot()
+        if !query.isEmpty { query = "" }
+    }
+
+    // MARK: - Navigation
+
+    func push(_ screen: LauncherScreen) {
+        closeActionPanel()
+        savedQueries.append(query)
+        stack.append(screen)
+        attach(screen)
+        screen.didAppear()
+        setQuerySilently("")
+        reload(resetSelection: true)
+        controller?.focusSearchField()
+    }
+
+    /// Replaces the top screen (used when one screen leads to another, e.g. running a script).
+    func replaceTop(with screen: LauncherScreen) {
+        guard !isAtRoot else { push(screen); return }
+        currentScreen.didDisappear()
+        stack[stack.count - 1] = screen
+        attach(screen)
+        screen.didAppear()
+        setQuerySilently("")
+        reload(resetSelection: true)
+    }
+
+    func pop() {
+        guard stack.count > 1 else { return }
+        closeActionPanel()
+        let top = stack.removeLast()
+        top.didDisappear()
+        top.onUpdate = nil
+        setQuerySilently(savedQueries.popLast() ?? "")
+        reload(resetSelection: true)
+    }
+
+    func popToRoot() {
+        while stack.count > 1 { pop() }
+    }
+
+    private func attach(_ screen: LauncherScreen) {
+        screen.onUpdate = { [weak self, weak screen] in
+            guard let self, let screen, screen === self.currentScreen else { return }
+            self.reload(resetSelection: false)
+        }
+    }
+
+    private func setQuerySilently(_ value: String) {
+        // didSet reloads; callers reload explicitly afterwards anyway.
+        if query != value { query = value }
+    }
+
+    // MARK: - Results
+
+    func refresh() {
+        reload(resetSelection: false)
+    }
+
+    private func reload(resetSelection: Bool) {
+        var seen = Set<String>()
+        var newSections: [ResultSection] = []
+        for var section in currentScreen.sections(for: query) {
+            section.items = section.items.filter { seen.insert($0.id).inserted }
+            if !section.items.isEmpty { newSections.append(section) }
+        }
+        sections = newSections
+        items = newSections.flatMap(\.items)
+        if resetSelection || !items.contains(where: { $0.id == selectedID }) {
+            selectedID = items.first?.id
+        }
+        objectWillChange.send()
+    }
+
+    func select(_ item: ResultItem) {
+        selectedID = item.id
+    }
+
+    private func moveSelection(_ delta: Int) {
+        guard !items.isEmpty else { return }
+        let current = items.firstIndex { $0.id == selectedID } ?? 0
+        let next = min(max(current + delta, 0), items.count - 1)
+        selectedID = items[next].id
+    }
+
+    private func moveSelectionToSection(_ delta: Int) {
+        guard !sections.isEmpty else { return }
+        let current = sections.firstIndex { $0.items.contains { $0.id == selectedID } } ?? 0
+        let next = min(max(current + delta, 0), sections.count - 1)
+        selectedID = sections[next].items.first?.id
+    }
+
+    // MARK: - Running actions
+
+    func run(_ item: ResultItem, actionIndex: Int = 0) {
+        guard actionIndex < item.actions.count else { return }
+        perform(item.actions[actionIndex], on: item)
+    }
+
+    func perform(_ action: ItemAction, on item: ResultItem) {
+        closeActionPanel()
+        if isAtRoot { environment.frecency.record(item.id) }
+        action.handler(self)
+    }
+
+    // MARK: - Action panel (⌘K)
+
+    func toggleActionPanel() {
+        if isActionPanelOpen {
+            closeActionPanel()
+        } else if !selectedActions.isEmpty {
+            actionPanelIndex = 0
+            isActionPanelOpen = true
+        }
+    }
+
+    func closeActionPanel() {
+        if isActionPanelOpen { isActionPanelOpen = false }
+    }
+
+    func performActionPanelSelection() {
+        guard let item = selectedItem, actionPanelIndex < item.actions.count else { return }
+        perform(item.actions[actionPanelIndex], on: item)
+    }
+
+    // MARK: - Context API used by actions
+
+    func close() {
+        controller?.hide()
+    }
+
+    /// Closes the launcher and shows a HUD.
+    func closeWithHUD(_ message: String, symbol: String = "checkmark.circle.fill") {
+        close()
+        HUD.show(message, symbol: symbol)
+    }
+
+    func showToast(_ message: String, style: Toast.Style = .success) {
+        toastWorkItem?.cancel()
+        toast = Toast(message: message, style: style)
+        let work = DispatchWorkItem { [weak self] in self?.toast = nil }
+        toastWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+    }
+
+    func copy(_ text: String, message: String = "Copied to Clipboard") {
+        PasteService.copy(text)
+        closeWithHUD(message)
+    }
+
+    func paste(_ text: String, cursorOffsetFromEnd: Int? = nil) {
+        let target = previousApp
+        close()
+        if !PasteService.paste(text, into: target, cursorOffsetFromEnd: cursorOffsetFromEnd) {
+            HUD.show("Copied – grant Accessibility access to paste", symbol: "exclamationmark.triangle.fill")
+        }
+    }
+
+    func open(_ url: URL) {
+        close()
+        NSWorkspace.shared.open(url)
+    }
+
+    func openSettings(_ tab: SettingsTab? = nil) {
+        close()
+        environment.openSettings(tab)
+    }
+
+    // MARK: - Keyboard
+
+    /// Returns `true` if the event was handled and should not reach the text field.
+    func handleKeyDown(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)
+        let keyCode = Int(event.keyCode)
+        let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+        if isActionPanelOpen {
+            switch keyCode {
+            case kVK_DownArrow:
+                actionPanelIndex = min(actionPanelIndex + 1, max(0, selectedActions.count - 1)); return true
+            case kVK_UpArrow:
+                actionPanelIndex = max(actionPanelIndex - 1, 0); return true
+            case kVK_Return, kVK_ANSI_KeypadEnter:
+                performActionPanelSelection(); return true
+            case kVK_Escape:
+                closeActionPanel(); return true
+            case kVK_ANSI_K where flags == .command:
+                closeActionPanel(); return true
+            default:
+                break
+            }
+        }
+
+        switch keyCode {
+        case kVK_DownArrow:
+            if flags.contains(.option) { moveSelectionToSection(1) } else { moveSelection(1) }
+            return true
+        case kVK_UpArrow:
+            if flags.contains(.option) { moveSelectionToSection(-1) } else { moveSelection(-1) }
+            return true
+        case kVK_Return, kVK_ANSI_KeypadEnter:
+            guard let item = selectedItem else { return true }
+            if flags.isEmpty {
+                run(item, actionIndex: 0)
+            } else if flags == .command {
+                run(item, actionIndex: 1)
+            } else if let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
+                perform(action, on: item)
+            }
+            return true
+        case kVK_Escape:
+            if !query.isEmpty && isAtRoot {
+                query = ""
+            } else if !isAtRoot {
+                pop()
+            } else {
+                close()
+            }
+            return true
+        case kVK_ANSI_K where flags == .command:
+            toggleActionPanel()
+            return true
+        case kVK_ANSI_Comma where flags == .command:
+            openSettings()
+            return true
+        case kVK_ANSI_W where flags == .command:
+            close()
+            return true
+        case kVK_Delete where flags.isEmpty && query.isEmpty && !isAtRoot:
+            pop()
+            return true
+        case kVK_ANSI_LeftBracket where flags == .command:
+            pop()
+            return true
+        default:
+            break
+        }
+
+        // Emacs-style navigation.
+        if flags == .control {
+            if chars == "n" || chars == "j" { moveSelection(1); return true }
+            if chars == "p" { moveSelection(-1); return true }
+        }
+
+        // Action shortcuts (⌘⇧C, ⌃X, ...).
+        if !flags.isEmpty, let item = selectedItem,
+           let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
+            perform(action, on: item)
+            return true
+        }
+        return false
+    }
+}

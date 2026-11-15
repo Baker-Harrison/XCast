@@ -1,0 +1,73 @@
+import AppKit
+import Combine
+import XCastCore
+
+extension Notification.Name {
+    static let xcastHotKeyChanged = Notification.Name("XCastHotKeyChanged")
+}
+
+/// User preferences, persisted in `UserDefaults`.
+final class AppSettings: ObservableObject {
+    private let defaults = UserDefaults.standard
+
+    @Published var launcherHotKey: HotKeyCombo {
+        didSet {
+            if let data = try? JSONEncoder().encode(launcherHotKey) { defaults.set(data, forKey: Keys.hotKey) }
+            NotificationCenter.default.post(name: .xcastHotKeyChanged, object: nil)
+        }
+    }
+    @Published var clipboardHistoryEnabled: Bool {
+        didSet { defaults.set(clipboardHistoryEnabled, forKey: Keys.clipboardEnabled) }
+    }
+    @Published var clipboardHistoryLimit: Int {
+        didSet { defaults.set(clipboardHistoryLimit, forKey: Keys.clipboardLimit) }
+    }
+    @Published var snippetExpansionEnabled: Bool {
+        didSet { defaults.set(snippetExpansionEnabled, forKey: Keys.snippetExpansion) }
+    }
+    @Published var showMenuBarIcon: Bool {
+        didSet { defaults.set(showMenuBarIcon, forKey: Keys.menuBarIcon) }
+    }
+    @Published var scriptDirectoryPath: String {
+        didSet { defaults.set(scriptDirectoryPath, forKey: Keys.scriptDirectory) }
+    }
+    @Published var fileSearchInHomeOnly: Bool {
+        didSet { defaults.set(fileSearchInHomeOnly, forKey: Keys.fileSearchHome) }
+    }
+
+    private enum Keys {
+        static let hotKey = "launcherHotKey"
+        static let clipboardEnabled = "clipboardHistoryEnabled"
+        static let clipboardLimit = "clipboardHistoryLimit"
+        static let snippetExpansion = "snippetExpansionEnabled"
+        static let menuBarIcon = "showMenuBarIcon"
+        static let scriptDirectory = "scriptDirectoryPath"
+        static let fileSearchHome = "fileSearchInHomeOnly"
+    }
+
+    static var defaultScriptDirectory: String {
+        JSONFileStore.applicationSupport.directory.appendingPathComponent("Script Commands", isDirectory: true).path
+    }
+
+    init() {
+        defaults.register(defaults: [
+            Keys.clipboardEnabled: true,
+            Keys.clipboardLimit: 300,
+            Keys.snippetExpansion: false,
+            Keys.menuBarIcon: true,
+            Keys.fileSearchHome: true
+        ])
+        if let data = defaults.data(forKey: Keys.hotKey),
+           let combo = try? JSONDecoder().decode(HotKeyCombo.self, from: data) {
+            launcherHotKey = combo
+        } else {
+            launcherHotKey = .defaultLauncher
+        }
+        clipboardHistoryEnabled = defaults.bool(forKey: Keys.clipboardEnabled)
+        clipboardHistoryLimit = defaults.integer(forKey: Keys.clipboardLimit)
+        snippetExpansionEnabled = defaults.bool(forKey: Keys.snippetExpansion)
+        showMenuBarIcon = defaults.bool(forKey: Keys.menuBarIcon)
+        scriptDirectoryPath = defaults.string(forKey: Keys.scriptDirectory) ?? AppSettings.defaultScriptDirectory
+        fileSearchInHomeOnly = defaults.bool(forKey: Keys.fileSearchHome)
+    }
+}
