@@ -99,14 +99,16 @@ final class SnippetsScreen: LauncherScreen {
     func sections(for query: String) -> [ResultSection] {
         let env = environment
         let q = query.trimmingCharacters(in: .whitespaces)
-        let snippets = env.snippets.snippets
-            .compactMap { snippet -> (Snippet, Double)? in
-                if q.isEmpty { return (snippet, 0) }
-                let score = FuzzyMatcher.bestScore(q, candidates: [snippet.name, snippet.keyword, snippet.text])
-                return score.map { (snippet, $0) }
+        var scoredSnippets: [(snippet: Snippet, score: Double)] = []
+        for snippet in env.snippets.snippets {
+            if q.isEmpty {
+                scoredSnippets.append((snippet: snippet, score: 0))
+            } else if let score = FuzzyMatcher.bestScore(q, candidates: [snippet.name, snippet.keyword, snippet.text]) {
+                scoredSnippets.append((snippet: snippet, score: score))
             }
-            .sorted { $0.1 > $1.1 }
-            .map(\.0)
+        }
+        if !q.isEmpty { scoredSnippets.sort { $0.score > $1.score } }
+        let snippets: [Snippet] = scoredSnippets.map { $0.snippet }
 
         let items = snippets.map { snippet -> ResultItem in
             let context = PlaceholderContext(clipboard: NSPasteboard.general.string(forType: .string))

@@ -53,17 +53,19 @@ final class RootScreen: LauncherScreen {
             sections.append(ResultSection(id: "direct", title: nil, items: direct))
         }
 
-        let ranked = searchable
-            .compactMap { item -> (ResultItem, Double)? in
-                guard let score = FuzzyMatcher.bestScore(query, candidates: [item.title] + item.keywords) else { return nil }
-                return (item, score + 0.3 * environment.frecency.score(for: item.id))
-            }
-            .filter { $0.1 > 0.2 }
-            .sorted { $0.1 == $1.1 ? $0.0.title < $1.0.title : $0.1 > $1.1 }
-            .prefix(40)
-            .map(\.0)
+        var scored: [(item: ResultItem, score: Double)] = []
+        for item in searchable {
+            guard let match = FuzzyMatcher.bestScore(query, candidates: [item.title] + item.keywords) else { continue }
+            let total = match + 0.3 * environment.frecency.score(for: item.id)
+            if total > 0.2 { scored.append((item: item, score: total)) }
+        }
+        scored.sort { lhs, rhs in
+            if lhs.score == rhs.score { return lhs.item.title < rhs.item.title }
+            return lhs.score > rhs.score
+        }
+        let ranked: [ResultItem] = scored.prefix(40).map { $0.item }
         if !ranked.isEmpty {
-            sections.append(ResultSection(id: "results", title: "Results", items: Array(ranked)))
+            sections.append(ResultSection(id: "results", title: "Results", items: ranked))
         }
 
         sections.append(ResultSection(id: "fallback", title: "Use “\(query)” with…", items: fallbackItems(query)))
