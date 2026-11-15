@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 
 @MainActor
 final class QuickAccess {
@@ -86,6 +87,7 @@ final class QACard: NSPanel {
         hasShadow = true
         isMovable = false
         isReleasedWhenClosed = false
+        MainActor.assumeIsolated { CaptureChrome.mark(self) }
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         cardView = QACardView(frame: NSRect(x: 0, y: 0, width: w, height: h), card: self, item: item)
         contentView = cardView

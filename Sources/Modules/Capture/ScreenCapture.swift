@@ -1,5 +1,6 @@
 import AppKit
 import ScreenCaptureKit
+import XCastKit
 
 struct WindowInfo {
     let id: CGWindowID
@@ -35,9 +36,15 @@ enum ScreenCapture {
         return c.applications.filter { $0.processID == pid }
     }
 
+    /// XCast's own windows that belong in a capture: all of them except the capture UI itself.
     static func visibleOwnWindows(_ c: SCShareableContent, extra: Set<CGWindowID> = []) -> [SCWindow] {
-        let ids = CaptureVisibleWindows.ids.union(extra)
-        return c.windows.filter { ids.contains($0.windowID) }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let chrome = CaptureChrome.windowNumbers()
+        let forced = CaptureVisibleWindows.ids.union(extra)
+        return c.windows.filter { w in
+            guard w.owningApplication?.processID == pid else { return false }
+            return forced.contains(w.windowID) || !chrome.contains(w.windowID)
+        }
     }
 
     static func displayFilter(_ displayID: CGDirectDisplayID, content c: SCShareableContent, extraVisible: Set<CGWindowID> = []) throws -> (SCContentFilter, SCDisplay) {
@@ -106,19 +113,32 @@ enum ScreenCapture {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    /// On-screen normal windows, front to back.
+    /// On-screen normal windows, front to back. XCast's own windows count too, except its capture UI.
     static func onScreenWindows() -> [WindowInfo] {
         let pid = ProcessInfo.processInfo.processIdentifier
+        let chrome = CaptureChrome.windowNumbers()
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        // Normal windows plus floating ones (picture in picture, always-on-top utilities, pinned
+        // captures); the Dock, menu bar and system overlays sit at the Dock's level and above.
+        let topLevel = Int(CGWindowLevelForKey(.dockWindow))
         var out: [WindowInfo] = []
         for d in list {
-            guard let layer = d[kCGWindowLayer as String] as? Int, layer == 0,
-                  let ownerPID = d[kCGWindowOwnerPID as String] as? Int32, ownerPID != pid,
+            guard let layer = d[kCGWindowLayer as String] as? Int, layer >= 0, layer < topLevel,
+                  let ownerPID = d[kCGWindowOwnerPID as String] as? Int32,
                   let num = d[kCGWindowNumber as String] as? UInt32,
+                  ownerPID != pid || !chrome.contains(num),
                   let bd = d[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bd),
                   frame.width > 40, frame.height > 30 else { continue }
             if let alpha = d[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
+            // Windows that refuse to be captured would come out blank.
+            if let sharing = d[kCGWindowSharingState as String] as? Int, sharing == 0 { continue }
+            // A floating window covering a whole screen is an invisible helper (overlays, click
+            // catchers), not something to pick.
+            if layer != 0, NSScreen.screens.contains(where: { s in
+                let g = s.cgGlobalRect(fromLocal: CGRect(origin: .zero, size: s.frame.size))
+                return frame.intersection(g).width >= g.width * 0.95 && frame.intersection(g).height >= g.height * 0.95
+            }) { continue }
             out.append(WindowInfo(id: num, frame: frame,
                                   owner: d[kCGWindowOwnerName as String] as? String ?? "",
                                   title: d[kCGWindowName as String] as? String ?? ""))

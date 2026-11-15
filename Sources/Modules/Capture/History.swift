@@ -107,6 +107,7 @@ final class History: ObservableObject {
                 MainActor.assumeIsolated {
                     if let thumb { self.thumbCache.setObject(thumb.nsImage(), forKey: id as NSUUID) }
                     self.pending[id] = nil
+                    self.objectWillChange.send()
                     self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(self.thumbnail(item)) }
                     onSaved?(ok)
                 }
@@ -185,60 +186,86 @@ final class History: ObservableObject {
         return image.resized(to: CGSize(width: max(1, (CGFloat(image.width) * s).rounded()), height: max(1, (CGFloat(image.height) * s).rounded())))
     }
 
-    /// Small thumbnail: memory cache → thumbnail file → generated once via ImageIO (never a full decode in memory).
+    /// Small thumbnail from memory or the thumbnail file. When neither exists yet it's generated in the
+    /// background (never on the main thread: a recording's first frame can take a while) and
+    /// `objectWillChange` fires once it's ready, so views showing it update.
     func thumbnail(_ item: CaptureItem) -> NSImage? {
         if let t = thumbCache.object(forKey: item.id as NSUUID) { return t }
-        var cg: CGImage?
-        let tURL = thumbURL(item.id)
-        if let t = ImageExport.load(tURL) {
-            cg = t
-        } else {
-            switch item.kind {
-            case .image, .gif:
-                if let src = CGImageSourceCreateWithURL(url(item) as CFURL, nil) {
-                    cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceThumbnailMaxPixelSize: Self.thumbMaxPixels,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                    ] as CFDictionary)
-                }
-            case .video:
-                let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url(item)))
-                gen.appliesPreferredTrackTransform = true
-                gen.maximumSize = CGSize(width: Self.thumbMaxPixels, height: Self.thumbMaxPixels)
-                cg = Self.firstFrame(gen)
-            }
-            if let cg, let td = ImageExport.data(cg, format: .jpg, quality: 0.8) { try? td.write(to: tURL) }
+        if let t = ImageExport.load(thumbURL(item.id)) {
+            let img = t.nsImage()
+            thumbCache.setObject(img, forKey: item.id as NSUUID)
+            return img
         }
-        guard let cg else { return nil }
-        let img = cg.nsImage()
-        thumbCache.setObject(img, forKey: item.id as NSUUID)
-        return img
+        requestThumbnail(item)
+        return nil
     }
 
     private var thumbWaiters: [UUID: [(NSImage?) -> Void]] = [:]
+    private var generating = Set<UUID>()
+
+    private func requestThumbnail(_ item: CaptureItem) {
+        // A capture still being encoded gets its thumbnail from `add` when the encode finishes.
+        guard pending[item.id] == nil, generating.insert(item.id).inserted else { return }
+        let id = item.id, kind = item.kind, source = url(item), tURL = thumbURL(item.id)
+        DispatchQueue.global(qos: .utility).async {
+            let cg = Self.makeFileThumbnail(kind: kind, url: source)
+            if let cg, let td = ImageExport.data(cg, format: .jpg, quality: 0.8) { try? td.write(to: tURL) }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.generating.remove(id)
+                    let img = cg?.nsImage()
+                    if let img {
+                        self.thumbCache.setObject(img, forKey: id as NSUUID)
+                        self.objectWillChange.send()
+                    }
+                    self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(img) }
+                }
+            }
+        }
+    }
+
+    nonisolated private static func makeFileThumbnail(kind: CaptureItem.Kind, url: URL) -> CGImage? {
+        switch kind {
+        case .image, .gif:
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            return CGImageSourceCreateThumbnailAtIndex(src, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: thumbMaxPixels,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+            ] as CFDictionary)
+        case .video:
+            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            gen.appliesPreferredTrackTransform = true
+            gen.maximumSize = CGSize(width: thumbMaxPixels, height: thumbMaxPixels)
+            return firstFrame(gen)
+        }
+    }
 
     private final class FrameBox: @unchecked Sendable { var image: CGImage? }
 
-    /// A video's first frame, waited for synchronously (the generator calls back on its own queue).
-    private static func firstFrame(_ gen: AVAssetImageGenerator) -> CGImage? {
+    /// A video's first frame, waited for on the calling (background) thread.
+    nonisolated private static func firstFrame(_ gen: AVAssetImageGenerator) -> CGImage? {
         let box = FrameBox()
         let done = DispatchSemaphore(value: 0)
         gen.generateCGImageAsynchronously(for: CMTime(seconds: 0.1, preferredTimescale: 600)) { image, _, _ in
             box.image = image
             done.signal()
         }
-        _ = done.wait(timeout: .now() + 2)
+        _ = done.wait(timeout: .now() + 5)
         return box.image
     }
 
-    /// Delivers the thumbnail now if available, otherwise as soon as the background encode produces it.
+    /// Delivers the thumbnail now if available, otherwise as soon as it has been made.
     func thumbnail(_ item: CaptureItem, ready: @escaping (NSImage?) -> Void) {
-        if pending[item.id] != nil, thumbCache.object(forKey: item.id as NSUUID) == nil {
-            thumbWaiters[item.id, default: []].append(ready)
-        } else {
-            ready(thumbnail(item))
-        }
+        if let t = thumbnail(item) { ready(t); return }
+        thumbWaiters[item.id, default: []].append(ready)
+    }
+
+    /// Forgets an item's thumbnail after its file changed, so the next one is made from the new file.
+    func invalidateThumbnail(_ item: CaptureItem) {
+        thumbCache.removeObject(forKey: item.id as NSUUID)
+        try? FileManager.default.removeItem(at: thumbURL(item.id))
+        objectWillChange.send()
     }
 
     func purgeMemoryCaches() { thumbCache.removeAllObjects() }

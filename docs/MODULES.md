@@ -61,6 +61,9 @@ Two modules must never claim the same default. Check this table when adding one.
   would swallow every other hotkey in the app. An event tap that can swallow keys runs on its
   own thread and only waits on the main thread for keys it might act on (see Window Switcher's
   `TapGate`), so typing in other apps never waits on XCast.
+- **Capture UI.** A window that is part of taking a capture (overlays, countdowns, toasts,
+  recording controls) calls `CaptureChrome.mark(window)`. Screenshots and recordings leave those
+  out and include every other XCast window, like any other app's.
 - **Global monitors.** Install a mouse or keyboard monitor only while the setting that needs it
   is on, and remove it when the setting is turned off.
 - **Storage.** `UserDefaults.standard` keys prefixed `<id>.`; files under

@@ -129,6 +129,9 @@ enum ImageExport {
 enum FileNamer {
     static func name(prefix: String = Prefs.filePrefix, suffix: String = "") -> String {
         let f = DateFormatter()
+        // Fixed Gregorian digits whatever the user's calendar or locale, so names sort by date.
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         return "\(prefix) \(f.string(from: Date()))\(suffix)"
     }
@@ -181,7 +184,9 @@ enum Clipboard {
         pb.setString(s, forType: .string)
     }
     static func image() -> CGImage? {
-        if let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self]) as? [URL],
+        // Local files only: a copied web link must never be downloaded on the main thread.
+        if let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self],
+                                                       options: [.urlReadingFileURLsOnly: true]) as? [URL],
            let u = urls.first, let img = ImageExport.load(u) { return img }
         return NSImage(pasteboard: NSPasteboard.general)?.cg
     }
@@ -246,6 +251,7 @@ enum Countdown {
         p.backgroundColor = .clear
         p.ignoresMouseEvents = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        CaptureChrome.mark(p)
         let fx = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: size, height: size))
         fx.material = .hudWindow
         fx.state = .active
@@ -283,6 +289,21 @@ enum Countdown {
         p.orderOut(nil)
         try? await Task.sleep(nanoseconds: 80_000_000)
         return !cancelled
+    }
+}
+
+/// Lets XCast set the cursor (the selection crosshair) while another app stays in front. The
+/// selection overlay doesn't activate XCast, so the app being captured keeps its menus, hover
+/// states and active look; without this, macOS would keep showing that app's arrow cursor.
+/// Long-standing window-server connection property, used by screenshot and window tools.
+@_silgen_name("_CGSDefaultConnection") private func _CGSDefaultConnection() -> Int32
+@_silgen_name("CGSSetConnectionProperty")
+private func CGSSetConnectionProperty(_ cid: Int32, _ target: Int32, _ key: CFString, _ value: CFTypeRef) -> Int32
+
+enum BackgroundCursor {
+    static func allow(_ on: Bool) {
+        let cid = _CGSDefaultConnection()
+        _ = CGSSetConnectionProperty(cid, cid, "SetsCursorInBackground" as CFString, on ? kCFBooleanTrue : kCFBooleanFalse)
     }
 }
 

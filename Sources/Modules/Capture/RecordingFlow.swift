@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import SwiftUI
 import AVFoundation
 import ScreenCaptureKit
@@ -87,6 +88,7 @@ final class RecordingFlow {
         p.isMovableByWindowBackground = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         p.contentView = host
+        CaptureChrome.mark(p)
         p.orderFrontRegardless()
         controls = p
     }
@@ -394,6 +396,7 @@ final class BorderWindow: NSPanel {
         ignoresMouseEvents = true
         hasShadow = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        MainActor.assumeIsolated { CaptureChrome.mark(self) }
         let v = NSView(frame: NSRect(origin: .zero, size: r.size))
         v.wantsLayer = true
         shape.path = CGPath(rect: v.bounds.insetBy(dx: 1.5, dy: 1.5), transform: nil)

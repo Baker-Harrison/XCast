@@ -233,7 +233,7 @@ public final class CaptureModule: XCastModule {
                                  keywords: [kind, Self.dateText(item.date), size, item.kind.rawValue],
                                  accessory: kind,
                                  action: .run { Self.open(id); return nil },
-                                 extraActions: extras, detail: detail)
+                                 extraActions: extras, detail: detail, previewPath: file.path)
         }
     }
 

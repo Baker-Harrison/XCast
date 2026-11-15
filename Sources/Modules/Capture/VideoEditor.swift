@@ -108,7 +108,13 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.copyItem(at: src, to: dest)
                 item.savedPath = dest.path
+                if let track = try? await AVURLAsset(url: src).loadTracks(withMediaType: .video).first,
+                   let size = try? await track.load(.naturalSize) {
+                    item.width = Int(size.width)
+                    item.height = Int(size.height)
+                }
                 History.shared.update(item)
+                History.shared.invalidateThumbnail(item)
                 Toast.show("Video saved")
                 close()
             } catch { Capture.shared.report(error) }
@@ -131,7 +137,9 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
             do {
                 let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".gif")
                 try await GIFMaker.convertIsolated(video: History.shared.url(item), to: out, fps: Prefs.gifFPS, maxWidth: Prefs.gifMaxWidth, range: trimRange)
-                var gi = History.shared.add(movie: out, kind: .gif, size: CGSize(width: Prefs.gifMaxWidth, height: Prefs.gifMaxWidth * item.height / max(1, item.width)))
+                // GIFs are scaled down to the maximum width, never up.
+                let gifWidth = min(Prefs.gifMaxWidth, item.width)
+                var gi = History.shared.add(movie: out, kind: .gif, size: CGSize(width: gifWidth, height: gifWidth * item.height / max(1, item.width)))
                 let dest = FileNamer.unique(dir: Prefs.saveDirectory, base: FileNamer.name(), ext: "gif")
                 if (try? FileManager.default.copyItem(at: History.shared.url(gi), to: dest)) != nil {
                     gi.savedPath = dest.path

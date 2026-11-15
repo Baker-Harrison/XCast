@@ -131,7 +131,8 @@ final class ModuleRegistry: ObservableObject {
 enum ModuleItems {
     static func item(_ command: ModuleCommand, module: XCastModule, idPrefix: String? = nil) -> ResultItem {
         let (moduleID, moduleName) = MainActor.assumeIsolated { (module.id, module.name) }
-        let icon: ItemIcon = command.iconPath.map { .file($0) } ?? .symbol(command.symbol, command.color)
+        let icon: ItemIcon = command.previewPath.map { .preview($0) }
+            ?? command.iconPath.map { .file($0) } ?? .symbol(command.symbol, command.color)
         let action: ItemAction
         switch command.action {
         case .run(let run):
@@ -156,7 +157,7 @@ enum ModuleItems {
         var item = ResultItem(id: "\(idPrefix ?? "module:\(moduleID)"):\(command.id)", title: command.title,
                               subtitle: command.subtitle, icon: icon, accessory: command.accessory ?? moduleName,
                               keywords: command.keywords + [moduleName],
-                              detail: command.detail.map { ItemDetail(text: $0) },
+                              detail: command.detail.map { ItemDetail(text: $0, previewPath: command.previewPath) },
                               actions: [action] + extras)
         if case .metric(let value, let caption) = command.display {
             item.style = .metric(value: value, caption: caption, symbol: command.symbol, color: command.color)

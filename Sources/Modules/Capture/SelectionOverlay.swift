@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 
 enum SelectionPurpose {
     case screenshot, recording, ocr, scrolling, timer
@@ -56,6 +57,9 @@ final class SelectionController {
     var lastDrag: CGPoint?
     var shiftHeld = false
     var optionHeld = false
+    /// Modifiers already down when the overlay opened (the ⇧ of ⇧⌘4). They only count once
+    /// released and pressed again, so a lingering ⇧ can't turn the selection into a square.
+    private var staleFlags: NSEvent.ModifierFlags = []
 
     init(purpose: SelectionPurpose, startInWindowMode: Bool) {
         self.purpose = purpose
@@ -102,11 +106,13 @@ final class SelectionController {
         let keyWin = windows.first { NSMouseInRect(mouseLoc, $0.frame, false) } ?? windows.first
         keyWin?.makeKeyAndOrderFront(nil)
         keyWin?.makeFirstResponder(keyWin?.contentView)
+        staleFlags = NSEvent.modifierFlags.intersection([.shift, .option])
         mouseScreen = NSScreen.under(mouseLoc)
         if let s = mouseScreen {
             mouse = CGPoint(x: mouseLoc.x - s.frame.minX, y: s.frame.maxY - mouseLoc.y)
         }
         updateHover()
+        BackgroundCursor.allow(true)
         NSCursor.crosshair.set()
         redraw()
     }
@@ -118,6 +124,7 @@ final class SelectionController {
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
         NSCursor.arrow.set()
+        BackgroundCursor.allow(false)
         SelectionController.active = nil
         let cont = continuation
         continuation = nil
@@ -231,8 +238,10 @@ final class SelectionController {
     }
 
     func flagsChanged(_ e: NSEvent) {
-        shiftHeld = e.modifierFlags.contains(.shift)
-        optionHeld = e.modifierFlags.contains(.option)
+        let flags = e.modifierFlags
+        staleFlags.formIntersection(flags) // a released modifier is fresh from now on
+        shiftHeld = flags.contains(.shift) && !staleFlags.contains(.shift)
+        optionHeld = flags.contains(.option) && !staleFlags.contains(.option)
     }
 }
 
@@ -245,6 +254,7 @@ final class SelectionWindow: NSPanel {
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         becomesKeyOnlyIfNeeded = false
         isFloatingPanel = true
+        CaptureChrome.mark(self)
         hidesOnDeactivate = false
         setFrame(screen.frame, display: false)
         level = .screenSaver

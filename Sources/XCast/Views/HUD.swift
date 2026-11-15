@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import XCastKit
 
 /// A small, self-dismissing message shown near the bottom of the screen
 /// after the launcher closes (e.g. "Copied to Clipboard").
@@ -26,6 +27,7 @@ final class HUD {
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.contentView = hosting
+        MainActor.assumeIsolated { CaptureChrome.mark(panel) }
 
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         if let visible = screen?.visibleFrame {

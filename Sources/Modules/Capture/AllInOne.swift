@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import SwiftUI
 
 /// A floating capture bar that offers every capture mode in one place.
@@ -21,6 +22,7 @@ enum AllInOne {
         p.isMovableByWindowBackground = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         p.contentView = host
+        CaptureChrome.mark(p)
         p.makeKeyAndOrderFront(nil)
         panel = p
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in

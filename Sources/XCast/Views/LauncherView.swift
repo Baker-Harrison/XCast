@@ -324,6 +324,9 @@ struct IconView: View {
             Text(text)
                 .font(.system(size: size * 0.82))
                 .frame(width: size, height: size)
+        case .preview(let path):
+            FilePreviewView(path: path, size: size, cornerRadius: size * 0.18)
+                .frame(width: size, height: size)
         }
     }
 }
@@ -336,6 +339,11 @@ struct DetailPaneView: View {
     var body: some View {
         if let detail = item?.detail {
             VStack(alignment: .leading, spacing: 0) {
+                if let path = detail.previewPath {
+                    FilePreviewView(path: path, size: 320, cornerRadius: 8)
+                        .frame(maxWidth: .infinity, maxHeight: 220)
+                        .padding([.horizontal, .top], 14)
+                }
                 ScrollView {
                     Text(detail.text)
                         .font(detail.isMonospaced ? Font.system(size: 12.5, design: .monospaced) : Font.system(size: 13))

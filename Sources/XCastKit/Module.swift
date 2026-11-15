@@ -46,10 +46,14 @@ public struct ModuleCommand {
     public var display: Display
     /// Text for the detail pane on the right of a list (a list shows the pane when any item has detail).
     public var detail: String?
+    /// A file (image, GIF, movie…) shown as the row's thumbnail and as a large preview in the detail pane.
+    public var previewPath: String?
 
     public init(id: String, title: String, subtitle: String? = nil, symbol: String, color: Color,
                 iconPath: String? = nil, keywords: [String] = [], accessory: String? = nil, action: Action,
-                extraActions: [ModuleAction] = [], display: Display = .row, detail: String? = nil) {
+                extraActions: [ModuleAction] = [], display: Display = .row, detail: String? = nil,
+                previewPath: String? = nil) {
+        self.previewPath = previewPath
         self.extraActions = extraActions
         self.display = display
         self.detail = detail

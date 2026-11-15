@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import SwiftUI
 
 @MainActor
@@ -56,6 +57,7 @@ final class ScrollingCapture {
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         host.frame = NSRect(origin: .zero, size: size)
         p.contentView = host
+        CaptureChrome.mark(p)
         p.orderFrontRegardless()
         panel = p
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in

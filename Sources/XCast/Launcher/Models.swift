@@ -9,6 +9,8 @@ enum ItemIcon: Equatable {
     case symbol(String, Color)
     /// An emoji or short text.
     case text(String)
+    /// A thumbnail of the file's contents (screenshots, recordings).
+    case preview(String)
 }
 
 /// A keyboard shortcut for an action, e.g. ⌘⇧C.
@@ -72,6 +74,8 @@ struct ItemDetail {
     var text: String
     var isMonospaced = false
     var metadata: [(label: String, value: String)] = []
+    /// A file whose contents are previewed above the text.
+    var previewPath: String?
 }
 
 /// How a result row is drawn.
