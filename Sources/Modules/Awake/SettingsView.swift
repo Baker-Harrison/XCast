@@ -29,22 +29,19 @@ struct GeneralTab: View {
                 Text("Launch at login is in XCast’s General settings.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Menu Bar") {
-                Picker("Show a separate menu bar icon", selection: $settings.prefs.menuBarIcon) {
-                    ForEach(MenuBarIconMode.allCases) { Text($0.label).tag($0) }
-                }
-                Text("Keep Awake is always in XCast’s menu bar menu and in the launcher.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Picker("Left-click on menu bar icon", selection: $settings.prefs.leftClickAction) {
-                    ForEach(LeftClickAction.allCases) { Text($0.label).tag($0) }
-                }
-                Picker("Icon", selection: $settings.prefs.iconStyle) {
+            Section {
+                Picker("Icon during a session", selection: $settings.prefs.iconStyle) {
                     ForEach(IconStyle.allCases) { style in
                         Label(style.label, systemImage: style.activeSymbol).tag(style)
                     }
                 }
-                Toggle("Show remaining time in menu bar", isOn: $settings.prefs.showRemainingTime)
+                Toggle("Show remaining time next to it", isOn: $settings.prefs.showRemainingTime)
                 Toggle("Global shortcut \(AwakeHotKey.displayString) toggles a session", isOn: $settings.prefs.hotkeyEnabled)
+            } header: {
+                Text("Menu Bar")
+            } footer: {
+                Text("While a session runs, XCast’s menu bar icon turns into this icon. Everything else is in XCast’s menu under Keep Awake.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Notifications") {
                 Toggle("Notify when a session starts", isOn: $settings.prefs.notifyOnStart)

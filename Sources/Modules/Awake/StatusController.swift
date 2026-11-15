@@ -3,16 +3,11 @@ import XCastKit
 
 @MainActor
 final class StatusController: NSObject, NSMenuDelegate {
-    /// Its own menu bar icon, shown according to `Prefs.menuBarIcon`.
-    private var item: NSStatusItem?
-    private let menu = NSMenu()
     private var sessions: SessionManager { .shared }
     private var settings: Settings { .shared }
 
     override init() {
         super.init()
-        menu.delegate = self
-        menu.autoenablesItems = false
         refresh()
     }
 
@@ -28,65 +23,22 @@ final class StatusController: NSObject, NSMenuDelegate {
     }
 
     func teardown() {
-        removeItem()
+        XCastHost.setMenuBarStatus("awake", nil)
     }
 
-    // MARK: Status item
+    // MARK: Status
 
-    private func ensureItem() -> NSStatusItem {
-        if let item { return item }
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = item.button {
-            button.target = self
-            button.action = #selector(clicked)
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            button.imagePosition = .imageLeading
-            button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        }
-        self.item = item
-        return item
-    }
-
-    private func removeItem() {
-        guard let item else { return }
-        NSStatusBar.system.removeStatusItem(item)
-        self.item = nil
-    }
-
+    /// Keep Awake has no icon of its own: while a session runs, XCast's menu bar item shows a
+    /// bolt (and the time left, if wanted).
     func refresh() {
-        let style = settings.prefs.iconStyle
-        let active = sessions.session
-        let visible: Bool
-        switch settings.prefs.menuBarIcon {
-        case .always: visible = true
-        case .whileActive: visible = active != nil
-        case .never: visible = false
+        guard let s = sessions.session else {
+            XCastHost.setMenuBarStatus("awake", nil)
+            return
         }
-        guard visible else { removeItem(); return }
-        guard let button = ensureItem().button else { return }
-        let image = NSImage(systemSymbolName: active != nil ? style.activeSymbol : style.inactiveSymbol,
-                            accessibilityDescription: active != nil ? "Keep Awake: session active" : "Keep Awake: inactive")
-        image?.isTemplate = true
-        button.image = image
-        if settings.prefs.showRemainingTime, let remaining = active?.remaining {
-            button.title = " " + Fmt.countdown(remaining)
-        } else {
-            button.title = ""
-        }
-        button.appearsDisabled = false
-        button.toolTip = active.map { "Session active — \($0.kind.title)" } ?? "No active session"
-    }
-
-    @objc private func clicked() {
-        let event = NSApp.currentEvent
-        let secondary = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
-        if !secondary && settings.prefs.leftClickAction == .toggleSession {
-            toggleSession()
-        } else if let item {
-            item.menu = menu
-            item.button?.performClick(nil)
-            item.menu = nil
-        }
+        var text: String?
+        if settings.prefs.showRemainingTime, let remaining = s.remaining { text = Fmt.countdown(remaining) }
+        XCastHost.setMenuBarStatus("awake", MenuBarStatus(symbol: settings.prefs.iconStyle.activeSymbol, text: text,
+                                                          importance: .activity))
     }
 
     func toggleSession() {
@@ -102,8 +54,6 @@ final class StatusController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        // The same delegate fills both its own icon's menu and the submenu in XCast's menu.
-        let embedded = menu !== self.menu
 
         if let s = sessions.session {
             header(menu, "Session Active", symbol: settings.prefs.iconStyle.activeSymbol)
@@ -137,10 +87,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         add(menu, "Sleep Display Now", #selector(sleepDisplay), symbol: "display")
 
         menu.addItem(.separator())
-        add(menu, "Keep Awake Settings…", #selector(openSettings), key: embedded ? "" : ",", symbol: "gearshape")
-        if !embedded {
-            add(menu, "Quit XCast", #selector(quit), key: "q", symbol: "power")
-        }
+        add(menu, "Keep Awake Settings…", #selector(openSettings), symbol: "gearshape")
     }
 
     private func buildStartMenu() -> NSMenu {

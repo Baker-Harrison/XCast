@@ -77,7 +77,8 @@ public protocol XCastModule: AnyObject {
     var symbol: String { get }
     var color: Color { get }
 
-    /// Called at launch (when enabled) and when the module is turned on.
+    /// Called at launch (when enabled) and when the module is turned on. Must be cheap and
+    /// silent: no permission prompts, no polling, no work until the user uses the module.
     func start()
     /// Called at quit and when the module is turned off. Must undo everything `start` did.
     func stop()
@@ -86,7 +87,10 @@ public protocol XCastModule: AnyObject {
     func commands() -> [ModuleCommand]
     /// Extra results computed from what was typed, e.g. "awake 2h".
     func results(for query: String) -> [ModuleCommand]
-    /// Items added to XCast's menu bar menu.
+    /// Items added to XCast's menu bar menu: one item with the module's submenu, optionally
+    /// preceded by one urgent top-level action while something runs ("Stop Recording").
+    /// Modules never create their own NSStatusItem; live state goes through
+    /// `XCastHost.setMenuBarStatus`.
     func menuItems() -> [NSMenuItem]
     /// The module's page in XCast Settings. Use `SettingsTabs` when it needs several panes.
     func settingsView() -> AnyView?

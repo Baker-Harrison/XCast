@@ -27,7 +27,6 @@ public final class AwakeModule: XCastModule {
 
     public func start() {
         guard status == nil else { return }
-        Notifier.requestAuthorization()
         sessions.recoverClosedDisplayIfNeeded()
 
         let status = StatusController()
@@ -41,6 +40,13 @@ public final class AwakeModule: XCastModule {
                     guard let self else { return }
                     self.status?.refresh()
                     self.setHotKeyEnabled(prefs.hotkeyEnabled)
+                    // Trigger checks only run while triggers are on.
+                    if prefs.triggersEnabled {
+                        TriggerEngine.shared.startMonitoring()
+                    } else if TriggerEngine.shared.isMonitoring {
+                        TriggerEngine.shared.stopMonitoring()
+                        TriggerEngine.shared.evaluate()
+                    }
                 }
             }
             .store(in: &cancellables)
@@ -53,8 +59,6 @@ public final class AwakeModule: XCastModule {
                 }
             }
         }
-
-        TriggerEngine.shared.startMonitoring()
 
         if settings.prefs.startSessionAtLaunch && !sessions.isActive {
             sessions.startDefault()

@@ -15,6 +15,13 @@ public final class PDFLibraryModule: XCastModule {
     private let store = XPDFStore()
     private var defaults: UserDefaults { .standard }
     private var showInSearch: Bool { defaults.object(forKey: "pdfs.showInSearch") as? Bool ?? true }
+    /// XPDF's data sits in its sandbox container, and macOS asks before another app reads it.
+    /// Nothing is read until the user opens Recent PDFs or Study Sets themselves, so that
+    /// question only ever comes up in context.
+    fileprivate var hasAccessed: Bool {
+        get { defaults.bool(forKey: "pdfs.accessed") }
+        set { defaults.set(newValue, forKey: "pdfs.accessed") }
+    }
 
     public nonisolated init() {}
 
@@ -31,14 +38,16 @@ public final class PDFLibraryModule: XCastModule {
                           keywords: keywords + ["recent", "open"],
                           action: .list(title: "Recent PDFs", placeholder: "Search recent PDFs…") { [weak self] in
                               guard let self else { return [] }
+                              self.hasAccessed = true
                               return self.store.recents().map(self.pdfCommand)
                           }),
         ]
-        if !store.studySets().isEmpty {
+        do {
             list.append(ModuleCommand(id: "sets", title: "Open Study Set", subtitle: "XPDF", symbol: "square.grid.2x2.fill",
                                       color: color, keywords: keywords + ["set", "session", "workspace"],
                                       action: .list(title: "Study Sets", placeholder: "Search Study Sets…") { [weak self] in
                                           guard let self else { return [] }
+                                          self.hasAccessed = true
                                           return self.store.studySets().map(self.setCommand)
                                       }))
         }
@@ -56,7 +65,7 @@ public final class PDFLibraryModule: XCastModule {
     /// Typing part of a PDF or Study Set name finds it from the main search.
     public func results(for query: String) -> [ModuleCommand] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard showInSearch, q.count >= 3, store.appURL != nil else { return [] }
+        guard showInSearch, hasAccessed, q.count >= 3, store.appURL != nil else { return [] }
         let sets = store.studySets().filter { $0.name.lowercased().contains(q) }.prefix(2).map(setCommand)
         let pdfs = store.recents().filter { $0.name.lowercased().contains(q) }.prefix(3).map(pdfCommand)
         return Array(sets) + Array(pdfs)
@@ -129,6 +138,12 @@ public final class PDFLibraryModule: XCastModule {
             MainActor.assumeIsolated {
                 menu.removeAllItems()
                 guard let module else { return }
+                guard module.hasAccessed else {
+                    let item = NSMenuItem(title: "Show Recent PDFs…", action: #selector(showRecents), keyEquivalent: "")
+                    item.target = self
+                    menu.addItem(item)
+                    return
+                }
                 let sets = module.store.studySets()
                 if !sets.isEmpty {
                     menu.addItem(Self.header("Study Sets"))
@@ -153,6 +168,11 @@ public final class PDFLibraryModule: XCastModule {
             item.target = target
             item.representedObject = paths
             return item
+        }
+
+        @objc private func showRecents() {
+            MainActor.assumeIsolated { module?.hasAccessed = true }
+            XCastHost.showLauncher()
         }
 
         @objc private func openPaths(_ sender: NSMenuItem) {
@@ -180,8 +200,10 @@ struct PDFLibrarySettingsView: View {
                         Text("Not installed").foregroundStyle(.secondary)
                     }
                 }
-                LabeledContent("Recent PDFs", value: "\(store.recents().count)")
-                LabeledContent("Study Sets", value: "\(store.studySets().count)")
+                if UserDefaults.standard.bool(forKey: "pdfs.accessed") {
+                    LabeledContent("Recent PDFs", value: "\(store.recents().count)")
+                    LabeledContent("Study Sets", value: "\(store.studySets().count)")
+                }
             } footer: {
                 Text("XPDF stays its own app. XCast reads its recent files and Study Sets, and opens them in XPDF. The first time, macOS may ask whether XCast can access XPDF's data.")
                     .font(.caption).foregroundStyle(.secondary)

@@ -38,13 +38,22 @@ Two modules must never claim the same default. Check this table when adding one.
   computed from the query (`awake 2h`). Commands can open a searchable list (`.list`), show a
   big metric card (`display: .metric`), carry ⌘K actions (`extraActions`) and detail text.
   Commands that act on "the current window" target `XCastHost.previousApp()`.
-- **Menu bar.** `menuItems()` returns one item (the module name, with a submenu) for XCast's
-  menu. A module keeps its own status item only when it shows something live (a timer, stats,
-  a recording indicator), and lets the user turn it off.
+- **Menu bar.** XCast has exactly one menu bar item. Modules never create an `NSStatusItem`.
+  `menuItems()` returns one item (the module name, with a submenu) and, only while something
+  runs, one urgent top-level action before it ("Stop Recording 0:42"). Live state goes through
+  `XCastHost.setMenuBarStatus(id, MenuBarStatus(...))`; the most important status replaces
+  XCast's icon (recording > timer > activity > info). Clear it with `nil` when done.
 - **Settings.** `settingsView()` is the module's page in the one XCast Settings window. Use
   `SettingsTabs` for several panes and `Form { … }.formStyle(.grouped)`, with no fixed frame.
   Launch at login, About, Quit and permission onboarding belong to XCast, not modules.
 - **Permissions.** Declare them in `permissions`; the Permissions page lists them together.
+  Never prompt in `start()` or in the background. Ask only when the user invokes a feature that
+  needs it, through `XCastHost.requestPermission(permission, moduleName)`. Check with
+  `permission.status` (cheap) first. Notifications go through `XCastNotifier.post`, which asks
+  the first time something is actually posted.
+- **Energy.** A module that isn't being used costs nothing: no repeating timers, no polling,
+  no screen capture, no mouse-move monitors, no sampling. Work starts when the user opens or
+  invokes something and stops when they're done. Timers that must run get a tolerance.
 - **Hotkeys.** Use `XCastKit.HotKey`. Never install a second Carbon hotkey handler: it
   would swallow every other hotkey in the app.
 - **Storage.** `UserDefaults.standard` keys prefixed `<id>.`; files under

@@ -51,6 +51,7 @@ final class LauncherViewModel: ObservableObject {
         popToRoot()
         if !query.isEmpty { query = "" }
         environment.appIndex.reloadIfStale()
+        environment.clipboard.poll()
         reload(resetSelection: true)
         startLiveUpdates()
     }

@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 
 @MainActor
 final class SessionManager: ObservableObject {
@@ -48,7 +49,7 @@ final class SessionManager: ObservableObject {
         settings.prefs.stats.sessions += 1
 
         if settings.prefs.notifyOnStart {
-            Notifier.post(title: "Session started", body: kind.title)
+            XCastNotifier.post(title: "Session started", body: kind.title)
         }
         onChange?()
     }
@@ -61,7 +62,7 @@ final class SessionManager: ObservableObject {
         applyAssertions()
         reconcileClosedDisplay()
         if notify && settings.prefs.notifyOnEnd {
-            Notifier.post(title: "Session ended", body: reason ?? s.kind.title)
+            XCastNotifier.post(title: "Session ended", body: reason ?? s.kind.title)
         }
         onChange?()
     }
@@ -137,7 +138,7 @@ final class SessionManager: ObservableObject {
             let warn = settings.prefs.notifyBeforeEndMinutes
             if warn > 0, !warnedBeforeEnd, deadline.timeIntervalSince(now) <= Double(warn * 60) {
                 warnedBeforeEnd = true
-                Notifier.post(title: "Session ending soon", body: "Your session ends in \(warn) minute\(warn == 1 ? "" : "s").")
+                XCastNotifier.post(title: "Session ending soon", body: "Your session ends in \(warn) minute\(warn == 1 ? "" : "s").")
             }
         }
 

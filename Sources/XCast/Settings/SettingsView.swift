@@ -73,6 +73,9 @@ final class SettingsWindowController {
                                     registry: environment.modules,
                                     state: state)
             let hosting = NSHostingController(rootView: root)
+            // The window sizes itself; letting SwiftUI drive the window size from its content
+            // makes grouped Forms re-lay out in a loop.
+            hosting.sizingOptions = []
             let window = NSWindow(contentViewController: hosting)
             window.title = "XCast Settings"
             window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -569,7 +572,10 @@ struct PermissionsSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onReceive(Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()) { _ in tick &+= 1 }
+        // Permissions change in System Settings, so re-check when XCast comes back to the front,
+        // plus a slow tick while this page is open.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in tick &+= 1 }
+        .onReceive(Timer.publish(every: 3, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in tick &+= 1 }
     }
 }
 

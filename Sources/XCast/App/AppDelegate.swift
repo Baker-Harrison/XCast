@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let environment = AppEnvironment.shared
     private var launcher: LauncherWindowController!
     private var settingsWindow: SettingsWindowController!
-    private var statusItem: NSStatusItem?
+    private let menuBar = MenuBarController()
     private var hotKey: HotKey?
     private var cancellables = Set<AnyCancellable>()
 
@@ -27,6 +27,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         XCastHost.showHUD = { message, symbol in HUD.show(message, symbol: symbol) }
         XCastHost.showLauncher = { [weak self] in self?.launcher.show() }
+        XCastHost.setMenuBarStatus = { [weak self] id, status in
+            if Thread.isMainThread {
+                self?.menuBar.set(status, for: id)
+            } else {
+                DispatchQueue.main.async { self?.menuBar.set(status, for: id) }
+            }
+        }
+        XCastHost.requestPermission = { [weak self] permission, moduleName in
+            MainActor.assumeIsolated {
+                if permission.status == .notDetermined {
+                    permission.request()
+                } else {
+                    HUD.show("\(moduleName) needs \(permission.title) – allow it in Settings", symbol: permission.symbol)
+                    self?.settingsWindow.show(tab: .permissions)
+                }
+            }
+        }
+        menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
         XCastHost.previousApp = { [weak self] in
             self?.launcher.previousApp ?? NSWorkspace.shared.frontmostApplication
         }
@@ -39,14 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         environment.settings.$showMenuBarIcon
             .removeDuplicates()
-            .sink { [weak self] show in self?.setStatusItemVisible(show) }
-            .store(in: &cancellables)
-
-        // Turning a module on or off changes what the menu bar menu holds.
-        environment.modules.$enabledIDs
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.statusItem?.menu = self?.buildStatusMenu() }
+            .sink { [weak self] show in self?.menuBar.setUserWantsIcon(show) }
             .store(in: &cancellables)
 
         // First launch: show the launcher so people know it's running.
@@ -90,26 +101,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Menus
 
-    private func setStatusItemVisible(_ visible: Bool) {
-        if visible {
-            guard statusItem == nil else { return }
-            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.image = NSImage(systemSymbolName: "command.square", accessibilityDescription: "XCast")
-            item.menu = buildStatusMenu()
-            statusItem = item
-        } else if let statusItem {
-            NSStatusBar.system.removeStatusItem(statusItem)
-            self.statusItem = nil
-        }
-    }
-
-    private func buildStatusMenu() -> NSMenu {
-        let menu = NSMenu()
+    /// XCast's menu bar menu, rebuilt each time it opens.
+    private func fillStatusMenu(_ menu: NSMenu) {
+        let combo = environment.settings.launcherHotKey.displayString
         let open = NSMenuItem(title: "Open XCast", action: #selector(openLauncher), keyEquivalent: "")
         open.target = self
+        open.image = NSImage(systemSymbolName: "command", accessibilityDescription: nil)
+        open.toolTip = combo
         menu.addItem(open)
         let clipboard = NSMenuItem(title: "Clipboard History", action: #selector(openClipboardHistory), keyEquivalent: "")
         clipboard.target = self
+        clipboard.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
         menu.addItem(clipboard)
         let moduleItems = environment.modules.menuItems()
         if !moduleItems.isEmpty {
@@ -120,9 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
-        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit XCast", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        return menu
     }
 
     /// Standard app + Edit menus so ⌘C/⌘V/⌘Q work in the settings window.

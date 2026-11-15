@@ -34,6 +34,13 @@ else
 fi
 
 echo "==> Signing"
+# Sign with a real identity when there is one: macOS ties permissions (Accessibility,
+# Screen Recording…) to the signature, and an ad-hoc signature changes on every build,
+# which would make macOS forget them after each rebuild.
+if [[ -z "${SIGN_IDENTITY:-}" ]]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/"/ {print $2; exit}')"
+fi
 codesign --force --deep --sign "${SIGN_IDENTITY:--}" "$APP"
+echo "    signed with: ${SIGN_IDENTITY:-ad-hoc}"
 
 echo "Built $APP"

@@ -1,0 +1,55 @@
+import AppKit
+
+/// What a module wants shown in XCast's single menu bar item while something is going on
+/// (a recording, a focus session, a keep-awake session). XCast shows the most important one.
+public struct MenuBarStatus: Equatable, Sendable {
+    public enum Importance: Int, Comparable, Sendable {
+        /// Opt-in information, e.g. a CPU reading the user asked to see.
+        case info = 10
+        /// Something the user started and may forget about (keep-awake).
+        case activity = 20
+        /// A countdown the user is watching (focus timer).
+        case timer = 50
+        /// Recording the screen: always wins, shown in red.
+        case recording = 100
+
+        public static func < (a: Importance, b: Importance) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// SF Symbol shown instead of XCast's icon.
+    public var symbol: String
+    /// Short text after the symbol ("18:42", "23%"). Keep it under ~8 characters.
+    public var text: String?
+    public var importance: Importance
+
+    public init(symbol: String, text: String? = nil, importance: Importance) {
+        self.symbol = symbol
+        self.text = text
+        self.importance = importance
+    }
+}
+
+/// Posts notifications for every module. Authorization is requested the first time
+/// something is actually posted, never at launch.
+public enum XCastNotifier {
+    nonisolated(unsafe) private static var asked = false
+
+    public static func post(title: String, body: String, identifier: String = UUID().uuidString) {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let center = UNUserNotificationCenter.current()
+        let send = {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
+        }
+        if asked { send(); return }
+        asked = true
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            if granted { send() }
+        }
+    }
+}
+
+import UserNotifications

@@ -45,11 +45,14 @@ final class TriggerEngine {
     private var suppressed = Set<UUID>()
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
+    var isMonitoring: Bool { timer != nil }
+
     func startMonitoring() {
-        stopMonitoring()
+        guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.evaluate() }
         }
+        timer?.tolerance = 3
         let nc = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didWakeNotification] {
             let token = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
