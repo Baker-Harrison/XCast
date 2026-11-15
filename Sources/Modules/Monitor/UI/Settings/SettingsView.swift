@@ -173,9 +173,9 @@ struct MenuBarSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show System Monitor in the menu bar", isOn: $settings.config.statusItem)
+                Toggle("Show stats in the menu bar", isOn: $settings.config.statusItem)
             } footer: {
-                Text("When it's hidden, open the dashboard from XCast's menu or by searching “System Monitor” in the launcher.")
+                Text("The stats appear in XCast’s menu bar item while nothing more important (a recording, focus session or keep-awake session) is running. Open the dashboard from XCast’s menu or by searching “System Monitor” in the launcher.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 

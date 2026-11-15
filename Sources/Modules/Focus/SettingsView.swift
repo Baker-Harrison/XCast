@@ -69,12 +69,12 @@ private struct DisplayTab: View {
     var body: some View {
         Form {
             Section("Menu Bar") {
-                Toggle("Show Focus Timer in the menu bar", isOn: $model.showStatusItem)
+                Toggle("Show the timer in the menu bar during a session", isOn: $model.showStatusItem)
                 Toggle("Show the time next to the icon", isOn: $model.showMenuClock)
                     .disabled(!model.showStatusItem)
                 Toggle("Hide seconds", isOn: $model.hideSeconds)
                     .disabled(!model.showStatusItem || !model.showMenuClock)
-                Text("Focus Timer is always in XCast’s menu bar menu and in the launcher.")
+                Text("It appears in XCast’s menu bar item. Focus Timer is always in XCast’s menu and in the launcher.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Windows") {

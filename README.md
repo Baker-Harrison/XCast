@@ -26,7 +26,7 @@ Native Swift (AppKit + SwiftUI), no dependencies, macOS 15 Sequoia or later.
 | **System Monitor** *(module)* | Menu bar stats and dashboard. Type `cpu`, `ram`, `battery`, `ip` or `weather` for a live answer. |
 | **Focus Timer** *(module)* | Pomodoro timer with a menu bar countdown, weekly stats and site/app blocking. `focus 50` starts a 50-minute session. |
 | **PDF Library** *(module)* | Recent PDFs and Study Sets from XPDF, opened where you left off. |
-| **Keep Awake** *(module)* | Formerly XAmphetamine. `awake 2h`, keep awake while an app runs or a file downloads, triggers (power, Wi-Fi, schedule, displays…), Drive Alive. ⌃⌥⌘A toggles a session. Lives in XCast’s menu bar menu; its own icon can show during sessions. |
+| **Keep Awake** *(module)* | Formerly XAmphetamine. `awake 2h`, keep awake while an app runs or a file downloads, triggers (power, Wi-Fi, schedule, displays…), Drive Alive. ⌃⌥⌘A toggles a session. Lives in XCast’s menu bar menu; XCast’s icon shows a bolt during sessions. |
 | **Utilities** | Open URLs and paths typed directly, generate UUIDs, copy timestamps. |
 
 ## Keyboard

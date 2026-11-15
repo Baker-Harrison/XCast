@@ -2,7 +2,7 @@ import AppKit
 
 /// What a module wants shown in XCast's single menu bar item while something is going on
 /// (a recording, a focus session, a keep-awake session). XCast shows the most important one.
-public struct MenuBarStatus: Equatable, Sendable {
+public struct MenuBarStatus: Equatable, @unchecked Sendable {
     public enum Importance: Int, Comparable, Sendable {
         /// Opt-in information, e.g. a CPU reading the user asked to see.
         case info = 10
@@ -21,11 +21,19 @@ public struct MenuBarStatus: Equatable, Sendable {
     /// Short text after the symbol ("18:42", "23%"). Keep it under ~8 characters.
     public var text: String?
     public var importance: Importance
+    /// A drawn label shown instead of `symbol` (System Monitor's stats, Focus Timer's clock face).
+    /// Compared by identity, so reuse the same image while it hasn't changed.
+    public var image: NSImage?
 
-    public init(symbol: String, text: String? = nil, importance: Importance) {
+    public init(symbol: String, text: String? = nil, image: NSImage? = nil, importance: Importance) {
         self.symbol = symbol
         self.text = text
+        self.image = image
         self.importance = importance
+    }
+
+    public static func == (a: MenuBarStatus, b: MenuBarStatus) -> Bool {
+        a.symbol == b.symbol && a.text == b.text && a.importance == b.importance && a.image === b.image
     }
 }
 

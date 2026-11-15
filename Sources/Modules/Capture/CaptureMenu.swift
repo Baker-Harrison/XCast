@@ -72,65 +72,38 @@ final class CaptureMenu: NSObject, NSMenuDelegate {
     }
 }
 
-/// The menu bar item shown only while a recording runs: elapsed time, click to stop,
-/// right-click for pause, restart and discard. Removed as soon as the recording ends.
+/// Shows a running recording in XCast's menu bar item: red, with the elapsed time.
+/// Stopping it is the first item in XCast's menu.
 @MainActor
-final class RecordingStatusItem: NSObject {
-    private var item: NSStatusItem?
+final class RecordingStatus: NSObject {
+    private var timer: Timer?
 
     func refresh() {
-        let flow = RecordingFlow.shared
-        guard flow.isRecording, Prefs.recStatusItem else { remove(); return }
-        let item = ensureItem()
-        guard let b = item.button else { return }
-        let paused = flow.ui.phase == .paused
-        let img = NSImage(systemSymbolName: paused ? "pause.circle.fill" : "stop.circle.fill",
-                          accessibilityDescription: paused ? "Recording paused" : "Stop recording")
-        img?.isTemplate = true
-        b.image = img
-        b.title = " " + flow.elapsedString
-        b.toolTip = paused ? "Recording paused. Click to stop and save." : "Recording. Click to stop and save; right-click for more."
+        guard RecordingFlow.shared.isRecording else { teardown(); return }
+        publish()
+        guard timer == nil else { return }
+        let t = Timer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        t.tolerance = 0.2
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 
-    func teardown() { remove() }
-
-    private func ensureItem() -> NSStatusItem {
-        if let item { return item }
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let b = item.button {
-            b.target = self
-            b.action = #selector(clicked)
-            b.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            b.imagePosition = .imageLeading
-            b.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        }
-        self.item = item
-        return item
+    func teardown() {
+        timer?.invalidate()
+        timer = nil
+        XCastHost.setMenuBarStatus("capture", nil)
     }
 
-    private func remove() {
-        guard let item else { return }
-        NSStatusBar.system.removeStatusItem(item)
-        self.item = nil
+    @objc private func tick() {
+        guard RecordingFlow.shared.isRecording else { teardown(); return }
+        publish()
     }
 
-    @objc private func clicked() {
-        let event = NSApp.currentEvent
-        let secondary = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
-        guard secondary, let item else {
-            Task { await RecordingFlow.shared.stop() }
-            return
-        }
+    private func publish() {
         let flow = RecordingFlow.shared
         let paused = flow.ui.phase == .paused
-        let menu = NSMenu()
-        menu.addItem(ClosureMenuItem(title: "Stop and Save") { Task { await RecordingFlow.shared.stop() } })
-        menu.addItem(ClosureMenuItem(title: paused ? "Resume" : "Pause") { RecordingFlow.shared.togglePause() })
-        menu.addItem(ClosureMenuItem(title: "Restart") { RecordingFlow.shared.restart() })
-        menu.addItem(.separator())
-        menu.addItem(ClosureMenuItem(title: "Discard") { RecordingFlow.shared.cancel() })
-        item.menu = menu
-        item.button?.performClick(nil)
-        item.menu = nil
+        XCastHost.setMenuBarStatus("capture", MenuBarStatus(symbol: paused ? "pause.circle.fill" : "record.circle.fill",
+                                                            text: Prefs.recStatusItem ? flow.elapsedString : nil,
+                                                            importance: .recording))
     }
 }

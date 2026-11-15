@@ -10,7 +10,6 @@ import XCastKit
 final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     let model: FocusModel
     private let statusMenu = NSMenu()
-    private var statusItem: NSStatusItem?
     private var mainWindow: FocusWindow?
     private var statsWindow: NSWindow?
     private var floater: NSPanel?
@@ -23,7 +22,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     private var floaterObserver: NSObjectProtocol?
     private var promptOpen = false
     private var tearingDown = false
-    private var lastOvertime: Bool?
 
     private lazy var actions = FocusWindowActions(
         showSettings: { XCastHost.openSettings("focus") },
@@ -96,7 +94,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
             window.contentViewController = nil
         }
         statsWindow = nil
-        removeStatusItem()
+        XCastHost.setMenuBarStatus("focus", nil)
         promptOpen = false
     }
 
@@ -363,7 +361,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
 
     /// True when a visible surface shows the live time: menu bar clock, floater, or an open window.
     private func displayNeedsTicks() -> Bool {
-        if statusItem != nil, model.menuBarText != nil { return true }
+        if model.showStatusItem, model.menuBarText != nil { return true }
         if model.isOvertime { return true }
         if floater?.isVisible == true { return true }
         for window in [mainWindow, statsWindow] {
@@ -374,37 +372,16 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
 
     // MARK: Status item
 
+    /// Focus Timer has no menu bar item of its own: while a session runs, XCast's item shows
+    /// its clock face and the time left.
     private func refreshStatus() {
-        guard model.showStatusItem else { removeStatusItem(); return }
-        let item = ensureStatusItem()
-        guard let button = item.button else { return }
-        let overtime = model.isOvertime
-        if lastOvertime != overtime || button.image == nil {
-            button.image = MenuBarArtwork.image(overtime: overtime)
-            button.imagePosition = .imageLeading
-            lastOvertime = overtime
+        guard model.showStatusItem, model.phase != nil || model.menuBarText != nil else {
+            XCastHost.setMenuBarStatus("focus", nil)
+            return
         }
-        let title = model.menuBarText.map { " \($0)" } ?? ""
-        if button.title != title { button.title = title }
-        let tip = "Focus Timer: \(model.headerTitle)"
-        if button.toolTip != tip { button.toolTip = tip }
-    }
-
-    private func ensureStatusItem() -> NSStatusItem {
-        if let statusItem { return statusItem }
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        item.button?.setAccessibilityLabel("Focus Timer")
-        item.menu = statusMenu
-        statusItem = item
-        lastOvertime = nil
-        return item
-    }
-
-    private func removeStatusItem() {
-        guard let statusItem else { return }
-        NSStatusBar.system.removeStatusItem(statusItem)
-        self.statusItem = nil
+        XCastHost.setMenuBarStatus("focus", MenuBarStatus(symbol: "timer", text: model.menuBarText,
+                                                          image: MenuBarArtwork.image(overtime: model.isOvertime),
+                                                          importance: .timer))
     }
 
     // MARK: Menus

@@ -49,6 +49,17 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if !force, top == shown { return }
         shown = top
         guard let button = item.button else { return }
+        if let custom = top?.image {
+            button.image = custom
+        } else {
+            setSymbol(top, on: button)
+        }
+        let title = top?.text.map { " " + $0 } ?? ""
+        if button.title != title { button.title = title }
+        item.length = title.isEmpty && top?.image == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
+    }
+
+    private func setSymbol(_ top: MenuBarStatus?, on button: NSStatusBarButton) {
         let symbol = top?.symbol ?? "command.square"
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "XCast")
         image?.isTemplate = top?.importance != .recording
@@ -59,9 +70,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         } else {
             button.image = image
         }
-        let title = top?.text.map { " " + $0 } ?? ""
-        if button.title != title { button.title = title }
-        item.length = title.isEmpty ? NSStatusItem.squareLength : NSStatusItem.variableLength
     }
 
     private func ensureItem() -> NSStatusItem {

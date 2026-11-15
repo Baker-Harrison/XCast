@@ -14,7 +14,7 @@ public final class CaptureModule: XCastModule {
 
     private var started = false
     private var menu: CaptureMenu?
-    private var recordingItem: RecordingStatusItem?
+    private var recordingStatus: RecordingStatus?
 
     public nonisolated init() {}
 
@@ -28,8 +28,8 @@ public final class CaptureModule: XCastModule {
         if !Prefs.keepHistory { History.shared.clear() }
 
         menu = CaptureMenu()
-        recordingItem = RecordingStatusItem()
-        RecordingFlow.shared.onStateChange = { [weak self] _ in self?.recordingItem?.refresh() }
+        recordingStatus = RecordingStatus()
+        RecordingFlow.shared.onStateChange = { [weak self] _ in self?.recordingStatus?.refresh() }
 
         if Prefs.useSystemShortcuts { SystemShortcuts.apply(takeOver: true) }
         HotkeyManager.shared.handler = { CaptureActions.perform($0) }
@@ -62,8 +62,8 @@ public final class CaptureModule: XCastModule {
         Clipboard.resolvePromises()
         History.shared.flushWrites()
 
-        recordingItem?.teardown()
-        recordingItem = nil
+        recordingStatus?.teardown()
+        recordingStatus = nil
         menu = nil
     }
 
@@ -287,7 +287,15 @@ public final class CaptureModule: XCastModule {
 
     public func menuItems() -> [NSMenuItem] {
         guard let menu else { return [] }
-        return [menu.makeEmbeddedMenuItem()]
+        var items: [NSMenuItem] = []
+        let flow = RecordingFlow.shared
+        if flow.isRecording {
+            let stop = ClosureMenuItem(title: "Stop Recording (\(flow.elapsedString))") { Task { await RecordingFlow.shared.stop() } }
+            stop.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: nil)
+            items.append(stop)
+        }
+        items.append(menu.makeEmbeddedMenuItem())
+        return items
     }
 
     public func settingsView() -> AnyView? {

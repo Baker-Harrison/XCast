@@ -1,19 +1,9 @@
 import AppKit
 import XCastKit
 
-/// The Window Switcher menu: a submenu in XCast's menu bar menu, and optionally its own menu bar icon.
+/// The Window Switcher submenu in XCast's menu bar menu.
 @MainActor
 final class StatusController: NSObject, NSMenuDelegate {
-    private var item: NSStatusItem?
-    private let menu = NSMenu()
-
-    override init() {
-        super.init()
-        menu.delegate = self
-        menu.autoenablesItems = false
-        refresh()
-    }
-
     func makeEmbeddedMenuItem() -> NSMenuItem {
         let sub = NSMenu()
         sub.delegate = self
@@ -24,27 +14,8 @@ final class StatusController: NSObject, NSMenuDelegate {
         return item
     }
 
-    func teardown() {
-        if let item { NSStatusBar.system.removeStatusItem(item) }
-        item = nil
-    }
-
-    /// Shows or hides the separate icon according to `Settings.menubarIcon`.
-    func refresh() {
-        guard let symbol = Preferences.shared.s.menubarIcon.symbol else { teardown(); return }
-        if item == nil {
-            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.menu = menu
-            self.item = item
-        }
-        let img = NSImage(systemSymbolName: symbol, accessibilityDescription: "Window Switcher")
-        img?.isTemplate = true
-        item?.button?.image = img
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let embedded = menu !== self.menu
         let show = add(menu, "Show Window Switcher", #selector(showSwitcher), symbol: "macwindow.on.rectangle")
         show.isEnabled = AX.isTrusted
         if let first = Preferences.shared.s.shortcuts.first(where: { $0.enabled && $0.nextKey.isSet }) {
@@ -56,7 +27,7 @@ final class StatusController: NSObject, NSMenuDelegate {
         if !AX.isTrusted {
             add(menu, "Allow Accessibility Access…", #selector(openPermissions), symbol: "exclamationmark.triangle")
         }
-        add(menu, "Window Switcher Settings…", #selector(openSettings), key: embedded ? "" : ",", symbol: "gearshape")
+        add(menu, "Window Switcher Settings…", #selector(openSettings), symbol: "gearshape")
     }
 
     @discardableResult

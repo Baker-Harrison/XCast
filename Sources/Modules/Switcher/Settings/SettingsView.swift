@@ -335,8 +335,7 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Section("Menu Bar") {
-                EnumPicker(title: "Separate menu bar icon", value: $prefs.s.menubarIcon)
-                Caption("Window Switcher is always in XCast’s menu bar menu and in the launcher (“Switch to Window”).")
+                Caption("Window Switcher is in XCast’s menu bar menu and in the launcher (“Switch to Window”).")
             }
             Section("Thumbnails") {
                 Toggle("Capture windows in the background", isOn: $prefs.s.captureInBackground)

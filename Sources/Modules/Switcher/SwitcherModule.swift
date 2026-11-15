@@ -89,12 +89,10 @@ public final class SwitcherModule: XCastModule {
             WindowManager.shared.stop()
             coreStarted = false
         }
-        status?.teardown()
         status = nil
     }
 
     private func apply(old: Settings, new: Settings) {
-        if old.menubarIcon != new.menubarIcon { status?.refresh() }
         guard coreStarted else { return }
         if old.shortcuts != new.shortcuts { SymbolicHotKeys.update(for: new.shortcuts) }
         if old.gesture != new.gesture { EventTaps.shared.updateGestureTap() }

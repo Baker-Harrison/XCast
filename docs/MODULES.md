@@ -42,7 +42,8 @@ Two modules must never claim the same default. Check this table when adding one.
   `menuItems()` returns one item (the module name, with a submenu) and, only while something
   runs, one urgent top-level action before it ("Stop Recording 0:42"). Live state goes through
   `XCastHost.setMenuBarStatus(id, MenuBarStatus(...))`; the most important status replaces
-  XCast's icon (recording > timer > activity > info). Clear it with `nil` when done.
+  XCast's icon (recording > timer > activity > info). Pass `image` for a drawn label (System
+  Monitor's stats, Focus Timer's clock face). Clear it with `nil` when done.
 - **Settings.** `settingsView()` is the module's page in the one XCast Settings window. Use
   `SettingsTabs` for several panes and `Form { … }.formStyle(.grouped)`, with no fixed frame.
   Launch at login, About, Quit and permission onboarding belong to XCast, not modules.

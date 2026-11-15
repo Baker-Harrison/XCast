@@ -1,7 +1,9 @@
 import AppKit
 import Combine
+import XCastKit
 
-/// Draws System Monitor's menu bar label with Core Graphics.
+/// Draws System Monitor's menu bar label with Core Graphics and hands it to XCast's menu bar
+/// item, which shows it whenever nothing more important (recording, timer, keep-awake) is running.
 ///
 /// Why not SwiftUI: an NSHostingView in the status bar re-lays-out and re-renders on every
 /// sample, and AppKit then re-snapshots it for every menu bar replicant (one per display).
@@ -35,38 +37,25 @@ final class MenuBarRenderer {
         }
     }
 
-    private weak var button: NSStatusBarButton?
+    private var attached = false
     private var last: Content?
     private var dirty = false
     private var screensAsleep = false
 
-    /// False when nobody can see the label: displays asleep, or the status item's window is
-    /// occluded (full-screen app, auto-hidden menu bar, item collapsed by a menu bar manager).
-    /// With no status item at all (turned off in settings) there is no label to keep fresh.
-    var isLabelVisible: Bool {
-        if screensAsleep { return false }
-        guard let button else { return false }
-        guard let window = button.window else { return true }
-        return window.occlusionState.contains(.visible)
-    }
+    /// False when nobody can see the label: displays asleep, or the stats are turned off.
+    var isLabelVisible: Bool { attached && !screensAsleep }
     private var cancellables = Set<AnyCancellable>()
     private var clockTimer: Timer?
 
-    func attach(to button: NSStatusBarButton) {
+    func attach() {
         detach()
-        self.button = button
-        button.imagePosition = .imageOnly
+        attached = true
         AppSettings.shared.$config
             .map(\.menuBar)
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh(); self?.scheduleClock() } }
             .store(in: &cancellables)
-        if let window = button.window {
-            NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification, object: window)
-                .sink { [weak self] _ in self?.visibilityChanged() }
-                .store(in: &cancellables)
-        }
         let ws = NSWorkspace.shared.notificationCenter
         ws.publisher(for: NSWorkspace.screensDidSleepNotification)
             .sink { [weak self] _ in self?.screensAsleep = true; self?.visibilityChanged() }
@@ -81,12 +70,14 @@ final class MenuBarRenderer {
         refresh()
     }
 
-    /// Called when the status item goes away: stops the clock and every observer.
+    /// Called when the stats are turned off: stops the clock and every observer.
     func detach() {
+        let wasAttached = attached
         cancellables.removeAll()
         clockTimer?.invalidate()
         clockTimer = nil
-        button = nil
+        attached = false
+        if wasAttached { XCastHost.setMenuBarStatus("monitor", nil) }
         last = nil
         dirty = false
         screensAsleep = false
@@ -101,13 +92,15 @@ final class MenuBarRenderer {
 
     /// Rebuilds the label description; redraws only if it changed and someone can see it.
     func refresh() {
-        guard let button else { return }
+        guard attached else { return }
         guard isLabelVisible else { dirty = true; return }
         dirty = false
         let content = Self.content()
         guard content != last else { return }
         last = content
-        button.image = Self.image(for: content, height: NSStatusBar.system.thickness)
+        let image = Self.image(for: content, height: NSStatusBar.system.thickness)
+        XCastHost.setMenuBarStatus("monitor", MenuBarStatus(symbol: "gauge.with.dots.needle.67percent", image: image,
+                                                            importance: .info))
     }
 
     /// The clock only needs to tick when it's in the menu bar, aligned to the minute (or second).

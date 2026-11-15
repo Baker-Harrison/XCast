@@ -137,8 +137,8 @@ struct RecordingSettings: View {
                 Picker("Frame rate", selection: $fps) { Text("24 fps").tag(24); Text("30 fps").tag(30); Text("60 fps").tag(60) }
                 Picker("Quality", selection: $quality) { Text("Low (small files)").tag(0); Text("High").tag(1); Text("Maximum").tag(2) }
                 Toggle("Show 3-second countdown", isOn: $countdown)
-                Toggle("Show recording controls in the menu bar", isOn: $statusItem)
-                Text("A menu bar item with the elapsed time appears only while recording. Click it to stop.")
+                Toggle("Show the elapsed time in the menu bar while recording", isOn: $statusItem)
+                Text("XCast’s menu bar icon turns red while recording. Stop the recording from XCast’s menu.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Defaults (can be changed before each recording)") {

@@ -2,130 +2,12 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// System Monitor's own menu bar item: the live label, the dashboard on click and a short
-/// menu on right-click.
-final class StatusEntry: NSObject, NSPopoverDelegate {
-    let item: NSStatusItem
-    let popover = NSPopover()
-    private let makeContent: () -> AnyView
-    private var teardown: DispatchWorkItem?
-
-    init(autosaveName: String, content: @escaping () -> AnyView) {
-        makeContent = content
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        super.init()
-        item.autosaveName = autosaveName
-        item.behavior = []
-
-        if let button = item.button {
-            MenuBarRenderer.shared.attach(to: button)
-            button.target = self
-            button.action = #selector(clicked(_:))
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        }
-
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
-    }
-
-    /// Takes the item out of the menu bar and releases the dashboard right away.
-    func remove() {
-        teardown?.cancel()
-        teardown = nil
-        popover.delegate = nil
-        if popover.isShown {
-            popover.close()
-            Monitor.shared.setDropdownOpen(false)
-        }
-        popover.contentViewController = nil
-        MenuBarRenderer.shared.detach()
-        NSStatusBar.system.removeStatusItem(item)
-    }
-
-    @objc private func clicked(_ sender: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
-            showMenu(sender)
-            return
-        }
-        if popover.isShown {
-            popover.performClose(nil)
-        } else {
-            DashboardPresenter.shared?.closeAll()
-            showDashboard()
-        }
-    }
-
-    var isShown: Bool { popover.isShown }
-
-    func close() {
-        if popover.isShown { popover.performClose(nil) }
-    }
-
-    @discardableResult
-    func showDashboard() -> Bool {
-        guard let button = item.button else { return false }
-        if popover.isShown { return true }
-        teardown?.cancel()
-        teardown = nil
-        // Reuse the view tree if the dropdown was closed recently: rebuilding it on every
-        // open is the most expensive thing the dashboard does, and quick open/close is common.
-        if popover.contentViewController == nil {
-            let controller = NSHostingController(rootView: makeContent())
-            controller.sizingOptions = [.preferredContentSize]
-            popover.contentViewController = controller
-        }
-        Monitor.shared.setDropdownOpen(true)
-        NSApp.activate()
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
-        return true
-    }
-
-    private func showMenu(_ button: NSStatusBarButton) {
-        let menu = NSMenu()
-        menu.addItem(withTitle: "System Monitor Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Open Activity Monitor", action: #selector(openActivityMonitor), keyEquivalent: "").target = self
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Hide from Menu Bar", action: #selector(hide), keyEquivalent: "").target = self
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        Monitor.shared.setDropdownOpen(false)
-        scheduleTeardown()
-    }
-
-    /// How long a closed dropdown keeps its view tree before it is released.
+/// The dashboard in a small floating panel under the menu bar, opened from XCast's menu or
+/// the launcher.
+final class DashboardPanel: NSObject, NSWindowDelegate {
+    /// How long a closed dashboard keeps its view tree before it is released.
     static let teardownDelay: TimeInterval = 30
 
-    /// The dropdown's view tree only lives while it's open or was closed recently. Releasing it
-    /// once after a quiet period (instead of on every close) keeps rapid toggling cheap while
-    /// still giving the memory back when the dropdown isn't being used.
-    private func scheduleTeardown() {
-        teardown?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.popover.isShown else { return }
-            self.teardown = nil
-            self.popover.contentViewController = nil
-            Monitor.shared.releaseDropdownData()
-        }
-        teardown = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.teardownDelay, execute: work)
-    }
-
-    @objc private func openSettings() { AppActions.openSettings() }
-    @objc private func openActivityMonitor() { AppActions.openActivityMonitor() }
-    @objc private func hide() {
-        AppSettings.shared.config.statusItem = false
-        XCastHost.showHUD("System Monitor is still in XCast’s menu", "gauge.with.dots.needle.67percent")
-    }
-}
-
-/// The dashboard in a small floating panel, for when System Monitor has no menu bar item
-/// (it's turned off) but the dashboard is opened from the launcher or XCast's menu.
-final class DashboardPanel: NSObject, NSWindowDelegate {
     private final class Panel: NSPanel {
         var onCancel: (() -> Void)?
         override var canBecomeKey: Bool { true }
@@ -230,42 +112,37 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
             Monitor.shared.releaseDropdownData()
         }
         teardown = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + StatusEntry.teardownDelay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.teardownDelay, execute: work)
     }
 }
 
-/// Owns System Monitor's status item (when it's on) and the dashboard panel used without it.
+/// Owns System Monitor's stats in XCast's menu bar item (when they're on) and the dashboard panel.
 final class DashboardPresenter {
     static weak var shared: DashboardPresenter?
-    private var entry: StatusEntry?
+    private var labelShown = false
     private let panel = DashboardPanel(content: { AnyView(Dashboard()) })
 
     init() {
         Self.shared = self
     }
 
-    var hasStatusItem: Bool { entry != nil }
-    var isShown: Bool { entry?.isShown == true || panel.isShown }
+    var hasStatusItem: Bool { labelShown }
+    var isShown: Bool { panel.isShown }
 
     func setStatusItemVisible(_ visible: Bool) {
-        if visible, entry == nil {
-            panel.remove()
-            entry = StatusEntry(autosaveName: "xcast.monitor", content: { AnyView(Dashboard()) })
-            // Fill the new label now instead of on the next timer tick.
+        guard visible != labelShown else { return }
+        labelShown = visible
+        if visible {
+            MenuBarRenderer.shared.attach()
+            // Fill the label now instead of on the next timer tick.
             Monitor.shared.labelBecameVisible()
-        } else if !visible, let entry {
-            entry.remove()
-            self.entry = nil
+        } else {
+            MenuBarRenderer.shared.detach()
         }
     }
 
-    /// Opens the dashboard under the menu bar item, or in a panel when there is none.
     func showDashboard(expanding kind: ModuleKind? = nil) {
         if let kind { DashboardState.shared.expanded.insert(kind) }
-        if let entry {
-            panel.close()
-            if entry.showDashboard() { return }
-        }
         panel.show()
     }
 
@@ -274,13 +151,12 @@ final class DashboardPresenter {
     }
 
     func closeAll() {
-        entry?.close()
         panel.close()
     }
 
     func teardown() {
-        entry?.remove()
-        entry = nil
+        if labelShown { MenuBarRenderer.shared.detach() }
+        labelShown = false
         panel.remove()
         if Self.shared === self { Self.shared = nil }
     }

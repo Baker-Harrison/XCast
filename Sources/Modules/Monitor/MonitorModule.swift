@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 import XCastKit
 
-/// System Monitor (formerly the standalone Statline app): live system stats in one menu bar
+/// System Monitor (formerly the standalone Statline app): live system stats in XCast's menu bar
 /// item, a dashboard with details for every section, threshold notifications, and launcher
 /// cards for each reading.
 @MainActor
@@ -86,10 +86,10 @@ public final class MonitorModule: XCastModule {
         list.append(processesCommand(byMemory: false))
         list.append(processesCommand(byMemory: true))
         let visible = isStatusItemVisible
-        list.append(command("menu-bar", visible ? "Hide System Monitor from Menu Bar" : "Show System Monitor in Menu Bar",
+        list.append(command("menu-bar", visible ? "Hide System Monitor Stats from Menu Bar" : "Show System Monitor Stats in Menu Bar",
                             symbol: "menubar.rectangle", keywords: Self.keywords + ["menu bar", "status item", "toggle"]) { [weak self] in
             self?.setStatusItemVisible(!visible)
-            return visible ? "System Monitor is still in XCast’s menu" : "System Monitor is in the menu bar"
+            return visible ? "System Monitor is still in XCast’s menu" : "System Monitor stats are in the menu bar"
         })
         list.append(command("settings", "System Monitor Settings", symbol: "gearshape.fill",
                             keywords: Self.keywords + ["preferences", "options", "alerts", "notifications"]) { [weak self] in
@@ -510,7 +510,7 @@ private final class MenuController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         add(menu, "Show Dashboard", #selector(showDashboard), symbol: "gauge.with.dots.needle.67percent")
-        let toggle = add(menu, "Show in Menu Bar", #selector(toggleStatusItem))
+        let toggle = add(menu, "Show Stats in Menu Bar", #selector(toggleStatusItem))
         toggle.state = module.isStatusItemVisible ? .on : .off
         add(menu, "Open Activity Monitor", #selector(openActivityMonitor), symbol: "waveform.path.ecg")
         menu.addItem(.separator())
