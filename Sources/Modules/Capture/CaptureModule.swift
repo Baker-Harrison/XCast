@@ -182,36 +182,43 @@ public final class CaptureModule: XCastModule {
         return ModuleCommand(id: "search", title: "Search Captures", subtitle: count == 1 ? "1 capture" : "\(count) captures",
                              symbol: "photo.on.rectangle.angled", color: color,
                              keywords: ["screenshot", "capture", "history", "recent", "find", "xshot", "cleanshot", "recordings"],
-                             action: .list(title: "Captures", placeholder: "Search captures…") { [weak self] in
+                             action: .grid(title: "Captures", placeholder: "Search captures: try “gif”, “today” or a size…", columns: 4) { [weak self] in
             self?.historyCommands() ?? []
         })
     }
 
+    /// Every capture as a grid tile, newest first, grouped by day.
     private func historyCommands() -> [ModuleCommand] {
         let history = History.shared
+        let now = Date()
+        let cal = Calendar.current
         return history.items.map { item in
             let file = (item.savedURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } ?? history.url(item))
             let kind = Self.kindName(item.kind)
-            let title = item.savedURL.map { $0.deletingPathExtension().lastPathComponent } ?? "\(kind) \(Self.dateText(item.date))"
             let size = "\(item.width) × \(item.height)"
-            var detail = "\(kind)\n\(size) px\n\(item.date.formatted(date: .long, time: .shortened))"
-            if let saved = item.savedPath { detail += "\n\n" + saved.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
             let id = item.id
+            var keywords = [kind, item.kind.rawValue, Self.dateText(item.date), size, "\(item.width)", "\(item.height)"]
+            if let saved = item.savedURL { keywords.append(saved.deletingPathExtension().lastPathComponent) }
+            if item.kind != .image { keywords += ["recording", "movie"] } else { keywords += ["screenshot", "image"] }
+
             var extras: [ModuleAction] = [
                 ModuleAction("Copy", symbol: "doc.on.doc") { Self.copy(id) },
-                ModuleAction("Reveal in Finder", symbol: "folder") {
-                    guard let it = History.shared.item(id: id) else { return nil }
-                    NSWorkspace.shared.activateFileViewerSelecting([History.shared.shareURL(it)])
-                    return nil
-                },
             ]
             if item.kind == .image {
-                extras.append(ModuleAction("Annotate", symbol: "pencil.and.outline") {
+                extras.append(ModuleAction("Copy Text", symbol: "text.viewfinder") {
                     guard let it = History.shared.item(id: id), let img = History.shared.image(it) else { return nil }
-                    Annotator.open(image: img, item: it)
+                    Task { @MainActor in
+                        let text = await OCR.recognize(img)
+                        if text.isEmpty {
+                            Toast.show("No text found", symbol: "text.magnifyingglass")
+                        } else {
+                            Clipboard.copyText(text)
+                            Toast.show("Copied text", symbol: "text.viewfinder")
+                        }
+                    }
                     return nil
                 })
-                extras.append(ModuleAction("Pin", symbol: "pin") {
+                extras.append(ModuleAction("Pin to Screen", symbol: "pin") {
                     guard let it = History.shared.item(id: id), let img = History.shared.image(it) else { return nil }
                     PinWindow.pin(img, scale: CGFloat(it.scale))
                     return nil
@@ -223,18 +230,51 @@ public final class CaptureModule: XCastModule {
                     return nil
                 })
             }
-            extras.append(ModuleAction("Delete", symbol: "trash") {
+            extras.append(ModuleAction("Open in Default App", symbol: "arrow.up.forward.app") {
+                guard let it = History.shared.item(id: id) else { return nil }
+                NSWorkspace.shared.open(History.shared.shareURL(it))
+                return nil
+            })
+            extras.append(ModuleAction("Show in Finder", symbol: "folder") {
+                guard let it = History.shared.item(id: id) else { return nil }
+                NSWorkspace.shared.activateFileViewerSelecting([History.shared.shareURL(it)])
+                return nil
+            })
+            extras.append(ModuleAction("Delete from History", symbol: "trash", isDestructive: true, keepsLauncherOpen: true) {
                 guard let it = History.shared.item(id: id) else { return nil }
                 History.shared.delete(it)
-                return "Deleted"
+                return "Deleted from history"
             })
-            return ModuleCommand(id: "item-\(id.uuidString)", title: title, subtitle: "\(size) · \(Self.relative(item.date))",
-                                 symbol: Self.kindSymbol(item.kind), color: color, iconPath: file.path,
-                                 keywords: [kind, Self.dateText(item.date), size, item.kind.rawValue],
-                                 accessory: kind,
+            return ModuleCommand(id: "item-\(id.uuidString)", title: Self.tileTime(item.date, now: now, cal: cal),
+                                 subtitle: "\(size) · \(kind)",
+                                 symbol: Self.kindSymbol(item.kind), color: color,
+                                 keywords: keywords,
                                  action: .run { Self.open(id); return nil },
-                                 extraActions: extras, detail: detail, previewPath: file.path)
+                                 extraActions: extras, previewPath: file.path,
+                                 section: Self.sectionTitle(item.date, now: now, cal: cal),
+                                 badge: item.kind == .image ? nil : kind.uppercased(),
+                                 actionTitle: item.kind == .image ? "Annotate" : item.kind == .video ? "Edit Video" : "Open")
         }
+    }
+
+    /// Today, Yesterday, Previous 7 Days, then month by month.
+    nonisolated static func sectionTitle(_ date: Date, now: Date, cal: Calendar) -> String {
+        if cal.isDate(date, inSameDayAs: now) { return "Today" }
+        if cal.isDateInYesterday(date) { return "Yesterday" }
+        let startOfToday = cal.startOfDay(for: now)
+        if let weekAgo = cal.date(byAdding: .day, value: -7, to: startOfToday), date >= weekAgo { return "Previous 7 Days" }
+        return date.formatted(.dateTime.month(.wide).year())
+    }
+
+    /// The time for today and yesterday, the weekday this week, the date before that.
+    nonisolated static func tileTime(_ date: Date, now: Date, cal: Calendar) -> String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if cal.isDate(date, inSameDayAs: now) || cal.isDateInYesterday(date) { return time }
+        let startOfToday = cal.startOfDay(for: now)
+        if let weekAgo = cal.date(byAdding: .day, value: -7, to: startOfToday), date >= weekAgo {
+            return date.formatted(.dateTime.weekday(.wide)) + ", " + time
+        }
+        return date.formatted(.dateTime.month(.abbreviated).day()) + ", " + time
     }
 
     private static func open(_ id: UUID) {
@@ -276,12 +316,6 @@ public final class CaptureModule: XCastModule {
     }
 
     static func dateText(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
-
-    static func relative(_ d: Date) -> String {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        return f.localizedString(for: d, relativeTo: Date())
-    }
 
     // MARK: Menu, settings, permissions
 

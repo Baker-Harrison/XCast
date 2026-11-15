@@ -137,7 +137,7 @@ enum ModuleItems {
         switch command.action {
         case .run(let run):
             let symbol = command.symbol
-            action = ItemAction(command.title, symbol: "return") { vm in
+            action = ItemAction(command.actionTitle ?? command.title, symbol: "return") { vm in
                 vm.close()
                 let message = MainActor.assumeIsolated { run() }
                 if let message { HUD.show(message, symbol: symbol) }
@@ -146,9 +146,20 @@ enum ModuleItems {
             action = ItemAction("Open", symbol: "arrow.right") { vm in
                 vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, provider: provider))
             }
+        case .grid(let title, let placeholder, let columns, let provider):
+            action = ItemAction("Open", symbol: "arrow.right") { vm in
+                vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module,
+                                         layout: .grid(columns: max(1, columns)), provider: provider))
+            }
         }
         let extras = command.extraActions.map { extra in
-            ItemAction(extra.title, symbol: extra.symbol) { vm in
+            ItemAction(extra.title, symbol: extra.symbol, isDestructive: extra.isDestructive) { vm in
+                if extra.keepsLauncherOpen {
+                    let message = MainActor.assumeIsolated { extra.run() }
+                    vm.refresh()
+                    if let message { vm.showToast(message) }
+                    return
+                }
                 vm.close()
                 let message = MainActor.assumeIsolated { extra.run() }
                 if let message { HUD.show(message, symbol: extra.symbol) }
@@ -162,6 +173,8 @@ enum ModuleItems {
         if case .metric(let value, let caption) = command.display {
             item.style = .metric(value: value, caption: caption, symbol: command.symbol, color: command.color)
         }
+        item.badge = command.badge
+        item.section = command.section
         return item
     }
 }
@@ -174,12 +187,15 @@ final class ModuleListScreen: LauncherScreen {
     private let module: XCastModule
     private let provider: @MainActor () -> [ModuleCommand]
     private var hasDetail = false
-    var showsDetailPane: Bool { hasDetail }
+    let layout: ResultLayout
+    var showsDetailPane: Bool { layout == .list && hasDetail }
 
-    init(title: String, placeholder: String, module: XCastModule, provider: @escaping @MainActor () -> [ModuleCommand]) {
+    init(title: String, placeholder: String, module: XCastModule, layout: ResultLayout = .list,
+         provider: @escaping @MainActor () -> [ModuleCommand]) {
         self.title = title
         self.searchPlaceholder = placeholder
         self.module = module
+        self.layout = layout
         self.provider = provider
     }
 
@@ -188,13 +204,37 @@ final class ModuleListScreen: LauncherScreen {
         let prefix = "list:\(title)"
         let commands = MainActor.assumeIsolated { provider() }
         hasDetail = commands.contains { $0.detail != nil }
-        let items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
-        guard !query.isEmpty else { return [ResultSection(id: "items", title: nil, items: items)] }
-        let prepared = FuzzyMatcher.Query(query)
-        let ranked = items
-            .compactMap { item in FuzzyMatcher.bestScore(prepared, candidates: [item.title] + item.keywords).map { (item, $0) } }
-            .sorted { $0.1 > $1.1 }
-            .map { $0.0 }
-        return [ResultSection(id: "items", title: nil, items: ranked)]
+        var items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
+        if !query.isEmpty {
+            // Every word must match ("gif today"); ranked by the best single match, stable for ties.
+            let words = query.split(separator: " ").map { FuzzyMatcher.Query(String($0)) }
+            let whole = FuzzyMatcher.Query(query)
+            items = items.enumerated().compactMap { index, item -> (ResultItem, Double, Int)? in
+                let candidates = [item.title] + item.keywords + [item.section ?? "", item.badge ?? ""]
+                guard words.allSatisfy({ FuzzyMatcher.bestScore($0, candidates: candidates) != nil }) else { return nil }
+                return (item, FuzzyMatcher.bestScore(whole, candidates: candidates) ?? 0, index)
+            }
+            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2 }
+            .map(\.0)
+            if items.contains(where: { $0.section != nil }) {
+                // Keep the date grouping while filtering, in the original order.
+                let kept = Set(items.map(\.id))
+                items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }.filter { kept.contains($0.id) }
+            }
+        }
+        return Self.grouped(items)
+    }
+
+    /// Consecutive items with the same `section` become one titled section.
+    private static func grouped(_ items: [ResultItem]) -> [ResultSection] {
+        var out: [ResultSection] = []
+        for item in items {
+            if let last = out.indices.last, out[last].title == item.section {
+                out[last].items.append(item)
+            } else {
+                out.append(ResultSection(id: "section-\(out.count)-\(item.section ?? "")", title: item.section, items: [item]))
+            }
+        }
+        return out
     }
 }

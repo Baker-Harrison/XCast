@@ -184,7 +184,7 @@ final class LauncherViewModel: ObservableObject {
             selectedID = item.id
         }
         let now = ProcessInfo.processInfo.systemUptime
-        if currentScreen.showsDetailPane {
+        if currentScreen.showsDetailPane || currentScreen.layout != .list {
             if let last = lastClick, last.id == item.id, now - last.time <= NSEvent.doubleClickInterval {
                 lastClick = nil
                 run(item)
@@ -217,6 +217,28 @@ final class LauncherViewModel: ObservableObject {
         let current = items.firstIndex { $0.id == selectedID } ?? 0
         let next = min(max(current + delta, 0), items.count - 1)
         selectedID = items[next].id
+    }
+
+    /// Up/down in a grid: same column one row away, crossing into the next or previous group.
+    private func moveGridRow(_ delta: Int, columns: Int) {
+        selectionByMouse = false
+        guard !sections.isEmpty else { return }
+        let s = sections.firstIndex { $0.items.contains { $0.id == selectedID } } ?? 0
+        let i = sections[s].items.firstIndex { $0.id == selectedID } ?? 0
+        let column = i % columns
+        let target = i + delta * columns
+        if sections[s].items.indices.contains(target) {
+            selectedID = sections[s].items[target].id
+        } else if delta > 0, i / columns < (sections[s].items.count - 1) / columns {
+            selectedID = sections[s].items.last?.id // a shorter last row below
+        } else if delta > 0, s + 1 < sections.count {
+            let next = sections[s + 1].items
+            selectedID = next[min(column, next.count - 1)].id
+        } else if delta < 0, s > 0 {
+            let prev = sections[s - 1].items
+            let lastRowStart = (prev.count - 1) / columns * columns
+            selectedID = prev[min(lastRowStart + column, prev.count - 1)].id
+        }
     }
 
     private func moveSelectionToSection(_ delta: Int) {
@@ -325,6 +347,16 @@ final class LauncherViewModel: ObservableObject {
                 closeActionPanel(); return true
             default:
                 break
+            }
+        }
+
+        if case .grid(let columns) = currentScreen.layout, flags.intersection([.command, .control, .option]).isEmpty {
+            switch keyCode {
+            case kVK_LeftArrow: moveSelection(-1); return true
+            case kVK_RightArrow: moveSelection(1); return true
+            case kVK_DownArrow: moveGridRow(1, columns: columns); return true
+            case kVK_UpArrow: moveGridRow(-1, columns: columns); return true
+            default: break
             }
         }
 

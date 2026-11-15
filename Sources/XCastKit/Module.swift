@@ -6,11 +6,19 @@ import SwiftUI
 public struct ModuleAction {
     public var title: String
     public var symbol: String
+    /// Shown in red (Delete, Discard…).
+    public var isDestructive: Bool
+    /// Leaves the launcher open and refreshes the list (deleting one item of many), instead of
+    /// closing it. The returned message shows in the launcher's footer.
+    public var keepsLauncherOpen: Bool
     public var run: @MainActor () -> String?
 
-    public init(_ title: String, symbol: String, run: @escaping @MainActor () -> String?) {
+    public init(_ title: String, symbol: String, isDestructive: Bool = false, keepsLauncherOpen: Bool = false,
+                run: @escaping @MainActor () -> String?) {
         self.title = title
         self.symbol = symbol
+        self.isDestructive = isDestructive
+        self.keepsLauncherOpen = keepsLauncherOpen
         self.run = run
     }
 }
@@ -28,6 +36,8 @@ public struct ModuleCommand {
         case run(@MainActor () -> String?)
         /// Opens a searchable list of more commands.
         case list(title: String, placeholder: String, @MainActor () -> [ModuleCommand])
+        /// Opens a searchable grid of large previews (`previewPath`), grouped by `section`.
+        case grid(title: String, placeholder: String, columns: Int, @MainActor () -> [ModuleCommand])
     }
 
     public var id: String
@@ -48,12 +58,22 @@ public struct ModuleCommand {
     public var detail: String?
     /// A file (image, GIF, movie…) shown as the row's thumbnail and as a large preview in the detail pane.
     public var previewPath: String?
+    /// Heading this command is grouped under in a list or grid ("Today", "Yesterday"…).
+    /// Consecutive commands with the same section form one group.
+    public var section: String?
+    /// A short label drawn over a grid tile's preview ("GIF", "VIDEO").
+    public var badge: String?
+    /// Name of the main action (↵) when it should differ from the title ("Annotate", "Edit Video").
+    public var actionTitle: String?
 
     public init(id: String, title: String, subtitle: String? = nil, symbol: String, color: Color,
                 iconPath: String? = nil, keywords: [String] = [], accessory: String? = nil, action: Action,
                 extraActions: [ModuleAction] = [], display: Display = .row, detail: String? = nil,
-                previewPath: String? = nil) {
+                previewPath: String? = nil, section: String? = nil, badge: String? = nil, actionTitle: String? = nil) {
+        self.actionTitle = actionTitle
         self.previewPath = previewPath
+        self.section = section
+        self.badge = badge
         self.extraActions = extraActions
         self.display = display
         self.detail = detail

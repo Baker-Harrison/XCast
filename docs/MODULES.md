@@ -34,7 +34,9 @@ Two modules must never claim the same default. Check this table when adding one.
 - **Lifecycle.** `start()` runs at launch when the module is on, and when it is turned on in
   Settings. `stop()` runs at quit and when it is turned off, and must undo *everything*:
   status items, hotkeys, timers, event taps, observers, power assertions.
-- **Launcher.** `commands()` are searched like any other command. `results(for:)` adds rows
+- **Launcher.** `commands()` are searched like any other command. A command can open a
+  searchable `.grid` of previews (`previewPath`, grouped by `section`, with an optional `badge`),
+  and an action with `keepsLauncherOpen` refreshes the list instead of closing the launcher. `results(for:)` adds rows
   computed from the query (`awake 2h`). Commands can open a searchable list (`.list`), show a
   big metric card (`display: .metric`), carry ⌘K actions (`extraActions`) and detail text.
   Commands that act on "the current window" target `XCastHost.previousApp()`.

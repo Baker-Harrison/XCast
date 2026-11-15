@@ -100,6 +100,10 @@ struct ResultItem: Identifiable {
     var style: ItemStyle = .standard
     /// The first action runs on ↵, the second on ⌘↵.
     var actions: [ItemAction]
+    /// Short label over a grid tile's preview ("GIF", "VIDEO").
+    var badge: String?
+    /// Heading for grouping in module lists and grids.
+    var section: String?
 
     init(id: String, title: String, subtitle: String? = nil, icon: ItemIcon, accessory: String? = nil,
          keywords: [String] = [], detail: ItemDetail? = nil, actions: [ItemAction]) {
@@ -112,6 +116,13 @@ struct ResultItem: Identifiable {
         self.detail = detail
         self.actions = actions
     }
+}
+
+/// How a screen lays out its results.
+enum ResultLayout: Equatable {
+    case list
+    /// Tiles with large previews, `columns` across.
+    case grid(columns: Int)
 }
 
 struct ResultSection: Identifiable {

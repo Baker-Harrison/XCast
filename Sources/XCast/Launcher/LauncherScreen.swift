@@ -8,6 +8,8 @@ protocol LauncherScreen: AnyObject {
     var searchPlaceholder: String { get }
     /// Show a detail pane on the right for the selected item.
     var showsDetailPane: Bool { get }
+    /// A list of rows, or a grid of previews.
+    var layout: ResultLayout { get }
     /// Text shown instead of a list (script output, etc.).
     var fullText: String? { get }
     /// Shows a spinner in the search bar.
@@ -22,6 +24,7 @@ protocol LauncherScreen: AnyObject {
 
 extension LauncherScreen {
     var showsDetailPane: Bool { false }
+    var layout: ResultLayout { .list }
     var fullText: String? { nil }
     var isLoading: Bool { false }
     func didAppear() {}

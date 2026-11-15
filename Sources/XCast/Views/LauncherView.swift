@@ -92,6 +92,8 @@ struct LauncherView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
             }
+        } else if case .grid(let columns) = viewModel.currentScreen.layout {
+            ResultGridView(viewModel: viewModel, columns: columns)
         } else if viewModel.currentScreen.showsDetailPane {
             HStack(spacing: 0) {
                 ResultListView(viewModel: viewModel)
@@ -158,6 +160,119 @@ struct ResultListView: View {
                 proxy.scrollTo(id)
             }
         }
+    }
+}
+
+// MARK: - Result grid
+
+struct ResultGridView: View {
+    @ObservedObject var viewModel: LauncherViewModel
+    let columns: Int
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(viewModel.sections) { section in
+                        if let title = section.title {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(title)
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text("\(section.items.count)")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.top, 12)
+                            .padding(.bottom, 6)
+                        }
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns),
+                                  alignment: .leading, spacing: 10) {
+                            ForEach(section.items) { item in
+                                GridTile(item: item, isSelected: item.id == viewModel.selectedItem?.id)
+                                    .id(item.id)
+                                    .contentShape(Rectangle())
+                                    .onContinuousHover { phase in
+                                        if case .active = phase { viewModel.hover(item) }
+                                    }
+                                    .onTapGesture { viewModel.click(item) }
+                                    .contextMenu {
+                                        ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
+                                            Button(role: action.isDestructive ? .destructive : nil) {
+                                                viewModel.select(item)
+                                                viewModel.perform(action, on: item)
+                                            } label: {
+                                                Label(action.title, systemImage: action.symbol)
+                                            }
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+            }
+            .onChange(of: viewModel.selectedID) { _, id in
+                guard let id, !viewModel.consumeMouseSelection() else { return }
+                withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id) }
+            }
+        }
+    }
+}
+
+/// A grid tile: the item's preview with an optional badge, then its title and subtitle.
+struct GridTile: View {
+    let item: ResultItem
+    let isSelected: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                Rectangle().fill(Color.primary.opacity(0.06))
+                Group {
+                    if case .preview(let path) = item.icon {
+                        FilePreviewView(path: path, size: 260, cornerRadius: 0)
+                            .padding(6)
+                    } else {
+                        IconView(icon: item.icon, size: 40)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let badge = item.badge {
+                    Text(badge)
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.65)))
+                        .padding(7)
+                }
+            }
+            .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 2.5 : 1)
+            )
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+                if let subtitle = item.subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+        .padding(4)
+        .background(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+        )
     }
 }
 
