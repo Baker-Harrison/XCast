@@ -35,10 +35,20 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
             ]
         ),
+        .target(
+            name: "SwitcherKit",
+            dependencies: ["XCastKit"],
+            path: "Sources/Modules/Switcher",
+            linkerSettings: [
+                .linkedFramework("ApplicationServices"),
+                .linkedFramework("ScreenCaptureKit"),
+                .linkedFramework("Carbon"),
+            ]
+        ),
         // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
-            dependencies: ["XCastCore", "XCastKit", "AwakeKit"],
+            dependencies: ["XCastCore", "XCastKit", "AwakeKit", "SwitcherKit"],
             path: "Sources/XCast"
         ),
         .testTarget(
@@ -50,6 +60,11 @@ let package = Package(
             name: "AwakeKitTests",
             dependencies: ["AwakeKit"],
             path: "Tests/AwakeKitTests"
+        ),
+        .testTarget(
+            name: "SwitcherKitTests",
+            dependencies: ["SwitcherKit"],
+            path: "Tests/SwitcherKitTests"
         )
     ],
     swiftLanguageModes: [.v5]
