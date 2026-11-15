@@ -11,7 +11,11 @@ final class GreenButtonMenu {
     private var timer: Timer?
     private var hoverButtonFrame: CGRect?
     private var pendingWindow: ManagedWindow?
-    private var lastCheck = Date.distantPast
+    /// Hit-testing asks the app under the pointer over Accessibility, so it only happens once the
+    /// pointer has rested briefly, never on every mouse move.
+    private var restTimer: Timer?
+    private var lastMove = Date.distantPast
+    private static let restDelay: TimeInterval = 0.08
     private var setting: AnyCancellable?
 
     /// Watching every mouse move costs energy, so the monitor only exists while the
@@ -45,6 +49,8 @@ final class GreenButtonMenu {
         monitor = nil
         timer?.invalidate()
         timer = nil
+        restTimer?.invalidate()
+        restTimer = nil
         dismiss()
         pendingWindow = nil
     }
@@ -63,8 +69,36 @@ final class GreenButtonMenu {
             if !keep.contains(loc) { dismiss() }
             return
         }
-        guard Date().timeIntervalSince(lastCheck) > 0.05 else { return }
-        lastCheck = Date()
+        // Leaving the button we're waiting on cancels its popup with plain geometry, no AX call.
+        if let bf = hoverButtonFrame {
+            if WindowEngine.fromAX(bf).insetBy(dx: -2, dy: -2).contains(loc) { return }
+            timer?.invalidate()
+            hoverButtonFrame = nil
+        }
+        lastMove = Date()
+        if restTimer == nil { scheduleRestCheck(after: Self.restDelay) }
+    }
+
+    private func scheduleRestCheck(after delay: TimeInterval) {
+        let t = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.restCheck() }
+        }
+        t.tolerance = 0.02
+        RunLoop.main.add(t, forMode: .common)
+        restTimer = t
+    }
+
+    private func restCheck() {
+        restTimer = nil
+        let still = Date().timeIntervalSince(lastMove)
+        if still < Self.restDelay { scheduleRestCheck(after: Self.restDelay - still); return }
+        hitTest()
+    }
+
+    private func hitTest() {
+        let st = Store.shared
+        guard monitor != nil, st.showGreenButtonMenu, Accessibility.trusted, panel?.isVisible != true else { return }
+        let loc = NSEvent.mouseLocation
         guard WindowEngine.canHitTest(cocoaPoint: loc) else { timer?.invalidate(); hoverButtonFrame = nil; return }
         let axP = CGPoint(x: loc.x, y: (NSScreen.screens.first?.frame.height ?? 0) - loc.y)
         let sys = AXUIElementCreateSystemWide()
@@ -80,7 +114,7 @@ final class GreenButtonMenu {
         pendingWindow = win.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ManagedWindow(element: $0 as! AXUIElement, pid: pid) : nil }
         hoverButtonFrame = ManagedWindow(element: e, pid: pid).frame
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: st.greenButtonDelay, repeats: false) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: max(0, st.greenButtonDelay - Self.restDelay), repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.present() }
         }
     }
@@ -118,6 +152,7 @@ final class GreenButtonMenu {
 
     func dismiss() {
         timer?.invalidate(); hoverButtonFrame = nil
+        restTimer?.invalidate(); restTimer = nil
         panel?.orderOut(nil); panel = nil
     }
 }

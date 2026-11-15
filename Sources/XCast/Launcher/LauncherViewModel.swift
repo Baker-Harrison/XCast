@@ -52,6 +52,7 @@ final class LauncherViewModel: ObservableObject {
         if !query.isEmpty { query = "" }
         environment.appIndex.reloadIfStale()
         environment.clipboard.poll()
+        environment.modules.invalidateCommands()
         reload(resetSelection: true)
         startLiveUpdates()
     }
@@ -131,7 +132,9 @@ final class LauncherViewModel: ObservableObject {
         liveTimer = timer
     }
 
+    /// Rebuilds everything, including module commands. Typing reuses them instead.
     func refresh() {
+        environment.modules.invalidateCommands()
         reload(resetSelection: false)
     }
 

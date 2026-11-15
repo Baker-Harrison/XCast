@@ -19,6 +19,11 @@ final class ModuleRegistry: ObservableObject {
     @Published private(set) var enabledIDs: Set<String>
     private let defaults = UserDefaults.standard
     private var started = Set<String>()
+    /// Module commands, built once per launcher opening rather than on every keystroke.
+    private var commandCache: [(id: String, name: String, items: [ResultItem])]?
+
+    /// Drops cached commands; the launcher calls this when it opens and when it refreshes.
+    func invalidateCommands() { commandCache = nil }
 
     init() {
         let modules: [XCastModule] = MainActor.assumeIsolated {
@@ -49,6 +54,7 @@ final class ModuleRegistry: ObservableObject {
         MainActor.assumeIsolated {
             let id = module.id
             defaults.set(enabled, forKey: ModuleRegistry.enabledKey(id))
+            commandCache = nil
             if enabled {
                 enabledIDs.insert(id)
                 if !started.contains(id) { module.start(); started.insert(id) }
@@ -92,18 +98,19 @@ final class ModuleRegistry: ObservableObject {
 
     /// Commands grouped by module, for the launcher's empty state.
     func commandSections() -> [(id: String, name: String, items: [ResultItem])] {
-        MainActor.assumeIsolated {
+        if let commandCache { return commandCache }
+        let sections = MainActor.assumeIsolated {
             active.map { module in
-                (module.id, module.name, module.commands().map { ModuleItems.item($0, module: module) })
+                (id: module.id, name: module.name, items: module.commands().map { ModuleItems.item($0, module: module) })
             }
-            .filter { !$0.2.isEmpty }
+            .filter { !$0.items.isEmpty }
         }
+        commandCache = sections
+        return sections
     }
 
     func commandItems() -> [ResultItem] {
-        MainActor.assumeIsolated {
-            active.flatMap { module in module.commands().map { ModuleItems.item($0, module: module) } }
-        }
+        commandSections().flatMap(\.items)
     }
 
     func queryItems(_ query: String) -> [ResultItem] {
