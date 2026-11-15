@@ -34,6 +34,10 @@
 	<string>XCast uses your location permission only to read the current Wi-Fi network name for Keep Awake triggers.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>XCast uses your location permission only to read the current Wi-Fi network name for Keep Awake triggers.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>XCast shows your upcoming events in System Monitor’s Time section.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>XCast shows your upcoming events in System Monitor’s Time section.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
