@@ -249,6 +249,7 @@ final class WindowEngine {
         floatTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { WindowEngine.shared.raiseFloating() }
         }
+        floatTimer?.tolerance = 0.3
     }
     private func raiseFloating() {
         for k in floating { if let w = floatWindows[k] { AXUIElementPerformAction(w.element, kAXRaiseAction as CFString) } }

@@ -68,11 +68,21 @@ final class SelectionController {
         if active != nil { return nil }
         let c = SelectionController(purpose: purpose, startInWindowMode: windowMode)
         active = c
-        // Snapshots are only needed to freeze the screen or feed the magnifier.
-        for s in NSScreen.screens where Prefs.freezeScreen || Prefs.showMagnifier {
-            if let img = try? await ScreenCapture.captureDisplay(s.displayID, showCursor: false) {
-                c.snapshots[s.displayID] = img
+        // The window-server query the capture needs runs while the user is still selecting.
+        ScreenCapture.prefetchShareable()
+        // Snapshots are only needed to freeze the screen or feed the magnifier; all displays at once.
+        if Prefs.freezeScreen || Prefs.showMagnifier {
+            let ids = NSScreen.screens.map(\.displayID)
+            let shots = await withTaskGroup(of: (CGDirectDisplayID, CGImage?).self) { group in
+                for id in ids {
+                    group.addTask { @MainActor in (id, try? await ScreenCapture.captureDisplay(id, showCursor: false)) }
+                }
+                var out: [CGDirectDisplayID: CGImage] = [:]
+                for await (id, img) in group { if let img { out[id] = img } }
+                return out
             }
+            c.snapshots = shots
+            ScreenCapture.prefetchShareable()
         }
         return await withCheckedContinuation { cont in
             c.continuation = cont
@@ -87,7 +97,8 @@ final class SelectionController {
             windows.append(w)
             w.orderFrontRegardless()
         }
-        NSApp.activate(ignoringOtherApps: true)
+        // The overlay is a non-activating panel: the app being captured keeps focus, so its
+        // menus, hover states and active-window look are still there when the image is taken.
         let keyWin = windows.first { NSMouseInRect(mouseLoc, $0.frame, false) } ?? windows.first
         keyWin?.makeKeyAndOrderFront(nil)
         keyWin?.makeFirstResponder(keyWin?.contentView)
@@ -229,9 +240,12 @@ extension CGRect {
     var area: CGFloat { isNull ? 0 : width * height }
 }
 
-final class SelectionWindow: NSWindow {
+final class SelectionWindow: NSPanel {
     init(screen: NSScreen, controller: SelectionController) {
-        super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        becomesKeyOnlyIfNeeded = false
+        isFloatingPanel = true
+        hidesOnDeactivate = false
         setFrame(screen.frame, display: false)
         level = .screenSaver
         isOpaque = false
@@ -245,6 +259,8 @@ final class SelectionWindow: NSWindow {
     }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+    /// Keeps AppKit from nudging the overlay below the menu bar.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// Layer-based overlay: mouse movement only updates layer properties, so no CPU drawing happens per event.
@@ -254,6 +270,8 @@ final class SelectionView: NSView {
 
     private let snapLayer = CALayer()
     private let selLayer = CALayer()
+    /// Dims everything outside the selection, so what will be captured is shown as it is.
+    private let dimLayer = CAShapeLayer()
     private let windowLayer = CALayer()
     private let hLine = CALayer()
     private let vLine = CALayer()
@@ -272,15 +290,23 @@ final class SelectionView: NSView {
         let scale = screen.backingScaleFactor
         // Practically invisible, but keeps the window hit-testable everywhere (GPU-composited, not drawn).
         root.backgroundColor = NSColor.black.withAlphaComponent(0.004).cgColor
-        for l in [snapLayer, windowLayer, selLayer, hLine, vLine, magLayer, label] { root.addSublayer(l) }
+        for l in [snapLayer, windowLayer, dimLayer, selLayer, hLine, vLine, magLayer, label] { root.addSublayer(l) }
+        dimLayer.fillRule = .evenOdd
+        dimLayer.fillColor = NSColor.black.withAlphaComponent(0.35).cgColor
+        dimLayer.frame = bounds
+        dimLayer.isHidden = true
         if Prefs.freezeScreen, let snap = c.snapshots[screen.displayID] {
             snapLayer.contents = snap
             snapLayer.frame = bounds
         }
         windowLayer.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.25).cgColor
-        selLayer.backgroundColor = NSColor(white: 0.55, alpha: 0.28).cgColor
-        selLayer.borderColor = NSColor(white: 1, alpha: 0.55).cgColor
+        selLayer.backgroundColor = NSColor.clear.cgColor
+        selLayer.borderColor = NSColor(white: 1, alpha: 0.9).cgColor
         selLayer.borderWidth = 1
+        selLayer.shadowColor = NSColor.black.cgColor
+        selLayer.shadowOpacity = 0.5
+        selLayer.shadowRadius = 1
+        selLayer.shadowOffset = .zero
         for l in [hLine, vLine] { l.backgroundColor = NSColor.white.withAlphaComponent(0.6).cgColor }
         label.setup(scale: scale)
         // magnifier
@@ -320,8 +346,9 @@ final class SelectionView: NSView {
 
     private func pt(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
     override func mouseMoved(with e: NSEvent) { c.mouseMoved(pt(e), screen: screen) }
-    override func mouseDown(with e: NSEvent) { window?.makeKey(); c.mouseDown(pt(e), screen: screen) }
-    override func mouseDragged(with e: NSEvent) { c.mouseDragged(pt(e), screen: screen) }
+    override func mouseDown(with e: NSEvent) { window?.makeKey(); c.flagsChanged(e); c.mouseDown(pt(e), screen: screen) }
+    // Modifiers come from the event itself, so a ⇧ still held from ⇧⌘4 can't stick.
+    override func mouseDragged(with e: NSEvent) { c.flagsChanged(e); c.mouseDragged(pt(e), screen: screen) }
     override func mouseUp(with e: NSEvent) { c.mouseUp(pt(e), screen: screen) }
     override func rightMouseDown(with event: NSEvent) { c.finish(nil) }
     override func keyDown(with e: NSEvent) { c.keyDown(e) }
@@ -347,8 +374,14 @@ final class SelectionView: NSView {
         if let sel {
             selLayer.isHidden = false
             selLayer.frame = sel
+            let path = CGMutablePath()
+            path.addRect(bounds)
+            path.addRect(sel)
+            dimLayer.path = path
+            dimLayer.isHidden = false
         } else {
             selLayer.isHidden = true
+            dimLayer.isHidden = true
         }
 
         let showCross = isMouseHere && c.mode == .area && Prefs.showCrosshair && sel == nil

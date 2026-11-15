@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Shows a commands popup when the pointer rests on a window's green (zoom) button.
@@ -11,8 +12,25 @@ final class GreenButtonMenu {
     private var hoverButtonFrame: CGRect?
     private var pendingWindow: ManagedWindow?
     private var lastCheck = Date.distantPast
+    private var setting: AnyCancellable?
 
+    /// Watching every mouse move costs energy, so the monitor only exists while the
+    /// green button menu is turned on.
     func start() {
+        guard setting == nil else { return }
+        setting = Store.shared.$showGreenButtonMenu
+            .removeDuplicates()
+            .sink { [weak self] on in
+                MainActor.assumeIsolated { on ? self?.installMonitor() : self?.removeMonitor() }
+            }
+    }
+
+    func stop() {
+        setting = nil
+        removeMonitor()
+    }
+
+    private func installMonitor() {
         guard monitor == nil else { return }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown]) { [weak self] e in
             let isClick = e.type == .leftMouseDown
@@ -22,9 +40,11 @@ final class GreenButtonMenu {
         }
     }
 
-    func stop() {
+    private func removeMonitor() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        timer?.invalidate()
+        timer = nil
         dismiss()
         pendingWindow = nil
     }

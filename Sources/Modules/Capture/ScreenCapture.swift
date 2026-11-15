@@ -14,6 +14,22 @@ enum ScreenCapture {
         try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     }
 
+    /// A shareable-content query started ahead of time (when a selection begins), so the
+    /// capture after mouse-up doesn't wait for the window server. Used once, by screenshots only.
+    private static var prefetched: (date: Date, task: Task<SCShareableContent, Error>)?
+
+    static func prefetchShareable() {
+        prefetched = (Date(), Task { try await shareable() })
+    }
+
+    private static func shareableForScreenshot() async throws -> SCShareableContent {
+        if let p = prefetched {
+            prefetched = nil
+            if Date().timeIntervalSince(p.date) < 30, let c = try? await p.task.value { return c }
+        }
+        return try await shareable()
+    }
+
     static func ownApps(_ c: SCShareableContent) -> [SCRunningApplication] {
         let pid = ProcessInfo.processInfo.processIdentifier
         return c.applications.filter { $0.processID == pid }
@@ -32,7 +48,7 @@ enum ScreenCapture {
 
     /// Captures a display (or a region of it, in display-local points with top-left origin).
     static func captureDisplay(_ displayID: CGDirectDisplayID, sourceRect: CGRect? = nil, showCursor: Bool = Prefs.captureCursor) async throws -> CGImage {
-        let c = try await shareable()
+        let c = try await shareableForScreenshot()
         let (filter, display) = try displayFilter(displayID, content: c)
         let scale = CGFloat(filter.pointPixelScale)
         let config = SCStreamConfiguration()

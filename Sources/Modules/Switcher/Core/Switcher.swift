@@ -7,7 +7,7 @@ final class Switcher {
 
     private let panel = SwitcherPanel()
     private let preview = PreviewPanel()
-    private(set) var isActive = false
+    private(set) var isActive = false { didSet { EventTaps.gate.setActive(isActive) } }
     private var shortcutIndex = 0
     private var holdReleased = false
     private var allItems: [Window] = []

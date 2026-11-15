@@ -182,8 +182,9 @@ final class ModuleListScreen: LauncherScreen {
         hasDetail = commands.contains { $0.detail != nil }
         let items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
         guard !query.isEmpty else { return [ResultSection(id: "items", title: nil, items: items)] }
+        let prepared = FuzzyMatcher.Query(query)
         let ranked = items
-            .compactMap { item in FuzzyMatcher.bestScore(query, candidates: [item.title] + item.keywords).map { (item, $0) } }
+            .compactMap { item in FuzzyMatcher.bestScore(prepared, candidates: [item.title] + item.keywords).map { (item, $0) } }
             .sorted { $0.1 > $1.1 }
             .map { $0.0 }
         return [ResultSection(id: "items", title: nil, items: ranked)]

@@ -45,24 +45,28 @@ public final class SwitcherModule: XCastModule {
             }
         }
 
-        // Starts the switcher once Accessibility is granted, and re-asserts the event tap,
-        // which macOS may disable after timeouts.
-        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, AX.isTrusted else { return }
-                if !self.coreStarted { self.startCore() } else if !EventTaps.shared.isRunning { EventTaps.shared.start() }
+        if AX.isTrusted {
+            startCore()
+        } else {
+            // Waits for Accessibility, then stops. The tap re-enables itself when macOS times it
+            // out, and the wake observer re-asserts it, so nothing needs to poll after that.
+            let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, AX.isTrusted else { return }
+                    self.startCore()
+                }
             }
+            timer.tolerance = 1
+            RunLoop.main.add(timer, forMode: .common)
+            watchdog = timer
         }
-        timer.tolerance = 1
-        RunLoop.main.add(timer, forMode: .common)
-        watchdog = timer
-
-        if AX.isTrusted { startCore() }
     }
 
     private func startCore() {
         guard !coreStarted else { return }
         coreStarted = true
+        watchdog?.invalidate()
+        watchdog = nil
         WindowManager.shared.start()
         _ = Switcher.shared
         if !EventTaps.shared.start() {
@@ -94,7 +98,10 @@ public final class SwitcherModule: XCastModule {
 
     private func apply(old: Settings, new: Settings) {
         guard coreStarted else { return }
-        if old.shortcuts != new.shortcuts { SymbolicHotKeys.update(for: new.shortcuts) }
+        if old.shortcuts != new.shortcuts {
+            SymbolicHotKeys.update(for: new.shortcuts)
+            EventTaps.gate.setTriggers(new.shortcuts)
+        }
         if old.gesture != new.gesture { EventTaps.shared.updateGestureTap() }
         if old.captureInBackground != new.captureInBackground { ThumbnailService.shared.setBackgroundCapture(new.captureInBackground) }
     }

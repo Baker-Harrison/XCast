@@ -10,7 +10,9 @@ struct AppEntry: Hashable {
 
 /// Finds installed applications.
 final class AppIndex {
-    private(set) var apps: [AppEntry] = []
+    private(set) var apps: [AppEntry] = [] { didSet { version &+= 1 } }
+    /// Changes whenever `apps` does, so callers can cache what they build from it.
+    private(set) var version = 0
     private var lastReload: Date = .distantPast
     private var isReloading = false
     var onChange: (() -> Void)?

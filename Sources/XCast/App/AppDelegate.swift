@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
+        XCastHost.isMenuBarStatusVisible = { [weak self] id in self?.menuBar.visibleStatusID == id }
         XCastHost.previousApp = { [weak self] in
             self?.launcher.previousApp ?? NSWorkspace.shared.frontmostApplication
         }

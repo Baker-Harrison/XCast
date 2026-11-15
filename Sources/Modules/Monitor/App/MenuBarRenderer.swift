@@ -42,8 +42,12 @@ final class MenuBarRenderer {
     private var dirty = false
     private var screensAsleep = false
 
-    /// False when nobody can see the label: displays asleep, or the stats are turned off.
-    var isLabelVisible: Bool { attached && !screensAsleep }
+    /// False when nobody can see the label: displays asleep, stats turned off, or XCast's menu bar
+    /// item showing something more important (or hidden). Sampling for the label pauses then.
+    var isLabelVisible: Bool { attached && !screensAsleep && XCastHost.isMenuBarStatusVisible("monitor") }
+
+    /// True while the label is turned on, whether or not it's on screen right now.
+    var isAttached: Bool { attached }
     private var cancellables = Set<AnyCancellable>()
     private var clockTimer: Timer?
 
@@ -55,6 +59,9 @@ final class MenuBarRenderer {
             .removeDuplicates()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh(); self?.scheduleClock() } }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: XCastHost.menuBarVisibilityChanged)
+            .sink { [weak self] _ in self?.visibilityChanged() }
             .store(in: &cancellables)
         let ws = NSWorkspace.shared.notificationCenter
         ws.publisher(for: NSWorkspace.screensDidSleepNotification)
@@ -93,7 +100,8 @@ final class MenuBarRenderer {
     /// Rebuilds the label description; redraws only if it changed and someone can see it.
     func refresh() {
         guard attached else { return }
-        guard isLabelVisible else { dirty = true; return }
+        // Until XCast has shown the label once, publish it so it can become the visible status.
+        guard isLabelVisible || last == nil else { dirty = true; return }
         dirty = false
         let content = Self.content()
         guard content != last else { return }

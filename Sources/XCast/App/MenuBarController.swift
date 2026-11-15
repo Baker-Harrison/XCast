@@ -9,6 +9,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private var statuses: [String: MenuBarStatus] = [:]
     private var shown: MenuBarStatus?
     private var userWantsIcon = true
+    /// The module whose status is on screen, if any; see `XCastHost.isMenuBarStatusVisible`.
+    private(set) var visibleStatusID: String?
+    private var occlusionObserver: NSObjectProtocol?
     private let menu = NSMenu()
     /// Fills the menu right before it opens.
     var populate: (NSMenu) -> Void = { _ in }
@@ -36,12 +39,23 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         statuses.values.max { $0.importance < $1.importance }
     }
 
+    private func updateVisibleStatus() {
+        let onScreen = item.map { $0.button?.window?.occlusionState.contains(.visible) ?? true } ?? false
+        let id = onScreen ? statuses.max { $0.value.importance < $1.value.importance }?.key : nil
+        guard id != visibleStatusID else { return }
+        visibleStatusID = id
+        NotificationCenter.default.post(name: XCastHost.menuBarVisibilityChanged, object: nil)
+    }
+
     private func render(force: Bool) {
+        defer { updateVisibleStatus() }
         let top = topStatus
         let visible = userWantsIcon || (top.map { $0.importance >= .timer } ?? false)
         guard visible else {
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
+            if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+            occlusionObserver = nil
             shown = nil
             return
         }
@@ -82,6 +96,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         item.menu = menu
         self.item = item
         shown = nil
+        if let window = item.button?.window {
+            occlusionObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+                self?.updateVisibleStatus()
+            }
+        }
         return item
     }
 

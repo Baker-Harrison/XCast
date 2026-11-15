@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// Watches global mouse events and snaps dragged windows when the cursor reaches an activation area.
 @MainActor
@@ -11,8 +12,24 @@ final class DragSnapper {
     private var startFrame: CGRect?
     private var dragging = false
     private var active: (cmd: Command, screen: NSScreen)?
+    private var setting: AnyCancellable?
 
+    /// The mouse monitor only exists while drag-to-snap is turned on.
     func start() {
+        guard setting == nil else { return }
+        setting = Store.shared.$snapWindows
+            .removeDuplicates()
+            .sink { [weak self] on in
+                MainActor.assumeIsolated { on ? self?.installMonitor() : self?.removeMonitor() }
+            }
+    }
+
+    func stop() {
+        setting = nil
+        removeMonitor()
+    }
+
+    private func installMonitor() {
         guard monitors.isEmpty else { return }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] e in
@@ -20,7 +37,7 @@ final class DragSnapper {
         }) { monitors.append(m) }
     }
 
-    func stop() {
+    private func removeMonitor() {
         for m in monitors { NSEvent.removeMonitor(m) }
         monitors.removeAll()
         overlay.hide()

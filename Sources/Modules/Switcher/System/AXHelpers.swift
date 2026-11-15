@@ -27,7 +27,8 @@ extension AXUIElement {
     var windows: [AXUIElement] { attribute(kAXWindowsAttribute) ?? [] }
     var focusedWindow: AXUIElement? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(self, kAXFocusedWindowAttribute as CFString, &value) == .success, let v = value else { return nil }
+        guard AXUIElementCopyAttributeValue(self, kAXFocusedWindowAttribute as CFString, &value) == .success, let v = value,
+              CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
         return (v as! AXUIElement)
     }
 

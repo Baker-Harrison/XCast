@@ -43,7 +43,9 @@ Two modules must never claim the same default. Check this table when adding one.
   runs, one urgent top-level action before it ("Stop Recording 0:42"). Live state goes through
   `XCastHost.setMenuBarStatus(id, MenuBarStatus(...))`; the most important status replaces
   XCast's icon (recording > timer > activity > info). Pass `image` for a drawn label (System
-  Monitor's stats, Focus Timer's clock face). Clear it with `nil` when done.
+  Monitor's stats, Focus Timer's clock face). Clear it with `nil` when done. A module that
+  samples data only for its label checks `XCastHost.isMenuBarStatusVisible(id)` and listens for
+  `XCastHost.menuBarVisibilityChanged`, so it can pause while a more important status covers it.
 - **Settings.** `settingsView()` is the module's page in the one XCast Settings window. Use
   `SettingsTabs` for several panes and `Form { … }.formStyle(.grouped)`, with no fixed frame.
   Launch at login, About, Quit and permission onboarding belong to XCast, not modules.
@@ -56,7 +58,11 @@ Two modules must never claim the same default. Check this table when adding one.
   no screen capture, no mouse-move monitors, no sampling. Work starts when the user opens or
   invokes something and stops when they're done. Timers that must run get a tolerance.
 - **Hotkeys.** Use `XCastKit.HotKey`. Never install a second Carbon hotkey handler: it
-  would swallow every other hotkey in the app.
+  would swallow every other hotkey in the app. An event tap that can swallow keys runs on its
+  own thread and only waits on the main thread for keys it might act on (see Window Switcher's
+  `TapGate`), so typing in other apps never waits on XCast.
+- **Global monitors.** Install a mouse or keyboard monitor only while the setting that needs it
+  is on, and remove it when the setting is turned off.
 - **Storage.** `UserDefaults.standard` keys prefixed `<id>.`; files under
   `~/Library/Application Support/XCast/<Module>/`. Migrate once from the old app's domain.
 - **Words.** User-facing text names XCast or the module, never the old app. Old app names stay

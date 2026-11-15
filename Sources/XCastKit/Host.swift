@@ -22,4 +22,10 @@ public enum XCastHost {
     }
     /// Opens the Permissions page in Settings.
     nonisolated(unsafe) public static var openPermissions: () -> Void = {}
+    /// Whether a module's status is what XCast's menu bar item is showing right now (it isn't
+    /// when a more important status covers it, the icon is hidden or the menu bar is). Modules
+    /// that sample data for their label can pause while it's false.
+    nonisolated(unsafe) public static var isMenuBarStatusVisible: (_ moduleID: String) -> Bool = { _ in true }
+    /// Posted when the answer to `isMenuBarStatusVisible` may have changed.
+    public static let menuBarVisibilityChanged = Notification.Name("XCastMenuBarVisibilityChanged")
 }
