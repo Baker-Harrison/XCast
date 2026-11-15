@@ -4,6 +4,7 @@ import Combine
 import PDFLibraryKit
 import XCastCore
 import XCastKit
+import WindowsKit
 
 /// Every built-in module, and which ones are turned on.
 ///
