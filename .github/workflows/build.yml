@@ -1,0 +1,29 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Test core library
+        run: swift test
+
+      - name: Build app bundle
+        run: scripts/build-app.sh
+
+      - name: Zip app
+        run: cd build && ditto -c -k --keepParent XCast.app XCast.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XCast
+          path: build/XCast.zip

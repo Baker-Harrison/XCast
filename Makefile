@@ -1,0 +1,21 @@
+.PHONY: build app run test install clean
+
+build:
+	swift build
+
+test:
+	swift test
+
+app:
+	scripts/build-app.sh
+
+run: app
+	open build/XCast.app
+
+install: app
+	rm -rf /Applications/XCast.app
+	cp -R build/XCast.app /Applications/XCast.app
+	open /Applications/XCast.app
+
+clean:
+	rm -rf .build build

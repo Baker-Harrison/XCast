@@ -1,0 +1,382 @@
+import AppKit
+import SwiftUI
+
+struct LauncherView: View {
+    @ObservedObject var viewModel: LauncherViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            searchBar
+            Divider().opacity(0.6)
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider().opacity(0.6)
+            FooterView(viewModel: viewModel)
+        }
+        .frame(width: LauncherWindowController.size.width, height: LauncherWindowController.size.height)
+        .overlay(alignment: .bottomTrailing) {
+            if viewModel.isActionPanelOpen, let item = viewModel.selectedItem {
+                ActionPanelView(item: item, selectedIndex: viewModel.actionPanelIndex) { index in
+                    viewModel.actionPanelIndex = index
+                    viewModel.performActionPanelSelection()
+                }
+                .padding(.trailing, 10)
+                .padding(.bottom, 46)
+                .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .bottomTrailing)))
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: viewModel.isActionPanelOpen)
+    }
+
+    // MARK: - Search bar
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            if !viewModel.isAtRoot {
+                Button {
+                    viewModel.pop()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 26, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+                .help("Back (Esc)")
+            } else {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26)
+            }
+
+            SearchField(text: $viewModel.query, placeholder: viewModel.currentScreen.searchPlaceholder)
+                .frame(height: 30)
+
+            if viewModel.currentScreen.isLoading {
+                ProgressView()
+                    .controlSize(.small)
+            }
+            if !viewModel.isAtRoot {
+                Text(viewModel.currentScreen.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.primary.opacity(0.07)))
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 58)
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder
+    private var content: some View {
+        if let text = viewModel.currentScreen.fullText {
+            ScrollView {
+                Text(text)
+                    .font(.system(size: 12.5, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+        } else if viewModel.sections.isEmpty {
+            VStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 28))
+                    .foregroundStyle(.tertiary)
+                Text("No Results")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        } else if viewModel.currentScreen.showsDetailPane {
+            HStack(spacing: 0) {
+                ResultListView(viewModel: viewModel)
+                    .frame(width: 300)
+                Divider().opacity(0.6)
+                DetailPaneView(item: viewModel.selectedItem)
+            }
+        } else {
+            ResultListView(viewModel: viewModel)
+        }
+    }
+}
+
+// MARK: - Result list
+
+struct ResultListView: View {
+    @ObservedObject var viewModel: LauncherViewModel
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(viewModel.sections) { section in
+                        if let title = section.title {
+                            Text(title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 10)
+                                .padding(.bottom, 4)
+                        }
+                        ForEach(section.items) { item in
+                            ResultRow(item: item,
+                                      isSelected: item.id == viewModel.selectedItem?.id,
+                                      compact: viewModel.currentScreen.showsDetailPane)
+                                .id(item.id)
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) { viewModel.run(item) }
+                                .onTapGesture { viewModel.select(item) }
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            }
+            .onChange(of: viewModel.selectedID) { id in
+                guard let id else { return }
+                proxy.scrollTo(id)
+            }
+        }
+    }
+}
+
+struct ResultRow: View {
+    let item: ResultItem
+    let isSelected: Bool
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconView(icon: item.icon, size: 22)
+            Text(item.title)
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if let subtitle = item.subtitle, !compact {
+                Text(subtitle)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let accessory = item.accessory {
+                Text(accessory)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 40)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isSelected ? Color.primary.opacity(0.11) : Color.clear)
+        )
+    }
+}
+
+struct IconView: View {
+    let icon: ItemIcon
+    var size: CGFloat = 22
+
+    var body: some View {
+        switch icon {
+        case .file(let path):
+            Image(nsImage: IconCache.icon(forPath: path))
+                .resizable()
+                .interpolation(.high)
+                .frame(width: size, height: size)
+        case .symbol(let name, let color):
+            ZStack {
+                RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                    .fill(color.gradient)
+                Image(systemName: name)
+                    .font(.system(size: size * 0.52, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+            .frame(width: size, height: size)
+        case .text(let text):
+            Text(text)
+                .font(.system(size: size * 0.82))
+                .frame(width: size, height: size)
+        }
+    }
+}
+
+// MARK: - Detail pane
+
+struct DetailPaneView: View {
+    let item: ResultItem?
+
+    var body: some View {
+        if let detail = item?.detail {
+            VStack(alignment: .leading, spacing: 0) {
+                ScrollView {
+                    Text(detail.text)
+                        .font(detail.isMonospaced ? Font.system(size: 12.5, design: .monospaced) : Font.system(size: 13))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(14)
+                }
+                if !detail.metadata.isEmpty {
+                    Divider().opacity(0.6)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Information")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(detail.metadata.enumerated()), id: \.offset) { _, entry in
+                            HStack {
+                                Text(entry.label).foregroundStyle(.secondary)
+                                Spacer()
+                                Text(entry.value).lineLimit(1)
+                            }
+                            .font(.system(size: 12))
+                        }
+                    }
+                    .padding(14)
+                }
+            }
+        } else {
+            Color.clear
+        }
+    }
+}
+
+// MARK: - Action panel
+
+struct ActionPanelView: View {
+    let item: ResultItem
+    let selectedIndex: Int
+    let onSelect: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+            ForEach(Array(item.actions.enumerated()), id: \.element.id) { index, action in
+                HStack(spacing: 10) {
+                    Image(systemName: action.symbol)
+                        .frame(width: 16)
+                        .foregroundColor(action.isDestructive ? .red : .primary)
+                    Text(action.title)
+                        .foregroundColor(action.isDestructive ? .red : .primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 12)
+                    if let shortcut = shortcutText(index: index, action: action) {
+                        KeyCap(text: shortcut)
+                    }
+                }
+                .font(.system(size: 13))
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(index == selectedIndex ? Color.primary.opacity(0.11) : Color.clear)
+                )
+                .contentShape(Rectangle())
+                .onTapGesture { onSelect(index) }
+            }
+        }
+        .padding(6)
+        .frame(width: 320)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(.regularMaterial)
+                .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.1))
+        )
+    }
+
+    private func shortcutText(index: Int, action: ItemAction) -> String? {
+        if index == 0 { return "↵" }
+        if index == 1 { return "⌘↵" }
+        return action.shortcut?.display
+    }
+}
+
+struct KeyCap: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08)))
+    }
+}
+
+// MARK: - Footer
+
+struct FooterView: View {
+    @ObservedObject var viewModel: LauncherViewModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let toast = viewModel.toast {
+                Image(systemName: toastSymbol(toast.style))
+                    .foregroundColor(toastColor(toast.style))
+                Text(toast.message)
+                    .lineLimit(1)
+            } else {
+                Image(systemName: "command.square.fill")
+                    .foregroundStyle(.secondary)
+                Text(viewModel.isAtRoot ? "XCast" : viewModel.currentScreen.title)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if let primary = viewModel.selectedActions.first {
+                Button { viewModel.run(viewModel.selectedItem!, actionIndex: 0) } label: {
+                    HStack(spacing: 6) {
+                        Text(primary.title).foregroundStyle(.primary)
+                        KeyCap(text: "↵")
+                    }
+                }
+                .buttonStyle(.plain)
+                Divider().frame(height: 16)
+                Button { viewModel.toggleActionPanel() } label: {
+                    HStack(spacing: 6) {
+                        Text("Actions").foregroundColor(viewModel.isActionPanelOpen ? Color.primary : Color.secondary)
+                        KeyCap(text: "⌘K")
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 14)
+        .frame(height: 40)
+    }
+
+    private func toastSymbol(_ style: Toast.Style) -> String {
+        switch style {
+        case .success: return "checkmark.circle.fill"
+        case .failure: return "xmark.octagon.fill"
+        case .info: return "info.circle.fill"
+        }
+    }
+
+    private func toastColor(_ style: Toast.Style) -> Color {
+        switch style {
+        case .success: return .green
+        case .failure: return .red
+        case .info: return .blue
+        }
+    }
+}
