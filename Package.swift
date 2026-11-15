@@ -35,10 +35,15 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
             ]
         ),
+        .target(
+            name: "FocusKit",
+            dependencies: ["XCastKit"],
+            path: "Sources/Modules/Focus"
+        ),
         // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
-            dependencies: ["XCastCore", "XCastKit", "AwakeKit"],
+            dependencies: ["XCastCore", "XCastKit", "AwakeKit", "FocusKit"],
             path: "Sources/XCast"
         ),
         .testTarget(
@@ -50,6 +55,11 @@ let package = Package(
             name: "AwakeKitTests",
             dependencies: ["AwakeKit"],
             path: "Tests/AwakeKitTests"
+        ),
+        .testTarget(
+            name: "FocusKitTests",
+            dependencies: ["FocusKit"],
+            path: "Tests/FocusKitTests"
         )
     ],
     swiftLanguageModes: [.v5]
