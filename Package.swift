@@ -35,10 +35,19 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
             ]
         ),
+        .target(
+            name: "WindowsKit",
+            dependencies: ["XCastKit"],
+            path: "Sources/Modules/Windows",
+            linkerSettings: [
+                .linkedFramework("ApplicationServices"),
+                .linkedFramework("Security"),
+            ]
+        ),
         // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
-            dependencies: ["XCastCore", "XCastKit", "AwakeKit"],
+            dependencies: ["XCastCore", "XCastKit", "AwakeKit", "WindowsKit"],
             path: "Sources/XCast"
         ),
         .testTarget(
@@ -50,6 +59,11 @@ let package = Package(
             name: "AwakeKitTests",
             dependencies: ["AwakeKit"],
             path: "Tests/AwakeKitTests"
+        ),
+        .testTarget(
+            name: "WindowsKitTests",
+            dependencies: ["WindowsKit", "XCastKit"],
+            path: "Tests/WindowsKitTests"
         )
     ],
     swiftLanguageModes: [.v5]
