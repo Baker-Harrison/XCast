@@ -42,9 +42,9 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
     public var status: Status {
         switch self {
         case .accessibility:
-            return AXIsProcessTrusted() ? .granted : .notDetermined
+            return AXIsProcessTrusted() ? .granted : (asked ? .denied : .notDetermined)
         case .screenRecording:
-            return CGPreflightScreenCaptureAccess() ? .granted : .notDetermined
+            return CGPreflightScreenCaptureAccess() ? .granted : (asked ? .denied : .notDetermined)
         case .microphone:
             return Self.avStatus(.audio)
         case .camera:
@@ -74,15 +74,34 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Shows the system prompt where macOS has one, otherwise opens System Settings at the right pane.
+    /// Accessibility and Screen Recording have no "denied" state macOS will report: once the
+    /// system prompt has been shown, all we can do is send people to System Settings.
+    /// XCast remembers that it asked, so it shows one prompt and then clear instructions.
+    private var askedKey: String { "permissions.asked.\(rawValue)" }
+    private var asked: Bool {
+        get { UserDefaults.standard.bool(forKey: askedKey) }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: askedKey) }
+    }
+
+    /// Screen Recording only takes effect after XCast restarts.
+    public var needsRelaunchAfterGranting: Bool { self == .screenRecording }
+
+    /// The system's prompt the first time, then System Settings at the right pane.
+    /// Never both at once.
     @MainActor
     public func request() {
         switch self {
         case .accessibility:
+            if AXIsProcessTrusted() { return }
+            if asked { openSystemSettings(); return }
+            asked = true
             let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            if !AXIsProcessTrustedWithOptions([key: true] as CFDictionary) { openSystemSettings() }
+            _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
         case .screenRecording:
-            if !CGRequestScreenCaptureAccess() { openSystemSettings() }
+            if CGPreflightScreenCaptureAccess() { return }
+            if asked { openSystemSettings(); return }
+            asked = true
+            _ = CGRequestScreenCaptureAccess()
         case .microphone, .camera:
             let type: AVMediaType = self == .microphone ? .audio : .video
             if AVCaptureDevice.authorizationStatus(for: type) == .notDetermined {
@@ -107,6 +126,46 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
                 openSystemSettings()
             }
         }
+    }
+
+    /// The `tccutil` service name, for permissions macOS lets an app reset.
+    private var tccService: String? {
+        switch self {
+        case .accessibility: return "Accessibility"
+        case .screenRecording: return "ScreenCapture"
+        case .microphone: return "Microphone"
+        case .camera: return "Camera"
+        case .calendar: return "Calendar"
+        case .location, .notifications: return nil
+        }
+    }
+
+    public var canReset: Bool { tccService != nil }
+
+    /// Clears XCast's entry in System Settings and asks again. Fixes the case where the switch
+    /// shows XCast as allowed but the grant belongs to an older build (macOS ties it to the
+    /// app's code signature), so macOS still treats XCast as not allowed.
+    @MainActor
+    public func reset() {
+        guard let service = tccService, let id = Bundle.main.bundleIdentifier else { return }
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        task.arguments = ["reset", service, id]
+        try? task.run()
+        task.waitUntilExit()
+        asked = false
+        request()
+    }
+
+    /// Quits XCast and opens it again, so macOS applies a newly granted permission.
+    @MainActor
+    public static func relaunch() {
+        let path = Bundle.main.bundlePath
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", path]
+        try? task.run()
+        NSApp.terminate(nil)
     }
 
     public func openSystemSettings() {

@@ -235,16 +235,12 @@ final class Capture {
 @MainActor
 enum Permissions {
     static func promptScreenRecording() {
-        ScreenCapture.requestPermission()
-        Toast.show("Capture needs Screen Recording permission", symbol: "rectangle.dashed.badge.record")
-        XCastHost.openPermissions()
+        XCastHost.requestPermission(.screenRecording, "Capture")
     }
 
     static func ensureAccessibility(reason: String) -> Bool {
         if AXIsProcessTrusted() { return true }
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(opts)
-        Toast.show("Allow XCast in Accessibility for \(reason)", symbol: "hand.raised.fill", duration: 3)
+        XCastHost.requestPermission(.accessibility, "Capture")
         return false
     }
 }

@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if permission.status == .notDetermined {
                     permission.request()
                 } else {
-                    HUD.show("\(moduleName) needs \(permission.title) – allow it in Settings", symbol: permission.symbol)
+                    HUD.show("\(moduleName) needs \(permission.title). Turn XCast on in System Settings.", symbol: permission.symbol)
                     self?.settingsWindow.show(tab: .permissions)
                 }
             }

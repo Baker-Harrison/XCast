@@ -567,7 +567,7 @@ struct PermissionsSettingsView: View {
                     PermissionRow(permission: need.permission, reasons: need.reasons, tick: tick)
                 }
             } footer: {
-                Text("Only permissions used by modules that are turned on are listed. macOS remembers them for XCast, so they survive updates.")
+                Text("Only permissions used by modules that are turned on are listed. This page updates by itself when you change something in System Settings.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -583,6 +583,13 @@ private struct PermissionRow: View {
     let permission: Permission
     let reasons: [(who: String, why: String, required: Bool)]
     let tick: Int
+
+    private var help: String {
+        var text = "Turn on XCast in System Settings → Privacy & Security → \(permission.title)."
+        if permission.needsRelaunchAfterGranting { text += " Then relaunch XCast: macOS applies it on restart." }
+        if permission.canReset { text += " If it’s already on and this still says Off, the switch belongs to an older copy of XCast: click Reset, then allow it again." }
+        return text
+    }
 
     var body: some View {
         let status = MainActor.assumeIsolated { permission.status }
@@ -600,6 +607,25 @@ private struct PermissionRow: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if status == .denied {
+                    Text(help)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
+                    HStack(spacing: 8) {
+                        Button("Open System Settings") { permission.openSystemSettings() }
+                        if permission.canReset {
+                            Button("Reset") { MainActor.assumeIsolated { permission.reset() } }
+                                .help("Removes XCast from this list in System Settings and asks again")
+                        }
+                        if permission.needsRelaunchAfterGranting {
+                            Button("Relaunch XCast") { MainActor.assumeIsolated { Permission.relaunch() } }
+                        }
+                    }
+                    .controlSize(.small)
+                    .padding(.top, 2)
+                }
             }
             Spacer(minLength: 12)
             switch status {
@@ -608,7 +634,9 @@ private struct PermissionRow: View {
                     .foregroundStyle(.green)
                     .font(.system(size: 12, weight: .medium))
             case .denied:
-                Button("Open System Settings") { permission.openSystemSettings() }
+                Label("Off", systemImage: "xmark.circle.fill")
+                    .foregroundStyle(.orange)
+                    .font(.system(size: 12, weight: .medium))
             case .notDetermined:
                 Button("Allow…") { MainActor.assumeIsolated { permission.request() } }
                     .buttonStyle(.borderedProminent)
