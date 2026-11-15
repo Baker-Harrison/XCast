@@ -1,5 +1,6 @@
 import AppKit
 import AwakeKit
+import CaptureKit
 import Combine
 import PDFLibraryKit
 import XCastCore
