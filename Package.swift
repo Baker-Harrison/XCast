@@ -35,10 +35,15 @@ let package = Package(
                 .linkedFramework("UserNotifications"),
             ]
         ),
+        .target(
+            name: "PDFLibraryKit",
+            dependencies: ["XCastKit"],
+            path: "Sources/Modules/PDFLibrary"
+        ),
         // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
-            dependencies: ["XCastCore", "XCastKit", "AwakeKit"],
+            dependencies: ["XCastCore", "XCastKit", "AwakeKit", "PDFLibraryKit"],
             path: "Sources/XCast"
         ),
         .testTarget(
@@ -50,6 +55,11 @@ let package = Package(
             name: "AwakeKitTests",
             dependencies: ["AwakeKit"],
             path: "Tests/AwakeKitTests"
+        ),
+        .testTarget(
+            name: "PDFLibraryKitTests",
+            dependencies: ["PDFLibraryKit"],
+            path: "Tests/PDFLibraryKitTests"
         )
     ],
     swiftLanguageModes: [.v5]
