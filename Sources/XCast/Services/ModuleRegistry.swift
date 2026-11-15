@@ -67,7 +67,30 @@ final class ModuleRegistry: ObservableObject {
         }
     }
 
+    /// Required permissions that enabled modules (and XCast) still lack.
+    func missingRequiredPermissions() -> [Permission] {
+        MainActor.assumeIsolated {
+            var needed: [Permission] = [.accessibility]
+            for module in active {
+                for p in module.permissions where p.required && !needed.contains(p.permission) {
+                    needed.append(p.permission)
+                }
+            }
+            return needed.filter { $0.status != .granted }
+        }
+    }
+
     // MARK: Launcher
+
+    /// Commands grouped by module, for the launcher's empty state.
+    func commandSections() -> [(id: String, name: String, items: [ResultItem])] {
+        MainActor.assumeIsolated {
+            active.map { module in
+                (module.id, module.name, module.commands().map { ModuleItems.item($0, module: module) })
+            }
+            .filter { !$0.2.isEmpty }
+        }
+    }
 
     func commandItems() -> [ResultItem] {
         MainActor.assumeIsolated {

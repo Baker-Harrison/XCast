@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCastCore
+import XCastKit
 
 /// The main search: apps, commands, scripts, quick links, calculator and fallbacks.
 final class RootScreen: LauncherScreen {
@@ -81,12 +82,35 @@ final class RootScreen: LauncherScreen {
         let suggestions = suggestionIDs.compactMap { byID[$0] }
         let suggested = Set(suggestions.map(\.id))
 
-        let commands = (BuiltInCommands.all(environment: environment) + environment.modules.commandItems())
+        let commands = BuiltInCommands.all(environment: environment)
             .filter { !suggested.contains($0.id) && !$0.id.hasPrefix("window:") }
-        return [
-            ResultSection(id: "suggestions", title: "Suggestions", items: suggestions),
-            ResultSection(id: "commands", title: "Commands", items: commands)
-        ]
+        var sections: [ResultSection] = []
+        if let setup = setupItem() {
+            sections.append(ResultSection(id: "setup", title: nil, items: [setup]))
+        }
+        sections.append(ResultSection(id: "suggestions", title: "Suggestions", items: suggestions))
+        sections.append(ResultSection(id: "commands", title: "Commands", items: commands))
+        for module in environment.modules.commandSections() {
+            let items = module.items.filter { !suggested.contains($0.id) }
+            if !items.isEmpty {
+                sections.append(ResultSection(id: "module-\(module.id)", title: module.name, items: items))
+            }
+        }
+        return sections
+    }
+
+    /// Shown only while a module is missing a permission it can't work without.
+    private func setupItem() -> ResultItem? {
+        let missing = environment.modules.missingRequiredPermissions()
+        guard !missing.isEmpty else { return nil }
+        let names = missing.map(\.title)
+        let list = names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        return ResultItem(id: "setup:permissions", title: "Finish Setting Up XCast",
+                          subtitle: "Allow \(list)", icon: .symbol("hand.raised.fill", .blue), accessory: "Setup",
+                          actions: [ItemAction("Review Permissions", symbol: "arrow.right") { vm in
+                              vm.close()
+                              XCastHost.openPermissions()
+                          }])
     }
 
     // MARK: - Items
