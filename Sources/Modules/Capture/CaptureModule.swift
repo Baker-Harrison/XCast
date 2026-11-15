@@ -182,7 +182,7 @@ public final class CaptureModule: XCastModule {
         return ModuleCommand(id: "search", title: "Search Captures", subtitle: count == 1 ? "1 capture" : "\(count) captures",
                              symbol: "photo.on.rectangle.angled", color: color,
                              keywords: ["screenshot", "capture", "history", "recent", "find", "xshot", "cleanshot", "recordings"],
-                             action: .grid(title: "Captures", placeholder: "Search captures: try “gif”, “today” or a size…", columns: 4) { [weak self] in
+                             action: .grid(title: "Captures", placeholder: "Search captures: try “gif”, “today” or a size…", columns: 3) { [weak self] in
             self?.historyCommands() ?? []
         })
     }
@@ -202,7 +202,12 @@ public final class CaptureModule: XCastModule {
             if item.kind != .image { keywords += ["recording", "movie"] } else { keywords += ["screenshot", "image"] }
 
             var extras: [ModuleAction] = [
-                ModuleAction("Copy", symbol: "doc.on.doc") { Self.copy(id) },
+                ModuleAction("Copy", symbol: "doc.on.doc", shortcut: .command("c"), showsOnHover: true) { Self.copy(id) },
+                ModuleAction("Copy File", symbol: "doc.badge.arrow.up", shortcut: ModuleShortcut("c", [.command, .shift])) {
+                    guard let it = History.shared.item(id: id) else { return nil }
+                    Clipboard.copyFile(History.shared.shareURL(it))
+                    return "Copied file"
+                },
             ]
             if item.kind == .image {
                 extras.append(ModuleAction("Copy Text", symbol: "text.viewfinder") {
@@ -240,13 +245,18 @@ public final class CaptureModule: XCastModule {
                 NSWorkspace.shared.activateFileViewerSelecting([History.shared.shareURL(it)])
                 return nil
             })
-            extras.append(ModuleAction("Delete from History", symbol: "trash", isDestructive: true, keepsLauncherOpen: true) {
+            extras.append(ModuleAction("Move to Trash", symbol: "trash", isDestructive: true, keepsLauncherOpen: true,
+                                       shortcut: .commandDelete, showsOnHover: true) {
                 guard let it = History.shared.item(id: id) else { return nil }
+                // The saved copy goes to the Trash (recoverable); XCast's own copy is removed.
+                if let saved = it.savedURL, FileManager.default.fileExists(atPath: saved.path) {
+                    try? FileManager.default.trashItem(at: saved, resultingItemURL: nil)
+                }
                 History.shared.delete(it)
-                return "Deleted from history"
+                return "Moved to Trash"
             })
             return ModuleCommand(id: "item-\(id.uuidString)", title: Self.tileTime(item.date, now: now, cal: cal),
-                                 subtitle: "\(size) · \(kind)",
+                                 subtitle: [size, Self.fileSize(file), kind].compactMap { $0 }.joined(separator: " · "),
                                  symbol: Self.kindSymbol(item.kind), color: color,
                                  keywords: keywords,
                                  action: .run { Self.open(id); return nil },
@@ -255,6 +265,11 @@ public final class CaptureModule: XCastModule {
                                  badge: item.kind == .image ? nil : kind.uppercased(),
                                  actionTitle: item.kind == .image ? "Annotate" : item.kind == .video ? "Edit Video" : "Open")
         }
+    }
+
+    nonisolated static func fileSize(_ url: URL) -> String? {
+        guard let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize else { return nil }
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
     /// Today, Yesterday, Previous 7 Days, then month by month.

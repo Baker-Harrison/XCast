@@ -26,7 +26,14 @@ struct LauncherView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .bottomTrailing)))
             }
         }
+        .overlay {
+            if viewModel.isPreviewOpen, let item = viewModel.selectedItem, let path = item.filePath {
+                QuickLookOverlay(item: item, path: path) { viewModel.closePreview() }
+                    .transition(.opacity)
+            }
+        }
         .animation(.easeOut(duration: 0.12), value: viewModel.isActionPanelOpen)
+        .animation(.easeOut(duration: 0.12), value: viewModel.isPreviewOpen)
     }
 
     // MARK: - Search bar
@@ -132,6 +139,7 @@ struct ResultListView: View {
                                       compact: viewModel.currentScreen.showsDetailPane)
                                 .id(item.id)
                                 .contentShape(Rectangle())
+                                .onDrag { FileDrag.provider(item.filePath) }
                                 .onContinuousHover { phase in
                                     if case .active = phase { viewModel.hover(item) }
                                 }
@@ -189,9 +197,13 @@ struct ResultGridView: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns),
                                   alignment: .leading, spacing: 10) {
                             ForEach(section.items) { item in
-                                GridTile(item: item, isSelected: item.id == viewModel.selectedItem?.id)
+                                GridTile(item: item, isSelected: item.id == viewModel.selectedItem?.id) { action in
+                                    viewModel.select(item)
+                                    viewModel.perform(action, on: item)
+                                }
                                     .id(item.id)
                                     .contentShape(Rectangle())
+                                    .onDrag { FileDrag.provider(item.filePath) }
                                     .onContinuousHover { phase in
                                         if case .active = phase { viewModel.hover(item) }
                                     }
@@ -221,43 +233,74 @@ struct ResultGridView: View {
     }
 }
 
-/// A grid tile: the item's preview with an optional badge, then its title and subtitle.
+/// Drags an item's file out of the launcher (into Claude Code, Finder, Messages…).
+enum FileDrag {
+    static func provider(_ path: String?) -> NSItemProvider {
+        guard let path, FileManager.default.fileExists(atPath: path) else { return NSItemProvider() }
+        let url = URL(fileURLWithPath: path)
+        let provider = NSItemProvider(contentsOf: url) ?? NSItemProvider()
+        provider.suggestedName = url.lastPathComponent
+        return provider
+    }
+}
+
+/// A grid tile: the item's preview filling the tile, an optional badge, quick buttons on hover,
+/// then its title and subtitle.
 struct GridTile: View {
     let item: ResultItem
     let isSelected: Bool
+    var onAction: (ItemAction) -> Void = { _ in }
+    @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .topTrailing) {
-                Rectangle().fill(Color.primary.opacity(0.06))
-                Group {
-                    if case .preview(let path) = item.icon {
-                        FilePreviewView(path: path, size: 260, cornerRadius: 0)
-                            .padding(6)
-                    } else {
-                        IconView(icon: item.icon, size: 40)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if let badge = item.badge {
-                    Text(badge)
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.black.opacity(0.65)))
-                        .padding(7)
+        VStack(alignment: .leading, spacing: 7) {
+            ZStack {
+                Rectangle().fill(Color.black.opacity(0.28))
+                if let path = item.filePath {
+                    FilePreviewView(path: path, size: 480, cornerRadius: 0)
+                } else {
+                    IconView(icon: item.icon, size: 48)
                 }
             }
             .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            .overlay(alignment: .topTrailing) {
+                if let badge = item.badge {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.7)))
+                        .padding(8)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if hovering {
+                    HStack(spacing: 6) {
+                        ForEach(item.actions.filter(\.showsOnHover)) { action in
+                            Button { onAction(action) } label: {
+                                Image(systemName: action.symbol)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(action.isDestructive ? Color.red : Color.white)
+                                    .frame(width: 28, height: 28)
+                                    .background(Circle().fill(Color.black.opacity(0.72)))
+                            }
+                            .buttonStyle(.plain)
+                            .help(action.shortcut.map { "\(action.title) (\($0.display))" } ?? action.title)
+                        }
+                    }
+                    .padding(8)
+                    .transition(.opacity)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 2.5 : 1)
+                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: isSelected ? 3 : 1)
             )
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                 if let subtitle = item.subtitle {
                     Text(subtitle)
@@ -266,13 +309,49 @@ struct GridTile: View {
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 3)
         }
-        .padding(4)
+        .padding(5)
         .background(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
         )
+        .onHover { inside in withAnimation(.easeOut(duration: 0.1)) { hovering = inside } }
+    }
+}
+
+/// Space / ⌘Y: the selected file nearly full size over the launcher. Arrow keys keep moving
+/// the selection underneath, so you can flip through captures.
+struct QuickLookOverlay: View {
+    let item: ResultItem
+    let path: String
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Rectangle().fill(Color.black.opacity(0.35))
+            VStack(spacing: 10) {
+                FilePreviewView(path: path, size: 1400, cornerRadius: 8)
+                    .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onDrag { FileDrag.provider(path) }
+                HStack(spacing: 8) {
+                    Text(item.title).font(.system(size: 13, weight: .semibold))
+                    if let subtitle = item.subtitle {
+                        Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("← → to browse").font(.system(size: 11)).foregroundStyle(.secondary)
+                    KeyCap(text: "Space")
+                    Text("to close").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                .foregroundStyle(.white)
+            }
+            .padding(18)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onClose() }
     }
 }
 
@@ -603,6 +682,13 @@ struct FooterView: View {
                     .lineLimit(1)
             }
             Spacer()
+            if viewModel.selectedItem?.filePath != nil, !viewModel.isPreviewOpen {
+                HStack(spacing: 6) {
+                    Text("Quick Look").foregroundStyle(.secondary)
+                    KeyCap(text: "Space")
+                }
+                Divider().frame(height: 16)
+            }
             if let primary = viewModel.selectedActions.first {
                 Button { viewModel.run(viewModel.selectedItem!, actionIndex: 0) } label: {
                     HStack(spacing: 6) {

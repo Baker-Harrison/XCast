@@ -15,6 +15,8 @@ final class LauncherViewModel: ObservableObject {
     @Published private(set) var sections: [ResultSection] = []
     @Published var selectedID: String?
     @Published private(set) var isActionPanelOpen = false
+    /// Quick Look: a large preview of the selected item's file over the results.
+    @Published private(set) var isPreviewOpen = false
     @Published var actionPanelIndex = 0
     @Published private(set) var stack: [LauncherScreen] = []
     @Published private(set) var toast: Toast?
@@ -58,6 +60,7 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func didHide() {
+        closePreview()
         liveTimer?.invalidate()
         liveTimer = nil
         closeActionPanel()
@@ -90,6 +93,7 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func pop() {
+        closePreview()
         guard stack.count > 1 else { return }
         closeActionPanel()
         let top = stack.removeLast()
@@ -258,13 +262,23 @@ final class LauncherViewModel: ObservableObject {
 
     func perform(_ action: ItemAction, on item: ResultItem) {
         closeActionPanel()
+        closePreview()
         if isAtRoot { environment.frecency.record(item.id) }
         action.handler(self)
     }
 
     // MARK: - Action panel (⌘K)
 
+    func togglePreview() {
+        if isPreviewOpen { closePreview() } else if selectedItem?.filePath != nil { isPreviewOpen = true }
+    }
+
+    func closePreview() {
+        if isPreviewOpen { isPreviewOpen = false }
+    }
+
     func toggleActionPanel() {
+        closePreview()
         if isActionPanelOpen {
             closeActionPanel()
         } else if !selectedActions.isEmpty {
@@ -332,6 +346,26 @@ final class LauncherViewModel: ObservableObject {
         let flags = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)
         let keyCode = Int(event.keyCode)
         let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+        // Quick Look: Space (with nothing typed) or ⌘Y, like Finder.
+        if !isActionPanelOpen, selectedItem?.filePath != nil || isPreviewOpen {
+            if (keyCode == kVK_Space && flags.isEmpty && query.isEmpty) || (keyCode == kVK_ANSI_Y && flags == .command) {
+                togglePreview()
+                return true
+            }
+            if isPreviewOpen && keyCode == kVK_Escape {
+                closePreview()
+                return true
+            }
+        }
+        // ⌘C copies selected search text first; only then the selected item.
+        if keyCode == kVK_ANSI_C && flags == .command && (controller?.searchFieldHasSelection ?? false) {
+            return false
+        }
+        // ⌘⌫ edits typed text; it only acts on the selected item when the search field is empty.
+        if keyCode == kVK_Delete && flags == .command && !query.isEmpty {
+            return false
+        }
 
         if isActionPanelOpen {
             switch keyCode {

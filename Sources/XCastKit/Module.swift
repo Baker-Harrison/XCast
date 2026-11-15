@@ -3,6 +3,18 @@ import SwiftUI
 
 /// Something a module adds to the launcher.
 /// An extra thing to do with a command, listed in the launcher's ⌘K panel.
+/// A keyboard shortcut for a module action in the launcher ("c" with ⌘ = ⌘C, "\u{7F}" = ⌫).
+public struct ModuleShortcut {
+    public var key: String
+    public var modifiers: NSEvent.ModifierFlags
+    public init(_ key: String, _ modifiers: NSEvent.ModifierFlags) {
+        self.key = key
+        self.modifiers = modifiers
+    }
+    public static func command(_ key: String) -> ModuleShortcut { ModuleShortcut(key, .command) }
+    public static let commandDelete = ModuleShortcut("\u{7F}", .command)
+}
+
 public struct ModuleAction {
     public var title: String
     public var symbol: String
@@ -11,14 +23,20 @@ public struct ModuleAction {
     /// Leaves the launcher open and refreshes the list (deleting one item of many), instead of
     /// closing it. The returned message shows in the launcher's footer.
     public var keepsLauncherOpen: Bool
+    public var shortcut: ModuleShortcut?
+    /// Shown as a button on a grid tile while the pointer is over it.
+    public var showsOnHover: Bool
     public var run: @MainActor () -> String?
 
     public init(_ title: String, symbol: String, isDestructive: Bool = false, keepsLauncherOpen: Bool = false,
+                shortcut: ModuleShortcut? = nil, showsOnHover: Bool = false,
                 run: @escaping @MainActor () -> String?) {
         self.title = title
         self.symbol = symbol
         self.isDestructive = isDestructive
         self.keepsLauncherOpen = keepsLauncherOpen
+        self.shortcut = shortcut
+        self.showsOnHover = showsOnHover
         self.run = run
     }
 }

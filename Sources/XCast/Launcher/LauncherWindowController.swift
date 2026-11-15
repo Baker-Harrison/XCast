@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// The launcher's SwiftUI content. A hosting view lets a mouse-down move a window that is
+/// "movable by background", so pressing and moving on a row slid the whole launcher and
+/// dragging a capture out was impossible. Mouse-downs go to the content instead.
+final class LauncherHostingView<Content: View>: NSHostingView<Content> {
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
 /// Owns the launcher panel and shows/hides it.
 final class LauncherWindowController: NSObject {
     static let size = NSSize(width: 750, height: 474)
@@ -22,7 +29,7 @@ final class LauncherWindowController: NSObject {
         effect.state = .active
         effect.autoresizingMask = [.width, .height]
 
-        let hosting = NSHostingView(rootView: LauncherView(viewModel: viewModel))
+        let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
         hosting.frame = effect.bounds
         hosting.autoresizingMask = [.width, .height]
         effect.addSubview(hosting)
@@ -57,6 +64,13 @@ final class LauncherWindowController: NSObject {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
         viewModel.didHide()
+    }
+
+    /// True when text in the search field is selected (so ⌘C should copy it).
+    var searchFieldHasSelection: Bool {
+        guard let field = panel.contentView?.firstDescendant(ofType: SearchTextField.self),
+              let editor = field.currentEditor() else { return false }
+        return editor.selectedRange.length > 0
     }
 
     func focusSearchField() {

@@ -57,14 +57,17 @@ struct ItemAction: Identifiable {
     var symbol: String
     var shortcut: KeyShortcut?
     var isDestructive = false
+    /// Shown as a button on a grid tile while the pointer is over it.
+    var showsOnHover = false
     var handler: (LauncherViewModel) -> Void
 
     init(_ title: String, symbol: String, shortcut: KeyShortcut? = nil, isDestructive: Bool = false,
-         handler: @escaping (LauncherViewModel) -> Void) {
+         showsOnHover: Bool = false, handler: @escaping (LauncherViewModel) -> Void) {
         self.title = title
         self.symbol = symbol
         self.shortcut = shortcut
         self.isDestructive = isDestructive
+        self.showsOnHover = showsOnHover
         self.handler = handler
     }
 }
@@ -104,6 +107,8 @@ struct ResultItem: Identifiable {
     var badge: String?
     /// Heading for grouping in module lists and grids.
     var section: String?
+    /// The file this item stands for: dragged out of the launcher and shown by Quick Look (Space).
+    var filePath: String?
 
     init(id: String, title: String, subtitle: String? = nil, icon: ItemIcon, accessory: String? = nil,
          keywords: [String] = [], detail: ItemDetail? = nil, actions: [ItemAction]) {

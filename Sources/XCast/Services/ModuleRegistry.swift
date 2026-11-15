@@ -153,7 +153,9 @@ enum ModuleItems {
             }
         }
         let extras = command.extraActions.map { extra in
-            ItemAction(extra.title, symbol: extra.symbol, isDestructive: extra.isDestructive) { vm in
+            ItemAction(extra.title, symbol: extra.symbol,
+                       shortcut: extra.shortcut.map { KeyShortcut(key: $0.key, modifiers: $0.modifiers) },
+                       isDestructive: extra.isDestructive, showsOnHover: extra.showsOnHover) { vm in
                 if extra.keepsLauncherOpen {
                     let message = MainActor.assumeIsolated { extra.run() }
                     vm.refresh()
@@ -175,6 +177,7 @@ enum ModuleItems {
         }
         item.badge = command.badge
         item.section = command.section
+        item.filePath = command.previewPath
         return item
     }
 }
