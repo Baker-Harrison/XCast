@@ -6,7 +6,13 @@ struct TapKey: Sendable {
     let type: CGEventType
     let keyCode: UInt16
     let flags: CGEventFlags
-    let characters: String?
+
+    @MainActor
+    var charactersIgnoringModifiers: String? {
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: true) else { return nil }
+        event.flags = flags
+        return NSEvent(cgEvent: event)?.charactersIgnoringModifiers
+    }
 }
 
 private func keyboardTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
@@ -17,8 +23,7 @@ private func keyboardTapCallback(proxy: CGEventTapProxy, type: CGEventType, even
     }
     let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
     guard gate.needsMain(type: type, keyCode: keyCode, flags: event.flags) else { return Unmanaged.passUnretained(event) }
-    let key = TapKey(type: type, keyCode: keyCode, flags: event.flags,
-                     characters: type == .keyDown ? NSEvent(cgEvent: event)?.charactersIgnoringModifiers : nil)
+    let key = TapKey(type: type, keyCode: keyCode, flags: event.flags)
     let consume = DispatchQueue.main.sync {
         MainThread.fromMainRunLoop { Switcher.shared.handle(key) }
     }

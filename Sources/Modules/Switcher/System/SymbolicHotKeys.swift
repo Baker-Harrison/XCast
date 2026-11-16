@@ -1,7 +1,11 @@
 import Foundation
 
-/// Disables the macOS ⌘⇥ / ⌘` switchers while one of Window Switcher's shortcuts uses them,
-/// and turns them back on when the module stops, XCast quits, or XCast crashes.
+private func restoreSystemSwitchersAndReraise(_ signalNumber: Int32) {
+    SymbolicHotKeys.enableAllSystemSwitchers()
+    signal(signalNumber, SIG_DFL)
+    raise(signalNumber)
+}
+
 @MainActor
 enum SymbolicHotKeys {
     private static var disabled = Set<SymbolicHotKey>()
@@ -10,14 +14,9 @@ enum SymbolicHotKeys {
     static func update(for shortcuts: [ShortcutConfig]) {
         if firstRun {
             firstRun = false
-            // Recover from a previous crash that may have left the system switcher disabled.
-            for hk in SymbolicHotKey.allCases { CGSSetSymbolicHotKeyEnabled(hk.rawValue, true) }
+            enableAllSystemSwitchers()
             for sig in [SIGTERM, SIGINT, SIGHUP, SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGTRAP] {
-                signal(sig) { s in
-                    for hk in SymbolicHotKey.allCases { CGSSetSymbolicHotKeyEnabled(hk.rawValue, true) }
-                    signal(s, SIG_DFL)
-                    raise(s)
-                }
+                signal(sig, restoreSystemSwitchersAndReraise)
             }
         }
         let wanted = wantedKeys(for: shortcuts)
@@ -32,7 +31,10 @@ enum SymbolicHotKeys {
         }
     }
 
-    /// The system shortcuts that must be off for these shortcuts to reach the switcher.
+    nonisolated static func enableAllSystemSwitchers() {
+        for hk in SymbolicHotKey.allCases { CGSSetSymbolicHotKeyEnabled(hk.rawValue, true) }
+    }
+
     nonisolated static func wantedKeys(for shortcuts: [ShortcutConfig]) -> Set<SymbolicHotKey> {
         var wanted = Set<SymbolicHotKey>()
         for s in shortcuts where s.enabled && s.holdFlags == .command {

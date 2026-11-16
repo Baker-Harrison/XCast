@@ -76,7 +76,7 @@ final class Switcher {
             if consumedKeyUps.remove(keyCode) != nil { return true }
             return isActive
         case .keyDown:
-            let consumed = isActive ? handleActiveKey(keyCode: keyCode, flags: flags, characters: key.characters) : handleIdleKey(keyCode: keyCode, flags: flags)
+            let consumed = isActive ? handleActiveKey(key, flags: flags) : handleIdleKey(keyCode: keyCode, flags: flags)
             if consumed { consumedKeyUps.insert(keyCode) }
             return consumed
         default:
@@ -109,7 +109,8 @@ final class Switcher {
         combo.isSet && combo.keyCode == keyCode && extra == combo.flags
     }
 
-    private func handleActiveKey(keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String?) -> Bool {
+    private func handleActiveKey(_ key: TapKey, flags: NSEvent.ModifierFlags) -> Bool {
+        let keyCode = key.keyCode
         let f = Self.normalize(flags, keyCode: keyCode)
         let sc = shortcut
         let extra = holdReleased ? f : f.subtracting(sc.holdFlags)
@@ -141,7 +142,7 @@ final class Switcher {
                 return true
             }
             if handleArrows(keyCode) { return true }
-            if let chars = characters, !chars.isEmpty,
+            if let chars = key.charactersIgnoringModifiers, !chars.isEmpty,
                chars.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
                 search = (search ?? "") + chars
                 applySearch()
