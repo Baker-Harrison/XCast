@@ -14,8 +14,8 @@ jobs:
       - name: Swift version
         run: swift --version
 
-      - name: Test core library
-        run: swift test
+      - name: Lint, build and test
+        run: make check
 
       - name: Build app bundle
         run: scripts/build-app.sh

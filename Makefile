@@ -1,10 +1,15 @@
-.PHONY: build app run test install clean
+.PHONY: build app run test lint check install clean
 
 build:
 	swift build
 
 test:
 	swift test
+
+lint:
+	swift test --filter ArchitectureTests
+
+check: lint build test
 
 app:
 	scripts/build-app.sh

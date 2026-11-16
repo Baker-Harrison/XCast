@@ -5,24 +5,24 @@ import AppKit
 final class Switcher {
     static let shared = Switcher()
 
-    private let panel = SwitcherPanel()
-    private let preview = PreviewPanel()
+    let panel = SwitcherPanel()
+    let preview = PreviewPanel()
     private(set) var isActive = false { didSet { EventTaps.gate.setActive(isActive) } }
-    private var shortcutIndex = 0
-    private var holdReleased = false
-    private var allItems: [Window] = []
-    private var items: [Window] = []
-    private var selected = 0
-    private var screen: NSScreen?
-    private var showWork: Task<Void, Never>?
-    private var uiVisible = false
-    private var search: String?
-    private var consumedKeyUps = Set<UInt16>()
-    private var outsideClickMonitor: Any?
-    private var fromGesture = false
+    var shortcutIndex = 0
+    var holdReleased = false
+    var allItems: [Window] = []
+    var items: [Window] = []
+    var selected = 0
+    var screen: NSScreen?
+    var showWork: Task<Void, Never>?
+    var uiVisible = false
+    var search: String?
+    var consumedKeyUps = Set<UInt16>()
+    var outsideClickMonitor: Any?
+    var fromGesture = false
 
-    private var prefs: Settings { Preferences.shared.s }
-    private var shortcut: ShortcutConfig {
+    var prefs: Settings { Preferences.shared.s }
+    var shortcut: ShortcutConfig {
         let list = prefs.shortcuts
         return list.indices.contains(shortcutIndex) ? list[shortcutIndex] : (list.first ?? ShortcutConfig())
     }
@@ -81,120 +81,6 @@ final class Switcher {
         }
     }
 
-    private static func normalize(_ flags: NSEvent.ModifierFlags, keyCode: UInt16) -> NSEvent.ModifierFlags {
-        var f = flags.intersection(KeyCombo.relevantModifiers)
-        if KeyCombo.specialKeys[Int(keyCode)] != nil && keyCode != KeyCode.tab && keyCode != KeyCode.space && keyCode != KeyCode.escape { f.remove(.function) }
-        return f
-    }
-
-    private func handleIdleKey(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
-        let f = Self.normalize(flags, keyCode: keyCode)
-        for (i, sc) in prefs.shortcuts.enumerated() where sc.enabled && sc.nextKey.isSet && sc.nextKey.keyCode == keyCode {
-            let base = sc.holdFlags.union(sc.nextKey.flags)
-            let isNext = f == base
-            let isPrev = !prefs.previousFlags.isEmpty && f == base.union(prefs.previousFlags) && !base.isSuperset(of: prefs.previousFlags)
-            guard isNext || isPrev else { continue }
-            if shouldIgnoreShortcutsForFrontmostApp() { return false }
-            start(shortcutIndex: i, reverse: isPrev)
-            return true
-        }
-        return false
-    }
-
-    private func matches(_ combo: KeyCombo, keyCode: UInt16, extra: NSEvent.ModifierFlags) -> Bool {
-        combo.isSet && combo.keyCode == keyCode && extra == combo.flags
-    }
-
-    private func handleActiveKey(_ key: TapKey, flags: NSEvent.ModifierFlags) -> Bool {
-        let keyCode = key.keyCode
-        let f = Self.normalize(flags, keyCode: keyCode)
-        let sc = shortcut
-        let extra = holdReleased ? f : f.subtracting(sc.holdFlags)
-        let prevFlags = prefs.previousFlags
-
-        if keyCode == sc.nextKey.keyCode && sc.nextKey.isSet {
-            let rest = extra.subtracting(sc.nextKey.flags)
-            if !prevFlags.isEmpty && rest == prevFlags { cycle(-1) } else { cycle(1) }
-            return true
-        }
-        for (i, other) in prefs.shortcuts.enumerated() where i != shortcutIndex && other.enabled && other.nextKey.keyCode == keyCode {
-            if f == other.holdFlags.union(other.nextKey.flags) {
-                start(shortcutIndex: i, reverse: false)
-                return true
-            }
-        }
-
-        if keyCode == KeyCode.returnKey || keyCode == KeyCode.enter { focusSelected(); return true }
-
-        if search != nil {
-            if matches(prefs.cancelKey, keyCode: keyCode, extra: extra) || keyCode == KeyCode.escape {
-                if search?.isEmpty == false { search = ""; applySearch() } else { search = nil; applySearch() }
-                return true
-            }
-            if keyCode == KeyCode.delete {
-                if var s = search, !s.isEmpty { s.removeLast(); search = s; applySearch() }
-                return true
-            }
-            if handleArrows(keyCode) { return true }
-            if let chars = key.charactersIgnoringModifiers, !chars.isEmpty,
-               chars.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
-                search = (search ?? "") + chars
-                applySearch()
-            }
-            return true
-        }
-
-        if matches(prefs.cancelKey, keyCode: keyCode, extra: extra) { cancel(); return true }
-        if matches(prefs.focusKey, keyCode: keyCode, extra: extra) { focusSelected(); return true }
-        if handleArrows(keyCode) { return true }
-        if prefs.vimKeysEnabled && extra.isEmpty {
-            switch keyCode {
-            case KeyCode.h: cycle(-1); return true
-            case KeyCode.l: cycle(1); return true
-            case KeyCode.k: moveVertical(.up); return true
-            case KeyCode.j: moveVertical(.down); return true
-            default: break
-            }
-        }
-        if matches(prefs.searchKey, keyCode: keyCode, extra: extra) { search = ""; applySearch(); return true }
-        if matches(prefs.closeKey, keyCode: keyCode, extra: extra) { act { $0.close() }; return true }
-        if matches(prefs.minimizeKey, keyCode: keyCode, extra: extra) { act { $0.toggleMinimize() }; return true }
-        if matches(prefs.fullscreenKey, keyCode: keyCode, extra: extra) { act { $0.toggleFullscreen() }; return true }
-        if matches(prefs.hideKey, keyCode: keyCode, extra: extra) { act { $0.toggleHideApp() }; return true }
-        if matches(prefs.quitKey, keyCode: keyCode, extra: extra) { act { $0.quitApp() }; return true }
-        return true
-    }
-
-    private func handleArrows(_ keyCode: UInt16) -> Bool {
-        guard prefs.arrowKeysEnabled else { return false }
-        switch keyCode {
-        case KeyCode.left: cycle(-1)
-        case KeyCode.right: cycle(1)
-        case KeyCode.up: moveVertical(.up)
-        case KeyCode.down: moveVertical(.down)
-        default: return false
-        }
-        return true
-    }
-
-    private func moveVertical(_ d: SwitcherPanel.Direction) {
-        if !uiVisible || panel.isSingleColumn { cycle(d == .up ? -1 : 1); return }
-        select(panel.index(from: selected, direction: d))
-    }
-
-    private func shouldIgnoreShortcutsForFrontmostApp() -> Bool {
-        guard let front = NSWorkspace.shared.frontmostApplication else { return false }
-        let focused = WindowManager.shared.frontmostWindow
-        return prefs.exceptions.contains { rule in
-            guard rule.matches(bundleId: front.bundleIdentifier, title: focused?.title) else { return false }
-            switch rule.ignoreShortcuts {
-            case .never: return false
-            case .always: return true
-            case .whenFullscreen: return focused?.isFullscreen ?? (front.processIdentifier == focused?.app.pid)
-            }
-        }
-    }
-
     func start(shortcutIndex: Int, reverse: Bool, viaGesture: Bool = false) {
         let wasActive = isActive
         self.shortcutIndex = shortcutIndex
@@ -225,7 +111,7 @@ final class Switcher {
         if delay <= 0 { showUI() } else { showWork = MainThread.after(delay) { [weak self] in self?.showUI() } }
     }
 
-    private func targetScreen() -> NSScreen? {
+    func targetScreen() -> NSScreen? {
         switch prefs.showOnScreen {
         case .activeScreen: return Screens.withActiveWindow
         case .screenWithMouse: return Screens.withMouse
@@ -233,7 +119,7 @@ final class Switcher {
         }
     }
 
-    private func showUI() {
+    func showUI() {
         guard isActive else { return }
         showWork = nil
         uiVisible = true
@@ -244,9 +130,9 @@ final class Switcher {
         updatePreview()
     }
 
-    private var renderedSignature: [Int] = []
+    var renderedSignature: [Int] = []
 
-    private func signature() -> [Int] {
+    func signature() -> [Int] {
         var sig = items.map(\.renderHash)
         sig.append(selected)
         var h = Hasher()
@@ -256,7 +142,7 @@ final class Switcher {
         return sig
     }
 
-    private func reloadPanel() {
+    func reloadPanel() {
         guard let screen = screen ?? NSScreen.main else { return }
         renderedSignature = signature()
         let hint: String? = prefs.showSearchHint && search == nil && prefs.searchKey.isSet
@@ -264,7 +150,7 @@ final class Switcher {
         panel.reload(windows: items, selected: selected, screen: screen, search: search, hint: hint)
     }
 
-    private func captureThumbnails() {
+    func captureThumbnails() {
         guard prefs.style == .thumbnails || prefs.previewSelectedWindow else { return }
         let s = screen ?? NSScreen.main
         let vf = s?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
@@ -273,7 +159,7 @@ final class Switcher {
         ThumbnailService.shared.capture(items, maxPixelHeight: (points * (s?.backingScaleFactor ?? 2)).rounded(.up))
     }
 
-    private func hide() {
+    func hide() {
         showWork?.cancel()
         showWork = nil
         isActive = false
@@ -301,7 +187,7 @@ final class Switcher {
 
     func cancel() { hide() }
 
-    private func holdKeysReleased() {
+    func holdKeysReleased() {
         switch shortcut.releaseAction {
         case .focusSelected: focusSelected()
         case .doNothing:
@@ -320,7 +206,7 @@ final class Switcher {
         moveCursorIfNeeded(to: w)
     }
 
-    private func moveCursorIfNeeded(to w: Window) {
+    func moveCursorIfNeeded(to w: Window) {
         guard !w.isWindowless, w.frame.width > 0 else { return }
         let mode = prefs.cursorFollowsFocus
         if mode == .never { return }
@@ -330,12 +216,12 @@ final class Switcher {
         }
     }
 
-    private func cycle(_ step: Int) {
+    func cycle(_ step: Int) {
         guard !items.isEmpty else { return }
         select(((selected + step) % items.count + items.count) % items.count)
     }
 
-    private func select(_ i: Int) {
+    func select(_ i: Int) {
         guard items.indices.contains(i), i != selected || !uiVisible else { return }
         selected = i
         if uiVisible { panel.select(i) }
@@ -345,7 +231,7 @@ final class Switcher {
         updatePreview()
     }
 
-    private func updatePreview() {
+    func updatePreview() {
         guard uiVisible, prefs.previewSelectedWindow, items.indices.contains(selected) else {
             preview.hide()
             LivePreview.shared.stop()
@@ -356,13 +242,13 @@ final class Switcher {
         LivePreview.shared.show(w)
     }
 
-    private func act(_ f: (Window) -> Void) {
+    func act(_ f: (Window) -> Void) {
         guard items.indices.contains(selected) else { return }
         f(items[selected])
         scheduleRefresh()
     }
 
-    private func scheduleRefresh() {
+    func scheduleRefresh() {
         for delay in [0.3, 1.0] {
             MainThread.after(delay) { [weak self] in
                 guard let self, self.isActive else { return }
@@ -371,7 +257,7 @@ final class Switcher {
         }
     }
 
-    private func applySearch() {
+    func applySearch() {
         let currentId = items.indices.contains(selected) ? items[selected].id : nil
         if let q = search, !q.isEmpty {
             let scored = allItems.compactMap { w -> (Window, Int)? in
@@ -406,7 +292,7 @@ final class Switcher {
         return qi == q.count ? score : 0
     }
 
-    private func modelChanged() {
+    func modelChanged() {
         guard isActive else { return }
         let currentId = items.indices.contains(selected) ? items[selected].id : nil
         let previousCount = items.count
@@ -423,7 +309,7 @@ final class Switcher {
         updatePreview()
     }
 
-    private func installOutsideClickMonitor() {
+    func installOutsideClickMonitor() {
         guard outsideClickMonitor == nil else { return }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self, self.isActive else { return }
@@ -431,7 +317,7 @@ final class Switcher {
         }
     }
 
-    private func removeOutsideClickMonitor() {
+    func removeOutsideClickMonitor() {
         if let m = outsideClickMonitor { NSEvent.removeMonitor(m) }
         outsideClickMonitor = nil
     }

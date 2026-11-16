@@ -6,19 +6,19 @@ import XCastKit
 @MainActor
 final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     let model: FocusModel
-    private let statusMenu = NSMenu()
-    private var mainWindow: FocusWindow?
-    private var statsWindow: NSWindow?
-    private var floater: NSPanel?
-    private var hotKey: HotKey?
-    private var hotKeyPreset: HotkeyPreset?
-    private var cancellables = Set<AnyCancellable>()
-    private var flagsMonitor: Any?
-    private var workspaceObserver: NSObjectProtocol?
-    private var occlusionObserver: NSObjectProtocol?
-    private var floaterObserver: NSObjectProtocol?
-    private var promptOpen = false
-    private var tearingDown = false
+    let statusMenu = NSMenu()
+    var mainWindow: FocusWindow?
+    var statsWindow: NSWindow?
+    var floater: NSPanel?
+    var hotKey: HotKey?
+    var hotKeyPreset: HotkeyPreset?
+    var cancellables = Set<AnyCancellable>()
+    var flagsMonitor: Any?
+    var workspaceObserver: NSObjectProtocol?
+    var occlusionObserver: NSObjectProtocol?
+    var floaterObserver: NSObjectProtocol?
+    var promptOpen = false
+    var tearingDown = false
 
     private lazy var actions = FocusWindowActions(
         showSettings: { XCastHost.openSettings("focus") },
@@ -93,7 +93,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         promptOpen = false
     }
 
-    private func refreshAll() {
+    func refreshAll() {
         guard !tearingDown else { return }
         refreshStatus()
         refreshFloater()
@@ -125,7 +125,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         statsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    private func makeMainWindow() -> FocusWindow {
+    func makeMainWindow() -> FocusWindow {
         let host = NSHostingController(rootView: MainView(actions: actions).environmentObject(model))
         let window = FocusWindow(contentViewController: host)
         window.title = "Focus Timer"
@@ -159,7 +159,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         return window
     }
 
-    private func applyWindowSettings() {
+    func applyWindowSettings() {
         let appearance = model.appearance.nsAppearance
         if let mainWindow {
             mainWindow.level = model.pinOnTop ? .floating : .normal
@@ -169,7 +169,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         if let floater, floater.appearance != appearance { floater.appearance = appearance }
     }
 
-    private func handleKey(_ event: NSEvent) -> Bool {
+    func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.command) else { return false }
         let shift = flags.contains(.shift)
@@ -196,7 +196,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         }
     }
 
-    private func installHeaderMenuButton(on window: NSWindow) {
+    func installHeaderMenuButton(on window: NSWindow) {
         let button = NSButton(frame: NSRect(x: 0, y: 0, width: 44, height: 22))
         button.isBordered = false
         button.image = MenuBarArtwork.headerMenuImage()
@@ -212,7 +212,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         window.addTitlebarAccessoryViewController(accessory)
     }
 
-    @objc private func popHeaderMenu(_ sender: NSButton) {
+    @objc func popHeaderMenu(_ sender: NSButton) {
         let menu = NSMenu()
         menu.autoenablesItems = false
         add(menu, "Focus Timer Settings…", #selector(menuSettings))
@@ -223,7 +223,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
-    private func present(_ prompt: Prompt) {
+    func present(_ prompt: Prompt) {
         guard !promptOpen, !tearingDown else { return }
         showTimer()
         Task { [weak self] in
@@ -249,7 +249,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         }
     }
 
-    private func refreshFloater() {
+    func refreshFloater() {
         if model.showBreakFloater {
             if floater == nil {
                 let side = BreakFloaterView.side
@@ -293,7 +293,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         }
     }
 
-    private func removeFloater() {
+    func removeFloater() {
         if let floaterObserver { NotificationCenter.default.removeObserver(floaterObserver) }
         floaterObserver = nil
         guard let panel = floater else { return }
@@ -302,7 +302,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         floater = nil
     }
 
-    private func installHotkeyIfNeeded() {
+    func installHotkeyIfNeeded() {
         let preset = model.hotkey
         guard preset != hotKeyPreset else { return }
         hotKeyPreset = preset
@@ -314,7 +314,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         if hotKey == nil { NSLog("XCast Focus Timer: could not register \(combo.displayString)") }
     }
 
-    private func installMonitors() {
+    func installMonitors() {
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             let down = event.modifierFlags.contains(.option)
             if let model = self?.model, model.optionDown != down { model.optionDown = down }
@@ -332,7 +332,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         }
     }
 
-    private func displayNeedsTicks() -> Bool {
+    func displayNeedsTicks() -> Bool {
         if model.showStatusItem, model.menuBarText != nil { return true }
         if model.isOvertime { return true }
         if floater?.isVisible == true { return true }
@@ -342,7 +342,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         return false
     }
 
-    private func refreshStatus() {
+    func refreshStatus() {
         guard model.showStatusItem, model.phase != nil || model.menuBarText != nil else {
             XCastHost.setMenuBarStatus("focus", nil)
             return
@@ -352,70 +352,4 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
                                                           importance: .timer))
     }
 
-    func makeEmbeddedMenuItem() -> NSMenuItem {
-        let sub = NSMenu()
-        sub.delegate = self
-        sub.autoenablesItems = false
-        let item = NSMenuItem(title: "Focus Timer", action: nil, keyEquivalent: "")
-        item.image = NSImage(systemSymbolName: "timer", accessibilityDescription: nil)
-        item.submenu = sub
-        return item
-    }
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        model.now = Date()
-        let enabled = model.controlsEnabled
-
-        let status = model.phase != nil ? "\(model.headerTitle) · \(model.bigTime)" : model.headerTitle
-        let header = NSMenuItem(title: status, action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        if !model.goal.isEmpty {
-            let goal = NSMenuItem(title: model.goal.replacingOccurrences(of: "\n", with: " "), action: nil, keyEquivalent: "")
-            goal.isEnabled = false
-            menu.addItem(goal)
-        }
-        menu.addItem(.separator())
-
-        if model.phase == .tomato {
-            add(menu, "Stop Focus Session", #selector(menuStop), enabled: enabled)
-        } else {
-            add(menu, "Start Focus Session", #selector(menuStartTomato), enabled: enabled)
-        }
-        if let phase = model.phase, phase.isBreak {
-            add(menu, "Stop Break", #selector(menuStop), enabled: enabled)
-        } else if model.upcoming == .longBreak {
-            add(menu, "Start Long Break", #selector(menuStartLong), enabled: enabled)
-        } else {
-            add(menu, "Start Break", #selector(menuStartBreak), enabled: enabled)
-        }
-        if model.phase != nil, enabled {
-            add(menu, model.pausedRemaining == nil ? "Pause" : "Resume", #selector(menuPause))
-        }
-        menu.addItem(.separator())
-        add(menu, "Show Focus Timer", #selector(menuShow))
-        add(menu, "Weekly Stats", #selector(menuStats))
-        if menu === statusMenu {
-            menu.addItem(.separator())
-            add(menu, "Focus Timer Settings…", #selector(menuSettings))
-        }
-    }
-
-    private func add(_ menu: NSMenu, _ title: String, _ action: Selector, enabled: Bool = true) {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-        item.target = self
-        item.isEnabled = enabled
-        menu.addItem(item)
-    }
-
-    @objc private func menuStartTomato() { model.startTomato() }
-    @objc private func menuStartBreak() { model.startShortBreak() }
-    @objc private func menuStartLong() { model.startLongBreak() }
-    @objc private func menuPause() { model.togglePause() }
-    @objc private func menuStop() { model.stop() }
-    @objc private func menuShow() { showTimer() }
-    @objc private func menuStats() { showStats() }
-    @objc private func menuSettings() { XCastHost.openSettings("focus") }
-    @objc private func menuTogglePin() { model.pinOnTop.toggle() }
 }

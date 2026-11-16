@@ -21,22 +21,22 @@ final class WindowManager {
 
     private(set) var apps: [pid_t: Application] = [:]
     private(set) var windows: [CGWindowID: Window] = [:]
-    private var byElement: [AXKey: CGWindowID] = [:]
-    private var prohibited: [pid_t: NSRunningApplication] = [:]
+    var byElement: [AXKey: CGWindowID] = [:]
+    var prohibited: [pid_t: NSRunningApplication] = [:]
     private(set) var frontPid: pid_t?
-    private var nonWindows: [AXKey: CFAbsoluteTime] = [:]
-    private var focusCounter = 1
-    private var creationCounter = 1
-    private let ownPid = ProcessInfo.processInfo.processIdentifier
+    var nonWindows: [AXKey: CFAbsoluteTime] = [:]
+    var focusCounter = 1
+    var creationCounter = 1
+    let ownPid = ProcessInfo.processInfo.processIdentifier
     var onChange: (() -> Void)?
-    private var changeScheduled = false
-    private var started = false
-    private var observerTokens: [NSObjectProtocol] = []
+    var changeScheduled = false
+    var started = false
+    var observerTokens: [NSObjectProtocol] = []
 
-    private static let appNotifications = [
+    static let appNotifications = [
         kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification,
     ]
-    private static let windowNotifications = [
+    static let windowNotifications = [
         kAXUIElementDestroyedNotification, kAXTitleChangedNotification, kAXWindowMiniaturizedNotification,
         kAXWindowDeminiaturizedNotification,
     ]
@@ -105,7 +105,7 @@ final class WindowManager {
         }
     }
 
-    private func addApp(_ running: NSRunningApplication, initial: Bool) {
+    func addApp(_ running: NSRunningApplication, initial: Bool) {
         let pid = running.processIdentifier
         guard started, pid != ownPid, pid > 0, apps[pid] == nil else { return }
         guard running.activationPolicy != .prohibited else { prohibited[pid] = running; return }
@@ -130,7 +130,7 @@ final class WindowManager {
         notifyChange()
     }
 
-    private func removeApp(_ pid: pid_t) {
+    func removeApp(_ pid: pid_t) {
         prohibited.removeValue(forKey: pid)
         guard let app = apps.removeValue(forKey: pid) else { return }
         app.ax.run { $0.detachObserver() }
@@ -138,12 +138,12 @@ final class WindowManager {
         notifyChange()
     }
 
-    private func observe(_ app: Application) {
+    func observe(_ app: Application) {
         let notifications = Self.appNotifications
         app.ax.run { $0.attachObserver(notifications: notifications) }
     }
 
-    private func discoverWindows(_ app: Application, bruteForce: Bool) {
+    func discoverWindows(_ app: Application, bruteForce: Bool) {
         let running = app.runningApp
         let windowNotifications = Self.windowNotifications
         app.ax.run { [weak self] channel in
@@ -172,7 +172,7 @@ final class WindowManager {
     }
 
     @discardableResult
-    private func register(_ s: WindowSnapshot, app: Application) -> Window {
+    func register(_ s: WindowSnapshot, app: Application) -> Window {
         if let existing = windows[s.wid] { return existing }
         let w = Window(windowId: s.wid, axElement: s.element, app: app)
         w.title = s.title
@@ -187,7 +187,7 @@ final class WindowManager {
         return w
     }
 
-    private func removeWindow(_ wid: CGWindowID, reason: String = "") {
+    func removeWindow(_ wid: CGWindowID, reason: String = "") {
         guard let w = windows.removeValue(forKey: wid) else { return }
         if let el = w.axElement { byElement.removeValue(forKey: AXKey(element: el)) }
         if w.app.focusedWindowId == wid { w.app.focusedWindowId = nil; w.app.focusKnown = false }
@@ -195,7 +195,7 @@ final class WindowManager {
         ThumbnailService.shared.forget(wid)
     }
 
-    private func seedInitialOrder() {
+    func seedInitialOrder() {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self, self.started else { return }
@@ -259,7 +259,7 @@ final class WindowManager {
         }
     }
 
-    private func resolve(_ element: AXUIElement, app: Application, done: @escaping @MainActor @Sendable (Window?) -> Void) {
+    func resolve(_ element: AXUIElement, app: Application, done: @escaping @MainActor @Sendable (Window?) -> Void) {
         let running = app.runningApp
         let windowNotifications = Self.windowNotifications
         app.ax.run { [weak self] channel in
@@ -283,12 +283,12 @@ final class WindowManager {
         }
     }
 
-    private func isKnownNonWindow(_ key: AXKey) -> Bool {
+    func isKnownNonWindow(_ key: AXKey) -> Bool {
         guard let t = nonWindows[key] else { return false }
         return CFAbsoluteTimeGetCurrent() - t < 3
     }
 
-    private func focusChanged(_ app: Application, to w: Window?) {
+    func focusChanged(_ app: Application, to w: Window?) {
         let changed = !app.focusKnown || app.focusedWindowId != w?.windowId
         app.focusedWindowId = w?.windowId
         app.focusKnown = true
@@ -300,7 +300,7 @@ final class WindowManager {
         }
     }
 
-    private func appActivated(_ running: NSRunningApplication) {
+    func appActivated(_ running: NSRunningApplication) {
         guard started else { return }
         let pid = running.processIdentifier
         frontPid = pid
@@ -329,7 +329,7 @@ final class WindowManager {
         }
     }
 
-    private func bumpFocus(_ w: Window) {
+    func bumpFocus(_ w: Window) {
         w.lastFocusOrder = focusCounter
         w.app.lastFocusOrder = focusCounter
         focusCounter += 1
@@ -339,7 +339,7 @@ final class WindowManager {
         if w.isWindowless { w.app.lastFocusOrder = focusCounter; focusCounter += 1 } else { bumpFocus(w) }
     }
 
-    private func notifyChange() {
+    func notifyChange() {
         guard !changeScheduled else { return }
         changeScheduled = true
         Task { [weak self] in
@@ -348,194 +348,6 @@ final class WindowManager {
         }
     }
 
-    private func refreshFromWindowServer() {
-        guard !windows.isEmpty else { return }
-        let ids = Array(windows.keys)
-        var ptrs: [UnsafeRawPointer?] = ids.map { UnsafeRawPointer(bitPattern: UInt($0)) }
-        let arr = CFArrayCreate(nil, &ptrs, ptrs.count, nil)
-        guard let infos = CGWindowListCreateDescriptionFromArray(arr) as? [[CFString: Any]] else { return }
-        var changed = false
-        var alive = Set<CGWindowID>(minimumCapacity: infos.count)
-        for info in infos {
-            guard let wid = (info[kCGWindowNumber] as? NSNumber)?.uint32Value, let w = windows[wid] else { continue }
-            alive.insert(wid)
-            let layer = (info[kCGWindowLayer] as? NSNumber)?.intValue ?? 0
-            let onScreen = (info[kCGWindowIsOnscreen] as? NSNumber)?.boolValue ?? false
-            if let b = info[kCGWindowBounds], let bounds = CFCast.dictionary(b as AnyObject), let frame = CGRect(dictionaryRepresentation: bounds),
-               frame.width > 0, frame.height > 0, frame != w.frame {
-                w.frame = frame
-                changed = true
-            }
-            let spaces = Spaces.spaces(for: wid)
-            if spaces != w.spaceIds || layer != w.layer { changed = true }
-            w.spaceIds = spaces
-            w.layer = layer
-            let tabbed = !onScreen && !w.isMinimized && !w.app.isHidden && !w.isFullscreen && w.isOnVisibleSpace
-            if tabbed != w.isTabbed { w.isTabbed = tabbed; changed = true }
-        }
-        for wid in ids where !alive.contains(wid) {
-            removeWindow(wid, reason: "not in window server")
-            changed = true
-        }
-        if changed { notifyChange() }
-    }
-
-    func refreshForShow() {
-        Spaces.refresh()
-        refreshFromWindowServer()
-        let now = CFAbsoluteTimeGetCurrent()
-        var byApp: [pid_t: [(CGWindowID, AXUIElement)]] = [:]
-        for w in windows.values { if let el = w.axElement { byApp[w.app.pid, default: []].append((w.windowId, el)) } }
-        for app in apps.values where now - app.lastAXRefresh > 2 {
-            app.lastAXRefresh = now
-            let known = byApp[app.pid] ?? []
-            let knownIds = Set(known.map(\.0))
-            let running = app.runningApp
-            let windowNotifications = Self.windowNotifications
-            app.ax.run(optional: true) { [weak self] channel in
-                let hidden = running.isHidden, regular = running.activationPolicy == .regular
-                let updates = known.map { wid, el in (wid, el.title, el.isMinimized, el.isFullscreen) }
-                var fresh: [WindowSnapshot] = []
-                for el in channel.element.windows {
-                    guard let wid = el.windowId, !knownIds.contains(wid), el.isActualWindow(app: running) else { continue }
-                    fresh.append(WindowSnapshot(el, wid: wid))
-                    channel.observeWindow(el, wid: wid, notifications: windowNotifications)
-                }
-                Task { @MainActor in
-                    guard let self, self.apps[app.pid] === app else { return }
-                    var changed = false
-                    if app.isHidden != hidden || app.isRegular != regular {
-                        app.isHidden = hidden; app.isRegular = regular; changed = true
-                    }
-                    for (wid, title, mini, full) in updates {
-                        guard let w = self.windows[wid] else { continue }
-                        let t = title ?? w.title
-                        if w.title != t || w.isMinimized != mini || w.isFullscreen != full { changed = true }
-                        w.title = t; w.isMinimized = mini; w.isFullscreen = full
-                    }
-                    for s in fresh where self.windows[s.wid] == nil {
-                        self.register(s, app: app)
-                        changed = true
-                    }
-                    if changed { self.notifyChange() }
-                }
-            }
-        }
-        Badges.refresh(apps: Array(apps.values))
-    }
-
-    var frontmostWindow: Window? {
-        guard let pid = frontPid, let app = apps[pid] else { return nil }
-        if app.focusKnown { return app.focusedWindowId.flatMap { windows[$0] } }
-        return windows.values.filter { $0.app === app && !$0.isMinimized && $0.isOnVisibleSpace }.max { $0.lastFocusOrder < $1.lastFocusOrder }
-    }
-
-    func launcherWindows() -> [Window] {
-        var all = ShortcutConfig()
-        all.windowlessApps = .hide
-        all.orderBy = .recentlyFocused
-        return list(for: all, screen: nil)
-    }
-
-    func list(for shortcut: ShortcutConfig, screen: NSScreen?) -> [Window] {
-        let prefs = Preferences.shared.s
-        let exceptions = prefs.exceptions
-
-        func hiddenByException(_ app: Application, title: String?, windowless: Bool) -> Bool {
-            exceptions.contains { rule in
-                guard rule.matches(bundleId: app.bundleId, title: windowless ? nil : title) else { return false }
-                switch rule.hide {
-                case .dontHide: return false
-                case .always: return true
-                case .whenNoOpenWindow: return windowless
-                }
-            }
-        }
-
-        func appAllowed(_ app: Application) -> Bool {
-            switch shortcut.appsToShow {
-            case .all: return true
-            case .activeApp: return app.pid == frontPid
-            case .nonActiveApps: return app.pid != frontPid
-            }
-        }
-
-        var primary: [Window] = []
-        var atEnd: [Window] = []
-
-        func place(_ w: Window, _ policies: [ShowPolicy]) {
-            if policies.contains(.hide) { return }
-            if policies.contains(.showAtEnd) { atEnd.append(w) } else { primary.append(w) }
-        }
-
-        let screenUuid = screen.flatMap(Screens.uuid)
-        var pidsWithWindows = Set<pid_t>()
-        for w in windows.values {
-            guard apps[w.app.pid] != nil else { continue }
-            if w.frame.width < 40 || w.frame.height < 40, !w.isMinimized { continue }
-            if w.layer != 0 { continue }
-            if w.spaceIds.isEmpty && !w.isMinimized && !w.app.isHidden { continue }
-            pidsWithWindows.insert(w.app.pid)
-            guard appAllowed(w.app), !hiddenByException(w.app, title: w.title, windowless: false) else { continue }
-            switch shortcut.spacesToShow {
-            case .all: break
-            case .visible: if !w.isOnVisibleSpace { continue }
-            case .nonVisible: if w.isOnVisibleSpace { continue }
-            }
-            if shortcut.screensToShow == .showingSwitcher, let screen {
-                if let s = Screens.screen(forAXRect: w.frame) {
-                    if s != screen { continue }
-                } else if let uuid = screenUuid, let sp = w.spaceIds.first, let d = Spaces.displayForSpace[sp], d != uuid { continue }
-            }
-            if shortcut.tabs == .singleWindowForAllTabs && w.isTabbed { continue }
-            var policies: [ShowPolicy] = []
-            if w.isMinimized { policies.append(shortcut.minimizedWindows) }
-            if w.app.isHidden { policies.append(shortcut.hiddenWindows) }
-            if w.isFullscreen { policies.append(shortcut.fullscreenWindows) }
-            place(w, policies)
-        }
-        for app in apps.values where app.isRegular && !pidsWithWindows.contains(app.pid) {
-            guard appAllowed(app), !hiddenByException(app, title: nil, windowless: true) else { continue }
-            var policies = [shortcut.windowlessApps]
-            if app.isHidden { policies.append(shortcut.hiddenWindows) }
-            place(Window.windowless(app), policies)
-        }
-
-        let sorter = comparator(shortcut.orderBy)
-        var result = primary.sorted(by: sorter) + atEnd.sorted(by: sorter)
-        if shortcut.grouping == .onePerApp {
-            var seen = Set<pid_t>()
-            result = result.filter { seen.insert($0.app.pid).inserted }
-        }
-        return result
-    }
-
-    private func comparator(_ order: OrderBy) -> (Window, Window) -> Bool {
-        func focus(_ w: Window) -> Int { w.isWindowless ? w.app.lastFocusOrder : w.lastFocusOrder }
-        switch order {
-        case .recentlyFocused:
-            return { focus($0) != focus($1) ? focus($0) > focus($1) : $0.windowId > $1.windowId }
-        case .recentlyCreated:
-            return { $0.creationOrder != $1.creationOrder ? $0.creationOrder > $1.creationOrder : $0.windowId > $1.windowId }
-        case .alphabeticalApp:
-            return {
-                let c = $0.app.name.localizedCaseInsensitiveCompare($1.app.name)
-                if c != .orderedSame { return c == .orderedAscending }
-                return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-            }
-        case .alphabeticalTitle:
-            return {
-                let c = $0.displayTitle(.windowTitle).localizedCaseInsensitiveCompare($1.displayTitle(.windowTitle))
-                return c != .orderedSame ? c == .orderedAscending : focus($0) > focus($1)
-            }
-        case .spaceOrder:
-            return {
-                let a = $0.spaceIds.first.flatMap { Spaces.spaceIndex[$0] } ?? Int.max
-                let b = $1.spaceIds.first.flatMap { Spaces.spaceIndex[$0] } ?? Int.max
-                return a != b ? a < b : focus($0) > focus($1)
-            }
-        }
-    }
 }
 
 final class KVOHelper: NSObject, Sendable {
