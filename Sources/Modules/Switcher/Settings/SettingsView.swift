@@ -21,7 +21,6 @@ struct EnumPicker<E: Labeled>: View {
     }
 }
 
-/// Window Switcher's page in XCast Settings.
 struct SwitcherSettingsView: View {
     var body: some View {
         SettingsTabs([
@@ -38,8 +37,6 @@ private struct Caption: View {
     init(_ text: String) { self.text = text }
     var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
 }
-
-// MARK: - Controls
 
 struct ControlsTab: View {
     @ObservedObject var prefs = Preferences.shared
@@ -196,11 +193,9 @@ struct AdditionalControls: View {
     }
 }
 
-// MARK: - Appearance
-
 struct AppearanceTab: View {
     @ObservedObject var prefs = Preferences.shared
-    @State private var srGranted = ThumbnailService.hasPermission
+    @State private var srGranted = Permission.screenRecording.isGranted
 
     var body: some View {
         Form {
@@ -265,11 +260,9 @@ struct AppearanceTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { srGranted = ThumbnailService.hasPermission }
+        .onAppear { srGranted = Permission.screenRecording.isGranted }
     }
 }
-
-// MARK: - Exceptions
 
 struct ExceptionsTab: View {
     @ObservedObject var prefs = Preferences.shared
@@ -326,8 +319,6 @@ struct ExceptionsTab: View {
         add(id)
     }
 }
-
-// MARK: - General
 
 struct GeneralTab: View {
     @ObservedObject var prefs = Preferences.shared

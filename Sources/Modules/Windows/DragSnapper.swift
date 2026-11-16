@@ -1,7 +1,7 @@
 import AppKit
+import XCastKit
 import Combine
 
-/// Watches global mouse events and snaps dragged windows when the cursor reaches an activation area.
 @MainActor
 final class DragSnapper {
     static let shared = DragSnapper()
@@ -14,7 +14,6 @@ final class DragSnapper {
     private var active: (cmd: Command, screen: NSScreen)?
     private var setting: AnyCancellable?
 
-    /// The mouse monitor only exists while drag-to-snap is turned on.
     func start() {
         guard setting == nil else { return }
         setting = Store.shared.$snapWindows
@@ -55,13 +54,12 @@ final class DragSnapper {
 
     private func down() {
         window = nil; startFrame = nil; dragging = false; active = nil
-        guard Store.shared.snapWindows, Accessibility.trusted else { return }
+        guard Store.shared.snapWindows, Permission.accessibility.isGranted else { return }
         let p = NSEvent.mouseLocation
         guard WindowEngine.canHitTest(cocoaPoint: p) else { return }
         let axP = CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y)
         guard let w = WindowEngine.shared.window(at: axP), w.isStandard, let f = w.frame else { return }
         if Store.shared.isIgnored(w.bundleID) { return }
-        // Only title-bar-ish grabs move a window: require the cursor to be near the window's top.
         guard axP.y - f.minY < 60 else { return }
         window = w; startFrame = f
     }
@@ -104,13 +102,11 @@ final class DragSnapper {
     private func up() {
         defer { overlay.hide(); window = nil; startFrame = nil; dragging = false; active = nil }
         guard dragging, let w = window, let (cmd, _) = active else { return }
-        // The dragged app is still finishing its own move-tracking loop; applying immediately would be overwritten.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
             _ = WindowEngine.shared.perform(cmd, on: w)
         }
     }
 
-    /// Cursor-space rectangle (AppKit coordinates) for one activation segment.
     private func activationRect(_ seg: GridRect, on screen: NSScreen) -> CGRect {
         let st = Store.shared
         let f = screen.frame
@@ -122,13 +118,11 @@ final class DragSnapper {
         let scale = CGFloat(st.activationAreaScale)
         let onL = seg.x == 0, onR = seg.x + seg.w == cols, onB = seg.y + seg.h == rows, onT = seg.y == 0
         if onL || onR || onT || onB {
-            // Edge areas collapse to a thin strip hugging the screen edge.
             if onL && seg.w == 1 { r.size.width = edge }
             if onR && seg.w == 1 { r.origin.x = f.maxX - edge; r.size.width = edge }
             if onT && seg.h == 1 { r.origin.y = f.maxY - edge; r.size.height = edge }
             if onB && seg.h == 1 { r.size.height = edge }
             if onL && onT || onR && onT || onL && onB || onR && onB {
-                // Corners get a larger square so they are reachable.
                 let s = max(edge * 3, 16)
                 r = CGRect(x: onL ? f.minX : f.maxX - s, y: onB ? f.minY : f.maxY - s, width: s, height: s)
             }
@@ -141,7 +135,6 @@ final class DragSnapper {
     private func restoreSizeIfNeeded(_ w: ManagedWindow, frame f: CGRect) {
         guard Store.shared.restoreToOriginalSize, let orig = WindowEngine.shared.originalSize(for: w),
               abs(orig.width - f.width) > 2 || abs(orig.height - f.height) > 2 else { return }
-        // `f` is already offset by the drag, so compare against the frame at mouse-down.
         guard let sf = startFrame, WindowEngine.shared.isAtSnappedFrame(w, sf) else { return }
         let loc = NSEvent.mouseLocation
         let axY = (NSScreen.screens.first?.frame.height ?? 0) - loc.y

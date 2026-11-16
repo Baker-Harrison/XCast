@@ -1,11 +1,9 @@
 import AppKit
+import XCastCore
 import Combine
 import SwiftUI
 import XCastKit
 
-/// Window Snapping (formerly a standalone Magnet-style app): snaps windows dragged to screen edges and
-/// corners, moves them with a global shortcut per command on a 24x12 grid, and shows the commands
-/// under each window's green button.
 @MainActor
 public final class WindowsModule: XCastModule {
     public let id = "windows"
@@ -22,13 +20,10 @@ public final class WindowsModule: XCastModule {
 
     public init() {}
 
-    // MARK: Lifecycle
-
     public func start() {
         guard menu == nil else { return }
         menu = MenuController()
         HotKeyCenter.shared.reload()
-        // objectWillChange fires before the change lands, so re-register on the next turn of the run loop.
         store.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { _ in HotKeyCenter.shared.reload() }
@@ -49,11 +44,8 @@ public final class WindowsModule: XCastModule {
         menu = nil
     }
 
-    // MARK: Launcher
-
     private static let keywords = ["window", "snap", "magnet", "resize", "move", "tile", "layout", "arrange"]
 
-    /// One entry per command: the landscape list, then portrait-only commands (Top Third…).
     private func launcherEntries() -> [Command] {
         var seen = Set<String>()
         var out: [Command] = []
@@ -64,8 +56,11 @@ public final class WindowsModule: XCastModule {
         return out
     }
 
+    private static let extraLayouts: [WindowPosition] = [.almostMaximize, .maximizeHeight, .reasonableSize]
+
     public func commands() -> [ModuleCommand] {
         var list = launcherEntries().map(snapCommand)
+        list += Self.extraLayouts.map(layoutCommand)
 
         list.append(ModuleCommand(id: "commands", title: "Window Snapping Commands", subtitle: "Every layout, with its shortcut",
                                   symbol: symbol, color: color, keywords: Self.keywords + ["list", "shortcuts", "grid"],
@@ -140,9 +135,25 @@ public final class WindowsModule: XCastModule {
                              extraActions: extras)
     }
 
-    /// Runs a command on the focused window of the app that was in front before the launcher opened.
+    private func layoutCommand(_ position: WindowPosition) -> ModuleCommand {
+        ModuleCommand(id: "layout-\(position.rawValue)", title: position.title, subtitle: "Window Snapping",
+                      symbol: position.symbolName, color: color,
+                      keywords: Self.keywords + ["resize", "move", position.title.lowercased()],
+                      action: .run { [weak self] in self?.runLayout(position) })
+    }
+
+    func runLayout(_ position: WindowPosition) -> String? {
+        guard Permission.accessibility.isGranted else {
+            XCastHost.openPermissions()
+            return SnapFailure.noPermission.message
+        }
+        guard let app = XCastHost.previousApp(), app.bundleIdentifier != Bundle.main.bundleIdentifier,
+              let w = engine.focusedWindow(of: app) else { return SnapFailure.noWindow.message }
+        return engine.place(position, on: w)?.message
+    }
+
     func run(_ stableID: String) -> String? {
-        guard Accessibility.trusted else {
+        guard Permission.accessibility.isGranted else {
             XCastHost.openPermissions()
             return SnapFailure.noPermission.message
         }
@@ -172,7 +183,6 @@ public final class WindowsModule: XCastModule {
         return lines.joined(separator: "\n")
     }
 
-    /// Launcher titles say what happens ("Left Half"), unless the user renamed the command.
     static func launcherTitle(_ c: Command) -> String {
         guard let key = c.key, c.name == Command.title(for: key) else { return c.name }
         switch key {
@@ -235,8 +245,6 @@ public final class WindowsModule: XCastModule {
         ModuleCommand(id: id, title: title, subtitle: subtitle, symbol: symbol, color: color,
                       keywords: keywords, action: .run(run))
     }
-
-    // MARK: Menu and settings
 
     public func menuItems() -> [NSMenuItem] {
         guard let menu else { return [] }

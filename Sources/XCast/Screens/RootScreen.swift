@@ -3,7 +3,6 @@ import SwiftUI
 import XCastCore
 import XCastKit
 
-/// The main search: apps, commands, scripts, quick links, calculator and fallbacks.
 @MainActor
 final class RootScreen: LauncherScreen {
     let title = "XCast"
@@ -12,8 +11,6 @@ final class RootScreen: LauncherScreen {
 
     private let environment: AppEnvironment
 
-    /// App rows are rebuilt only when the app list or the set of running apps changes,
-    /// not on every keystroke.
     private var appCache: (version: Int, running: Set<String>, items: [ResultItem])?
     private var runningPaths: Set<String>?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -97,8 +94,6 @@ final class RootScreen: LauncherScreen {
         return sections
     }
 
-    // MARK: - Empty query
-
     private func emptyQuerySections(_ searchable: [ResultItem]) -> [ResultSection] {
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let suggestionIDs = environment.frecency.store.topIDs(limit: 8)
@@ -106,7 +101,7 @@ final class RootScreen: LauncherScreen {
         let suggested = Set(suggestions.map(\.id))
 
         let commands = BuiltInCommands.all(environment: environment)
-            .filter { !suggested.contains($0.id) && !$0.id.hasPrefix("window:") }
+            .filter { !suggested.contains($0.id) }
         var sections: [ResultSection] = []
         if let setup = setupItem() {
             sections.append(ResultSection(id: "setup", title: nil, items: [setup]))
@@ -122,8 +117,6 @@ final class RootScreen: LauncherScreen {
         return sections
     }
 
-    /// The empty launcher lists everything as compact rows; big live cards
-    /// are kept for when you search for them ("cpu", "focus").
     private static func asRow(_ item: ResultItem) -> ResultItem {
         guard case .metric(let value, let caption, _, _) = item.style else { return item }
         var row = item
@@ -132,7 +125,6 @@ final class RootScreen: LauncherScreen {
         return row
     }
 
-    /// Shown only while a module is missing a permission it can't work without.
     private func setupItem() -> ResultItem? {
         let missing = environment.modules.missingRequiredPermissions()
         guard !missing.isEmpty else { return nil }
@@ -145,8 +137,6 @@ final class RootScreen: LauncherScreen {
                               XCastHost.openPermissions()
                           }])
     }
-
-    // MARK: - Items
 
     private func searchableItems() -> [ResultItem] {
         appItems() + BuiltInCommands.all(environment: environment) + environment.modules.commandItems()
@@ -291,7 +281,6 @@ final class RootScreen: LauncherScreen {
     }
 }
 
-/// Running a script command, including asking for arguments and confirmation.
 @MainActor
 enum ScriptRunnerFlow {
     static func start(_ script: ScriptCommand, environment: AppEnvironment, vm: LauncherViewModel) {

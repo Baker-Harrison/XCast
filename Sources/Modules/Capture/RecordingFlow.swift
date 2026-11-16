@@ -41,7 +41,7 @@ final class RecordingFlow {
     func toggle(gif: Bool) {
         if isRecording { Task { await stop() }; return }
         if isActive { cancel(); return }
-        guard ScreenCapture.hasPermission() else { Permissions.promptScreenRecording(); return }
+        guard Permission.screenRecording.isGranted else { XCastHost.requestPermission(.screenRecording, "Capture"); return }
         Task { await begin(gif: gif) }
     }
 
@@ -140,7 +140,7 @@ final class RecordingFlow {
                 clicks?.ids.forEach { CaptureVisibleWindows.ids.insert($0) }
             }
             if ui.keys {
-                if Permissions.ensureAccessibility(reason: "showing keystrokes") {
+                if Permission.accessibility.ensure(for: "Capture") {
                     keys = KeystrokeHUD(screen: sel.screen)
                     if let k = keys { CaptureVisibleWindows.ids.insert(CGWindowID(k.windowNumber)) }
                 }
@@ -197,7 +197,6 @@ final class RecordingFlow {
         recorder = r
     }
 
-    /// The UI shows whole seconds, so a 1 Hz timer (with tolerance for wakeup coalescing) is enough.
     private func startTicker() {
         timer?.invalidate()
         timer = MainThread.repeating(every: 1, tolerance: 0.2) { RecordingFlow.shared.tick() }
@@ -217,7 +216,7 @@ final class RecordingFlow {
             r.pause()
             accumulated += Date().timeIntervalSince(startedAt)
             ui.phase = .paused
-            timer?.invalidate() // nothing to update while paused
+            timer?.invalidate()
         } else if ui.phase == .paused {
             r.resume()
             startedAt = Date()
@@ -310,8 +309,6 @@ final class RecordingFlow {
     }
 }
 
-// MARK: - Controls UI
-
 struct RecordingControlsView: View {
     @ObservedObject var ui: RecordingUIState
 
@@ -375,8 +372,6 @@ struct RecordingControlsView: View {
     }
 }
 
-// MARK: - Border
-
 final class BorderWindow: NSPanel {
     private let shape = CAShapeLayer()
 
@@ -406,8 +401,6 @@ final class BorderWindow: NSPanel {
         shape.lineDashPattern = on ? nil : [6, 4]
     }
 }
-
-// MARK: - Click visualizer
 
 @MainActor
 final class ClickVisualizer {
@@ -478,8 +471,6 @@ final class ClickVisualizer {
     }
 }
 
-// MARK: - Keystroke HUD
-
 final class KeystrokeHUD: NSPanel {
     private var monitor: Any?
     private let label = NSTextField(labelWithString: "")
@@ -543,8 +534,6 @@ final class KeystrokeHUD: NSPanel {
     }
 }
 
-// MARK: - Webcam
-
 final class WebcamWindow: NSPanel {
     private let session = AVCaptureSession()
 
@@ -566,8 +555,6 @@ final class WebcamWindow: NSPanel {
         v.layer?.borderWidth = 3
         v.layer?.backgroundColor = NSColor.black.cgColor
         if let dev = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: dev), session.canAddInput(input) {
-            // The bubble is at most ~500 pt; 720p (instead of the default 1080p+) cuts camera, ISP and
-            // compositing work by more than half with no visible difference at this size.
             session.beginConfiguration()
             if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
             session.addInput(input)

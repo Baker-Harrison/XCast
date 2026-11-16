@@ -3,7 +3,6 @@ import XCastKit
 import Combine
 import SwiftUI
 
-/// Shows a commands popup when the pointer rests on a window's green (zoom) button.
 @MainActor
 final class GreenButtonMenu {
     static let shared = GreenButtonMenu()
@@ -12,15 +11,11 @@ final class GreenButtonMenu {
     private var timer: Timer?
     private var hoverButtonFrame: CGRect?
     private var pendingWindow: ManagedWindow?
-    /// Hit-testing asks the app under the pointer over Accessibility, so it only happens once the
-    /// pointer has rested briefly, never on every mouse move.
     private var restTimer: Timer?
     private var lastMove = Date.distantPast
     private static let restDelay: TimeInterval = 0.08
     private var setting: AnyCancellable?
 
-    /// Watching every mouse move costs energy, so the monitor only exists while the
-    /// green button menu is turned on.
     func start() {
         guard setting == nil else { return }
         setting = Store.shared.$showGreenButtonMenu
@@ -56,8 +51,7 @@ final class GreenButtonMenu {
 
     private func moved() {
         let st = Store.shared
-        guard st.showGreenButtonMenu, Accessibility.trusted else { dismiss(); return }
-        // Holding the chosen modifier lets the system menu through.
+        guard st.showGreenButtonMenu, Permission.accessibility.isGranted else { dismiss(); return }
         let flags = NSEvent.modifierFlags
         if (st.greenButtonModifier == .control && flags.contains(.control)) || (st.greenButtonModifier == .command && flags.contains(.command)) {
             dismiss(); return
@@ -68,7 +62,6 @@ final class GreenButtonMenu {
             if !keep.contains(loc) { dismiss() }
             return
         }
-        // Leaving the button we're waiting on cancels its popup with plain geometry, no AX call.
         if let bf = hoverButtonFrame {
             if WindowEngine.fromAX(bf).insetBy(dx: -2, dy: -2).contains(loc) { return }
             timer?.invalidate()
@@ -91,7 +84,7 @@ final class GreenButtonMenu {
 
     private func hitTest() {
         let st = Store.shared
-        guard monitor != nil, st.showGreenButtonMenu, Accessibility.trusted, panel?.isVisible != true else { return }
+        guard monitor != nil, st.showGreenButtonMenu, Permission.accessibility.isGranted, panel?.isVisible != true else { return }
         let loc = NSEvent.mouseLocation
         guard WindowEngine.canHitTest(cocoaPoint: loc) else { timer?.invalidate(); hoverButtonFrame = nil; return }
         let axP = CGPoint(x: loc.x, y: (NSScreen.screens.first?.frame.height ?? 0) - loc.y)
@@ -133,7 +126,6 @@ final class GreenButtonMenu {
         let host = NSHostingView(rootView: view)
         let size = host.fittingSize
         let anchor = WindowEngine.fromAX(bf)
-        // The arrow notch sits 26pt from the panel's left edge, pointing at the button's centre.
         let origin = CGPoint(x: anchor.midX - 26, y: anchor.minY - size.height - 1)
         let p = NSPanel(contentRect: CGRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.level = .popUpMenu
@@ -149,7 +141,6 @@ final class GreenButtonMenu {
     }
 }
 
-/// Dark popover with an arrow notch, shown under the green button.
 struct PopoverShape: Shape {
     var arrowX: CGFloat = 26, arrowH: CGFloat = 8, radius: CGFloat = 12
     func path(in r: CGRect) -> Path {

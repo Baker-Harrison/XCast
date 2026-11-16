@@ -4,7 +4,7 @@ import XCastKit
 
 struct WindowInfo: Sendable {
     let id: CGWindowID
-    let frame: CGRect // CG global, top-left origin
+    let frame: CGRect
     let owner: String
     let title: String
 }
@@ -15,8 +15,6 @@ enum ScreenCapture {
         try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
     }
 
-    /// A shareable-content query started ahead of time (when a selection begins), so the
-    /// capture after mouse-up doesn't wait for the window server. Used once, by screenshots only.
     private static var prefetchStarted: Date?
     private static var prefetchTask: Task<Void, Never>?
     private static var prefetchedContent: SCShareableContent?
@@ -45,7 +43,6 @@ enum ScreenCapture {
         return c.applications.filter { $0.processID == pid }
     }
 
-    /// XCast's own windows that belong in a capture: all of them except the capture UI itself.
     static func visibleOwnWindows(_ c: SCShareableContent, extra: Set<CGWindowID> = []) -> [SCWindow] {
         let pid = ProcessInfo.processInfo.processIdentifier
         let chrome = CaptureChrome.windowNumbers()
@@ -62,7 +59,6 @@ enum ScreenCapture {
         return (filter, display)
     }
 
-    /// Captures a display (or a region of it, in display-local points with top-left origin).
     static func captureDisplay(_ displayID: CGDirectDisplayID, sourceRect: CGRect? = nil, showCursor: Bool = Prefs.captureCursor) async throws -> CGImage {
         let c = try await shareableForScreenshot()
         let (filter, display) = try displayFilter(displayID, content: c)
@@ -79,8 +75,6 @@ enum ScreenCapture {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    /// Repeatedly captures the same display region with a filter/configuration built once
-    /// (avoids a SCShareableContent window-server query per frame).
     @MainActor
     final class RegionCapturer {
         let filter: SCContentFilter
@@ -122,13 +116,10 @@ enum ScreenCapture {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    /// On-screen normal windows, front to back. XCast's own windows count too, except its capture UI.
     static func onScreenWindows() -> [WindowInfo] {
         let pid = ProcessInfo.processInfo.processIdentifier
         let chrome = CaptureChrome.windowNumbers()
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
-        // Normal windows plus floating ones (picture in picture, always-on-top utilities, pinned
-        // captures); the Dock, menu bar and system overlays sit at the Dock's level and above.
         let topLevel = Int(CGWindowLevelForKey(.dockWindow))
         var out: [WindowInfo] = []
         for d in list {
@@ -140,10 +131,7 @@ enum ScreenCapture {
                   let frame = CGRect(dictionaryRepresentation: bd),
                   frame.width > 40, frame.height > 30 else { continue }
             if let alpha = d[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
-            // Windows that refuse to be captured would come out blank.
             if let sharing = d[kCGWindowSharingState as String] as? Int, sharing == 0 { continue }
-            // A floating window covering a whole screen is an invisible helper (overlays, click
-            // catchers), not something to pick.
             if layer != 0, NSScreen.screens.contains(where: { s in
                 let g = s.cgGlobalRect(fromLocal: CGRect(origin: .zero, size: s.frame.size))
                 return frame.intersection(g).width >= g.width * 0.95 && frame.intersection(g).height >= g.height * 0.95
@@ -155,6 +143,4 @@ enum ScreenCapture {
         return out
     }
 
-    static func hasPermission() -> Bool { CGPreflightScreenCaptureAccess() }
-    static func requestPermission() { CGRequestScreenCaptureAccess() }
 }

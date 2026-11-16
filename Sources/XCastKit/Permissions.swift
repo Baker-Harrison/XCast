@@ -5,8 +5,6 @@ import CoreLocation
 import EventKit
 import UserNotifications
 
-/// A macOS privacy permission. Shown on XCast's single Permissions page,
-/// together with every module that needs it and why.
 public enum Permission: String, CaseIterable, Identifiable, Sendable {
     case accessibility, screenRecording, microphone, camera, location, calendar, notifications
 
@@ -74,20 +72,25 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Accessibility and Screen Recording have no "denied" state macOS will report: once the
-    /// system prompt has been shown, all we can do is send people to System Settings.
-    /// XCast remembers that it asked, so it shows one prompt and then clear instructions.
+    @MainActor
+    public var isGranted: Bool { status == .granted }
+
+    @MainActor
+    @discardableResult
+    public func ensure(for moduleName: String) -> Bool {
+        if isGranted { return true }
+        XCastHost.requestPermission(self, moduleName)
+        return false
+    }
+
     private var askedKey: String { "permissions.asked.\(rawValue)" }
     private var asked: Bool {
         get { UserDefaults.standard.bool(forKey: askedKey) }
         nonmutating set { UserDefaults.standard.set(newValue, forKey: askedKey) }
     }
 
-    /// Screen Recording only takes effect after XCast restarts.
     public var needsRelaunchAfterGranting: Bool { self == .screenRecording }
 
-    /// The system's prompt the first time, then System Settings at the right pane.
-    /// Never both at once.
     @MainActor
     public func request() {
         switch self {
@@ -128,7 +131,6 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The `tccutil` service name, for permissions macOS lets an app reset.
     private var tccService: String? {
         switch self {
         case .accessibility: return "Accessibility"
@@ -142,9 +144,6 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
 
     public var canReset: Bool { tccService != nil }
 
-    /// Clears XCast's entry in System Settings and asks again. Fixes the case where the switch
-    /// shows XCast as allowed but the grant belongs to an older build (macOS ties it to the
-    /// app's code signature), so macOS still treats XCast as not allowed.
     @MainActor
     public func reset() {
         guard let service = tccService, let id = Bundle.main.bundleIdentifier else { return }
@@ -157,7 +156,6 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         request()
     }
 
-    /// Quits XCast and opens it again, so macOS applies a newly granted permission.
     @MainActor
     public static func relaunch() {
         let path = Bundle.main.bundlePath
@@ -189,11 +187,9 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Why a module needs a permission.
 public struct ModulePermission: Sendable {
     public var permission: Permission
     public var reason: String
-    /// False when the module works without it and only loses a feature.
     public var required: Bool
 
     public init(_ permission: Permission, reason: String, required: Bool = true) {
@@ -203,7 +199,6 @@ public struct ModulePermission: Sendable {
     }
 }
 
-/// Notification authorization can only be read asynchronously; this keeps the last answer.
 @MainActor
 final class NotificationStatus {
     static let shared = NotificationStatus()

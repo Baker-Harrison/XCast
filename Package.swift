@@ -49,7 +49,7 @@ let package = Package(
         ),
         .target(
             name: "WindowsKit",
-            dependencies: ["XCastKit"],
+            dependencies: ["XCastKit", "XCastCore"],
             path: "Sources/Modules/Windows",
             linkerSettings: [
                 .linkedFramework("ApplicationServices"),

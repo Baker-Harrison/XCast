@@ -9,8 +9,8 @@ final class Capture {
 
     private func guarded(_ work: @escaping () async -> Void) {
         guard !busy, SelectionController.active == nil else { return }
-        guard ScreenCapture.hasPermission() else {
-            Permissions.promptScreenRecording()
+        guard Permission.screenRecording.isGranted else {
+            XCastHost.requestPermission(.screenRecording, "Capture")
             return
         }
         busy = true
@@ -21,8 +21,6 @@ final class Capture {
             busy = false
         }
     }
-
-    // MARK: screenshots
 
     func captureArea() {
         guarded {
@@ -137,8 +135,6 @@ final class Capture {
         }
     }
 
-    // MARK: delivery
-
     func deliver(_ raw: CGImage, scale: CGFloat, isWindow: Bool = false) {
         var img = raw
         var scale = scale
@@ -169,12 +165,10 @@ final class Capture {
         } else if Prefs.copyToClipboard {
             Toast.show("Copied to clipboard")
         }
-        if !Prefs.keepHistory { /* history file is kept only for the session's quick-access usage */ }
     }
 
     private var reserved = Set<String>()
 
-    /// Picks a unique file name in the save folder, accounting for files still being written.
     func reserveSaveURL(ext: String, dir: URL = Prefs.saveDirectory) -> URL {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let base = FileNamer.name()
@@ -207,8 +201,6 @@ final class Capture {
         Toast.show(error.localizedDescription, symbol: "exclamationmark.triangle.fill", duration: 2.5)
     }
 
-    // MARK: clipboard / files
-
     func annotateClipboard() {
         guard let img = Clipboard.image() else { Toast.show("No image on clipboard", symbol: "doc.on.clipboard"); return }
         Annotator.open(image: img, item: nil)
@@ -229,18 +221,5 @@ final class Capture {
 
     func openFile(_ u: URL) {
         if let img = ImageExport.load(u) { Annotator.open(image: img, item: nil, fileURL: u) }
-    }
-}
-
-@MainActor
-enum Permissions {
-    static func promptScreenRecording() {
-        XCastHost.requestPermission(.screenRecording, "Capture")
-    }
-
-    static func ensureAccessibility(reason: String) -> Bool {
-        if AXIsProcessTrusted() { return true }
-        XCastHost.requestPermission(.accessibility, "Capture")
-        return false
     }
 }

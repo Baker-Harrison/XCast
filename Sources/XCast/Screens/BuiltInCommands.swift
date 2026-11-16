@@ -2,16 +2,11 @@ import AppKit
 import SwiftUI
 import XCastCore
 
-/// The commands XCast ships with.
 @MainActor
 enum BuiltInCommands {
-
     static func all(environment: AppEnvironment) -> [ResultItem] {
-        xcastCommands(environment) + systemCommands()
-            + windowCommands(snappingModuleOn: environment.modules.enabledIDs.contains("windows")) + utilityCommands()
+        xcastCommands(environment) + systemCommands() + utilityCommands()
     }
-
-    // MARK: - XCast
 
     private static func command(_ id: String, _ title: String, subtitle: String, symbol: String, color: Color,
                                 keywords: [String] = [], actions: [ItemAction]) -> ResultItem {
@@ -76,8 +71,6 @@ enum BuiltInCommands {
                     actions: [ItemAction("Quit XCast", symbol: "power") { _ in NSApp.terminate(nil) }])
         ]
     }
-
-    // MARK: - System
 
     private static func script(_ title: String, _ source: String, hud: String? = nil) -> (LauncherViewModel) -> Void {
         { vm in
@@ -173,53 +166,6 @@ enum BuiltInCommands {
                                       }))
         ]
     }
-
-    // MARK: - Window management
-
-    /// Window Snapping provides halves, quarters, thirds, maximize, center and displays.
-    /// While it's on, XCast only adds the layouts it doesn't have, styled to match.
-    private static let snappingExtras: Set<WindowPosition> = [.almostMaximize, .maximizeHeight, .reasonableSize]
-
-    private static func windowCommands(snappingModuleOn: Bool) -> [ResultItem] {
-        let positions = WindowPosition.allCases.filter { !snappingModuleOn || snappingExtras.contains($0) }
-        var items = positions.map { position -> ResultItem in
-            ResultItem(id: "window:\(position.rawValue)", title: position.title,
-                       subtitle: snappingModuleOn ? "Window Snapping" : "Window Management",
-                       icon: .symbol(position.symbolName, snappingModuleOn ? .cyan : .blue),
-                       accessory: snappingModuleOn ? "Window Snapping" : "Command",
-                       keywords: ["window", "resize", "move", "snap"],
-                       actions: [ItemAction(position.title, symbol: position.symbolName) { vm in
-                           let target = vm.previousApp
-                           vm.close()
-                           handleWindowResult(WindowManager.apply(position, to: target))
-                       }])
-        }
-        guard !snappingModuleOn else { return items }
-        items.append(ResultItem(id: "window:next-display", title: "Next Display", subtitle: "Window Management",
-                                icon: .symbol("rectangle.on.rectangle", .blue), accessory: "Command",
-                                keywords: ["window", "monitor", "screen", "move"],
-                                actions: [ItemAction("Move to Next Display", symbol: "rectangle.on.rectangle") { vm in
-                                    let target = vm.previousApp
-                                    vm.close()
-                                    handleWindowResult(WindowManager.moveToNextDisplay(target))
-                                }]))
-        return items
-    }
-
-    private static func handleWindowResult(_ result: Result<Void, WindowManager.Failure>) {
-        switch result {
-        case .success:
-            break
-        case .failure(.noPermission):
-            HUD.show("Grant Accessibility access to manage windows", symbol: "exclamationmark.triangle.fill")
-        case .failure(.noWindow):
-            HUD.show("No window to manage", symbol: "exclamationmark.triangle.fill")
-        case .failure(.cannotMove):
-            HUD.show("This window can't be moved", symbol: "exclamationmark.triangle.fill")
-        }
-    }
-
-    // MARK: - Utilities
 
     private static func utilityCommands() -> [ResultItem] {
         [

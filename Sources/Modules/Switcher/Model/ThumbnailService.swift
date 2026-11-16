@@ -2,10 +2,6 @@ import AppKit
 import XCastKit
 import ScreenCaptureKit
 
-/// Captures window thumbnails with ScreenCaptureKit and caches them per window id.
-///
-/// Efficiency: thumbnails are captured at the pixel size the switcher actually draws, recently captured
-/// ones are reused, and the (expensive) shareable-content query only runs when a window isn't cached yet.
 @MainActor
 final class ThumbnailService {
     static let shared = ThumbnailService()
@@ -16,8 +12,6 @@ final class ThumbnailService {
     private var backgroundTimer: Timer?
     var onThumbnail: ((CGWindowID) -> Void)?
 
-    static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }
-
     func forget(_ wid: CGWindowID) { scWindows.removeValue(forKey: wid) }
 
     func setBackgroundCapture(_ enabled: Bool) {
@@ -25,22 +19,19 @@ final class ThumbnailService {
         backgroundTimer = nil
         guard enabled else { return }
         backgroundTimer = MainThread.repeating(every: 10, tolerance: 3) { [weak self] in
-            guard let self, Self.hasPermission else { return }
+            guard let self, Permission.screenRecording.isGranted else { return }
             let visible = WindowManager.shared.windows.values.filter { !$0.isMinimized && $0.isOnVisibleSpace && !$0.app.isHidden }
             self.capture(Array(visible), maxPixelHeight: Self.defaultPixelHeight, maxAge: 9)
         }
     }
 
-    /// Thumbnail height (pixels) for the largest switcher size on the main screen.
     static var defaultPixelHeight: CGFloat {
         let screen = NSScreen.main
         return (screen?.visibleFrame.height ?? 900) * 0.21 * (screen?.backingScaleFactor ?? 2)
     }
 
-    /// Capture the given windows at up to `maxPixelHeight` tall. Thumbnails younger than `maxAge` seconds
-    /// (and big enough) are kept. Results arrive asynchronously through `onThumbnail` (main thread).
     func capture(_ windows: [Window], maxPixelHeight: CGFloat, maxAge: TimeInterval = 1) {
-        guard Self.hasPermission else { return }
+        guard Permission.screenRecording.isGranted else { return }
         let now = Date()
         let targets = windows.filter { w in
             guard !w.isWindowless, !w.isMinimized, !w.app.isHidden, !inFlight.contains(w.windowId) else { return false }
@@ -69,7 +60,6 @@ final class ThumbnailService {
         }
     }
 
-    /// Cached SCWindow for a window id, refreshing shareable content if it's missing.
     func scWindow(for wid: CGWindowID) async -> SCWindow? {
         if let w = scWindows[wid] { return w }
         await reloadContent()
@@ -88,7 +78,6 @@ final class ThumbnailService {
         }
     }
 
-    /// Pixel size that fits `maxHeight` tall and at most twice as wide (the switcher's widest cell).
     private static func pixelSize(for size: CGSize, maxHeight: CGFloat) -> CGSize {
         guard size.width > 0, size.height > 0 else { return CGSize(width: maxHeight * 1.6, height: maxHeight) }
         let scale = NSScreen.main?.backingScaleFactor ?? 2

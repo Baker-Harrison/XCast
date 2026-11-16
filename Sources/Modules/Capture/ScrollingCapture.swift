@@ -15,7 +15,7 @@ final class ScrollingCapture {
     static var current: ScrollingCapture?
 
     let screen: NSScreen
-    let rect: CGRect // local, top-left
+    let rect: CGRect
     let ui = ScrollingUIState()
     private var border: BorderWindow?
     private var panel: NSPanel?
@@ -67,7 +67,7 @@ final class ScrollingCapture {
     }
 
     func begin(auto: Bool) {
-        if auto && !Permissions.ensureAccessibility(reason: "auto-scrolling") { return }
+        if auto && !Permission.accessibility.ensure(for: "Capture") { return }
         ui.autoScroll = auto
         guard !ui.started else { return }
         ui.started = true
@@ -131,7 +131,6 @@ final class ScrollingCapture {
         }
         staleTicks = 0
         lastShift = d
-        // Copy just the new rows so the full frame can be freed immediately.
         if let strip = img.cropping(to: CGRect(x: 0, y: img.height - d, width: img.width, height: d)), let own = Stitcher.detached(strip) {
             strips.append(own)
             addPreview(own)
@@ -140,7 +139,6 @@ final class ScrollingCapture {
         ui.height += d
     }
 
-    /// Preview is built from tiny pre-scaled strips, so updating it stays O(preview size).
     private func addPreview(_ strip: CGImage) {
         let s = CGFloat(Self.previewWidth) / CGFloat(strip.width)
         let h = max(1, Int((CGFloat(strip.height) * s).rounded()))
@@ -148,7 +146,6 @@ final class ScrollingCapture {
             previewStrips.append(small)
             previewHeight += h
         }
-        // keep roughly the last 1200 preview pixels (what fits in the panel)
         while previewHeight > 1200, previewStrips.count > 1 {
             previewHeight -= previewStrips.removeFirst().height
         }
@@ -167,7 +164,6 @@ final class ScrollingCapture {
         let total = strips.reduce(0) { $0 + $1.height }
         guard let ctx = makeContext(width: w, height: total) else { return nil }
         var y = total
-        // Consume strips as they're drawn so their memory is released while the output is built.
         while !strips.isEmpty {
             autoreleasepool {
                 let s = strips.removeFirst()
@@ -236,7 +232,6 @@ struct ScrollingPanelView: View {
 }
 
 enum Stitcher {
-    /// Grayscale row signature: `cols` samples per row (full height) plus a 4x vertically averaged copy for coarse search.
     struct Sig {
         let rows: Int
         let cols: Int
@@ -258,9 +253,6 @@ enum Stitcher {
         return makeSig(data, rows: h, cols: cols)
     }
 
-    /// Samples `cols` evenly spaced pixels per row straight from a standalone 32-bit buffer (screen frames),
-    /// avoiding a full-image resample. Values are the mean of the 4 bytes; alpha is constant for screen
-    /// content, so differences are unaffected by channel order.
     private static func directSignature(_ img: CGImage, cols: Int) -> Sig? {
         let w = img.width, h = img.height, bpr = img.bytesPerRow
         guard img.bitsPerPixel == 32, img.bitsPerComponent == 8, bpr >= w * 4, bpr < w * 4 + 256,
@@ -295,14 +287,12 @@ enum Stitcher {
         return Sig(rows: h, cols: cols, data: data, coarse: coarse)
     }
 
-    /// Copies an image into its own buffer (a cropped CGImage otherwise keeps its whole parent alive).
     static func detached(_ img: CGImage) -> CGImage? {
         guard let ctx = makeContext(width: img.width, height: img.height) else { return nil }
         ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
         return ctx.makeImage()
     }
 
-    /// Mean absolute difference of prev rows [d..h) vs next rows [0..h-d).
     private static func cost(_ a: UnsafeBufferPointer<UInt8>, _ b: UnsafeBufferPointer<UInt8>, rows h: Int, cols: Int, d: Int, rowStep: Int) -> Double {
         var total = 0, n = 0, r = 0
         while r < h - d {
@@ -314,7 +304,6 @@ enum Stitcher {
         return n == 0 ? .greatestFiniteMagnitude : Double(total) / Double(n)
     }
 
-    /// Returns how many pixels the content moved up between frames (0 = unchanged, -1 = no reliable match).
     static func offset(prev: CGImage, next: CGImage) -> Int {
         guard prev.width == next.width, prev.height == next.height, let a = signature(prev), let b = signature(next) else { return -1 }
         return offset(a, b, hint: 0)
@@ -334,14 +323,11 @@ enum Stitcher {
                     }
                     return (best, bestCost)
                 }
-                // 1. Unchanged frame is the most common case while the user pauses.
                 if cost(pa, pb, rows: h, cols: cols, d: 0, rowStep: 2) < 0.5 { return 0 }
-                // 2. Users scroll at a fairly steady speed: try near the previous shift first.
                 if hint > 0 {
                     let (d, c) = refine(around: hint, radius: 6)
                     if d > 0 && c < 2 { return d }
                 }
-                // 3. Coarse search on 4x-averaged rows, then refine at full resolution.
                 let cr = a.coarseRows, maxC = maxD / 4
                 var bestC = -1, bestCost = Double.greatestFiniteMagnitude
                 a.coarse.withUnsafeBufferPointer { ca in

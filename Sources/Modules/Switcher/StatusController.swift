@@ -1,7 +1,6 @@
 import AppKit
 import XCastKit
 
-/// The Window Switcher submenu in XCast's menu bar menu.
 @MainActor
 final class StatusController: NSObject, NSMenuDelegate {
     func makeEmbeddedMenuItem() -> NSMenuItem {
@@ -17,14 +16,14 @@ final class StatusController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let show = add(menu, "Show Window Switcher", #selector(showSwitcher), symbol: "macwindow.on.rectangle")
-        show.isEnabled = AX.isTrusted
+        show.isEnabled = Permission.accessibility.isGranted
         if let first = Preferences.shared.s.shortcuts.first(where: { $0.enabled && $0.nextKey.isSet }) {
             let hint = NSMenuItem(title: "Hold \(KeyCombo.modifierSymbols(first.holdFlags)) and press \(first.nextKey.display)", action: nil, keyEquivalent: "")
             hint.isEnabled = false
             menu.addItem(hint)
         }
         menu.addItem(.separator())
-        if !AX.isTrusted {
+        if !Permission.accessibility.isGranted {
             add(menu, "Allow Accessibility Access…", #selector(openPermissions), symbol: "exclamationmark.triangle")
         }
         add(menu, "Window Switcher Settings…", #selector(openSettings), symbol: "gearshape")
@@ -40,7 +39,6 @@ final class StatusController: NSObject, NSMenuDelegate {
     }
 
     @objc private func showSwitcher() {
-        // Let the menu finish closing first, so the switcher isn't dismissed by its click.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             Switcher.shared.showFromMenu()
         }

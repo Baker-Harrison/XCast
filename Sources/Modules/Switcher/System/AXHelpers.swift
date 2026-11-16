@@ -57,13 +57,11 @@ extension AXUIElement {
         return (v as! AXUIElement)
     }
 
-    /// Heuristic used by window switchers to decide whether an AX window is a "real" window.
     func isActualWindow(app: NSRunningApplication) -> Bool {
         guard role == kAXWindowRole as String else { return false }
         let sub = subrole ?? ""
         let bundle = app.bundleIdentifier ?? ""
         if sub == kAXStandardWindowSubrole as String || sub == kAXDialogSubrole as String { return true }
-        // Some apps (e.g. Steam, Firefox PiP, JetBrains IDEs, Electron) use odd subroles for real windows.
         if sub == kAXFloatingWindowSubrole as String && ["com.apple.Preview", "org.mozilla.firefox", "com.jetbrains"].contains(where: bundle.hasPrefix) { return true }
         if sub == kAXUnknownSubrole as String, let s = size, s.width > 100, s.height > 100,
            ["com.valvesoftware.steam", "com.jetbrains", "com.microsoft.VSCode", "org.libreoffice"].contains(where: bundle.hasPrefix) { return true }
@@ -72,13 +70,6 @@ extension AXUIElement {
 }
 
 enum AX {
-    static var isTrusted: Bool { AXIsProcessTrusted() }
-
-    static func promptForTrust() {
-        let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(opts)
-    }
-
     static func setGlobalTimeout(_ seconds: Float) {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), seconds)
     }

@@ -1,18 +1,15 @@
 import AppKit
+import XCastKit
 import Carbon.HIToolbox
 
-/// Copies text and pastes it into the frontmost app by synthesizing ⌘V.
 @MainActor
 enum PasteService {
-
     static func copy(_ text: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
     }
 
-    /// Pastes `text` into `app` (or whatever is frontmost).
-    /// - Returns: `false` when Accessibility access is missing and the text was only copied.
     @discardableResult
     static func paste(_ text: String,
                       into app: NSRunningApplication?,
@@ -22,10 +19,7 @@ enum PasteService {
         let previous = restoreClipboard ? pasteboard.string(forType: .string) : nil
         copy(text)
 
-        guard Permissions.isAccessibilityTrusted else {
-            Permissions.requestAccessibility()
-            return false
-        }
+        guard Permission.accessibility.ensure(for: "XCast") else { return false }
 
         if let app, app != NSRunningApplication.current, !app.isActive {
             app.activate(options: [])

@@ -3,19 +3,10 @@ import XCastKit
 import ScreenCaptureKit
 import Synchronization
 
-/// Streams live frames of the selected window for the "Preview selected window" overlay.
-///
-/// Performance notes:
-/// - Only ONE stream exists, and only while the switcher is open with previews enabled.
-/// - Changing selection retargets the existing stream (`updateContentFilter`) instead of tearing it down;
-///   retargeting is debounced so fast Tab-cycling doesn't thrash the capture pipeline.
-/// - Frames are IOSurfaces handed straight to a CALayer (zero-copy). ScreenCaptureKit only emits
-///   frames when the window's content actually changes, and the rate is capped.
 @MainActor
 final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
     static let shared = LivePreview()
 
-    /// Called on the main thread with each new frame for `currentWindowId`.
     var onFrame: ((IOSurface, CGWindowID) -> Void)?
 
     private let queue = DispatchQueue(label: "live.preview.frames", qos: .userInteractive)
@@ -29,7 +20,7 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
     private static let retargetDelay: TimeInterval = 0.12
 
     func show(_ w: Window) {
-        guard ThumbnailService.hasPermission, !w.isWindowless, !w.isMinimized, !w.app.isHidden, w.isOnVisibleSpace else {
+        guard Permission.screenRecording.isGranted, !w.isWindowless, !w.isMinimized, !w.app.isHidden, w.isOnVisibleSpace else {
             stop()
             return
         }
@@ -101,11 +92,8 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
         acceptedId.withLock { $0 = id }
     }
 
-    // MARK: SCStreamOutput
-
     nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, sampleBuffer.isValid else { return }
-        // Skip idle/blank frames: only complete frames carry new pixels.
         guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let rawStatus = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: rawStatus) == .complete,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
@@ -117,8 +105,6 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
             self.onFrame?(surface, wid)
         }
     }
-
-    // MARK: SCStreamDelegate
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
         let stopped = ObjectIdentifier(stream)

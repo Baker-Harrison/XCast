@@ -3,8 +3,6 @@ import Combine
 import SwiftUI
 import XCastKit
 
-/// Window Switcher (formerly the standalone AltTab app): Windows-style ⌥⇥ switching between
-/// every window across Spaces, with thumbnails, plus window search from the launcher.
 @MainActor
 public final class SwitcherModule: XCastModule {
     public let id = "switcher"
@@ -23,8 +21,6 @@ public final class SwitcherModule: XCastModule {
 
     public init() {}
 
-    // MARK: Lifecycle
-
     public func start() {
         guard status == nil else { return }
         status = StatusController()
@@ -36,19 +32,16 @@ public final class SwitcherModule: XCastModule {
             }
             .store(in: &cancellables)
 
-        // Waking from sleep can disable event taps.
         wakeObserver = MainThread.observe(NSWorkspace.didWakeNotification, in: NSWorkspace.shared.notificationCenter) { [weak self] in
             guard let self, self.coreStarted else { return }
             EventTaps.shared.start()
         }
 
-        if AX.isTrusted {
+        if Permission.accessibility.isGranted {
             startCore()
         } else {
-            // Waits for Accessibility, then stops. The tap re-enables itself when macOS times it
-            // out, and the wake observer re-asserts it, so nothing needs to poll after that.
             watchdog = MainThread.repeating(every: 3, tolerance: 1) { [weak self] in
-                guard let self, AX.isTrusted else { return }
+                guard let self, Permission.accessibility.isGranted else { return }
                 self.startCore()
             }
         }
@@ -78,7 +71,6 @@ public final class SwitcherModule: XCastModule {
         if coreStarted {
             Switcher.shared.cancel()
             EventTaps.shared.stop()
-            // Gives ⌘⇥ back to macOS if a shortcut had taken it over.
             SymbolicHotKeys.restoreAll()
             ThumbnailService.shared.setBackgroundCapture(false)
             LivePreview.shared.stop()
@@ -98,8 +90,6 @@ public final class SwitcherModule: XCastModule {
         if old.captureInBackground != new.captureInBackground { ThumbnailService.shared.setBackgroundCapture(new.captureInBackground) }
     }
 
-    // MARK: Launcher
-
     private static let keywords = ["alttab", "alt tab", "alt-tab", "switcher", "windows", "window", "switch", "focus",
                                    "spaces", "cmd tab", "command tab", "expose", "mission control"]
 
@@ -115,7 +105,6 @@ public final class SwitcherModule: XCastModule {
         list.append(command("show", "Show Window Switcher", subtitle: shortcutHint, symbol: "rectangle.grid.2x2",
                             keywords: Self.keywords + ["thumbnails", "show"]) { [weak self] in
             guard let self, self.coreStarted else { XCastHost.openPermissions(); return nil }
-            // Wait for the launcher to close so the switcher isn't hidden by it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                 Switcher.shared.showFromMenu()
             }
@@ -129,7 +118,6 @@ public final class SwitcherModule: XCastModule {
         return list
     }
 
-    /// Typing part of a window title (or an app name) in the main search finds its windows.
     public func results(for query: String) -> [ModuleCommand] {
         guard coreStarted, query.trimmingCharacters(in: .whitespaces).count >= 2 else { return [] }
         let windows = WindowManager.shared.launcherWindows()
@@ -150,10 +138,8 @@ public final class SwitcherModule: XCastModule {
                 return nil
             }]
         }
-        // Validate the cached model once when the list opens (no thumbnails).
         WindowManager.shared.refreshForShow()
         var windows = WindowManager.shared.launcherWindows()
-        // Like ⌥⇥: the window you were just in goes last, so the first row is the previous one.
         if let current = WindowManager.shared.frontmostWindow, let i = windows.firstIndex(where: { $0 === current }), windows.count > 1 {
             windows.append(windows.remove(at: i))
         }
@@ -209,8 +195,6 @@ public final class SwitcherModule: XCastModule {
         ModuleCommand(id: id, title: title, subtitle: subtitle, symbol: symbol, color: color,
                       keywords: keywords, action: .run(run))
     }
-
-    // MARK: Menu and settings
 
     public func menuItems() -> [NSMenuItem] {
         guard let status else { return [] }

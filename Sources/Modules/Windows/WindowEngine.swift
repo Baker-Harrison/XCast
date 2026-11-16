@@ -1,8 +1,8 @@
 import AppKit
+import XCastCore
 import XCastKit
 import ApplicationServices
 
-/// A window controlled through the Accessibility API.
 struct ManagedWindow {
     let element: AXUIElement
     let pid: pid_t
@@ -17,7 +17,6 @@ struct ManagedWindow {
 
     func setFrame(_ r: CGRect) {
         var size = r.size, origin = r.origin
-        // Size first, then position, then size again: handles windows clamped by the screen edge.
         if let v = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, v) }
         if let v = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, v) }
         if let v = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, v) }
@@ -36,11 +35,6 @@ struct ManagedWindow {
     var appName: String? { NSRunningApplication(processIdentifier: pid)?.localizedName }
 }
 
-enum Accessibility {
-    static var trusted: Bool { AXIsProcessTrusted() }
-}
-
-/// Why a command did nothing.
 enum SnapFailure {
     case noPermission, noWindow, ignored, noOtherDisplay, nothingToRestore, wrongOrientation
 
@@ -56,22 +50,18 @@ enum SnapFailure {
     }
 }
 
-/// Geometry + window manipulation.
 @MainActor
 final class WindowEngine {
     static let shared = WindowEngine()
-    private var originalSizes: [String: CGSize] = [:]       // keyed by window hash
-    private var lastFrames: [String: CGRect] = [:]          // for Restore
+    private var originalSizes: [String: CGSize] = [:]
+    private var lastFrames: [String: CGRect] = [:]
     private var lastApplied: [String: CGRect] = [:]
     private var floating: Set<String> = []
     private var floatWindows: [String: ManagedWindow] = [:]
     private var floatTimer: Timer?
 
-    // MARK: Windows
-
-    /// The focused window of an app (the frontmost app when nil). Falls back to its first window.
     func focusedWindow(of app: NSRunningApplication? = nil) -> ManagedWindow? {
-        guard Accessibility.trusted, let app = app ?? NSWorkspace.shared.frontmostApplication else { return nil }
+        guard Permission.accessibility.isGranted, let app = app ?? NSWorkspace.shared.frontmostApplication else { return nil }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         var w: CFTypeRef?
         if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &w) == .success,
@@ -84,12 +74,6 @@ final class WindowEngine {
         return ManagedWindow(element: first, pid: app.processIdentifier)
     }
 
-    /// Whether an Accessibility hit test at this point (Cocoa coordinates) is safe and useful.
-    ///
-    /// The menu bar holds XCast's own icons. Asking Accessibility what's under the mouse there
-    /// makes XCast query itself from the main thread, which can only answer once that query has
-    /// timed out, so every hover or click on an XCast menu bar icon would freeze XCast and the
-    /// click would be lost. Snapping never needs the menu bar or XCast's own windows, so skip them.
     static func canHitTest(cocoaPoint p: NSPoint) -> Bool {
         for screen in NSScreen.screens where screen.frame.contains(p) {
             let menuBar = max(NSStatusBar.system.thickness,
@@ -121,9 +105,6 @@ final class WindowEngine {
 
     func key(_ w: ManagedWindow) -> String { "\(w.pid)-\(CFHash(w.element))" }
 
-    // MARK: Screens
-
-    /// Convert an AppKit rect (origin bottom-left) into the AX/Quartz space (origin top-left of primary screen).
     static func toAX(_ r: CGRect) -> CGRect {
         let h = NSScreen.screens.first?.frame.height ?? 0
         return CGRect(x: r.minX, y: h - r.maxY, width: r.width, height: r.height)
@@ -146,7 +127,6 @@ final class WindowEngine {
 
     static func axis(of screen: NSScreen?) -> Axis { screen.map { Grid.axis(of: $0.frame) } ?? .horizontal }
 
-    /// Rectangle in AppKit coordinates covered by the grid segments on a screen's visible frame.
     func rect(for segments: [GridRect], on screen: NSScreen, applyPadding: Bool = true) -> CGRect {
         let st = Store.shared
         return Grid.layout(segments, in: screen.visibleFrame, axis: WindowEngine.axis(of: screen),
@@ -154,12 +134,9 @@ final class WindowEngine {
                            fitTightly: st.fitTightlyToScreenEdges)
     }
 
-    // MARK: Commands
-
-    /// Runs a command on a window (the frontmost app's focused window when nil). Returns why it did nothing, if it didn't.
     @discardableResult
     func perform(_ cmd: Command, on window: ManagedWindow? = nil) -> SnapFailure? {
-        guard Accessibility.trusted else { return .noPermission }
+        guard Permission.accessibility.isGranted else { return .noPermission }
         guard let w = window ?? focusedWindow(), let frame = w.frame, let sc = screen(containing: frame) else { return .noWindow }
         if Store.shared.isIgnored(w.bundleID) { return .ignored }
         switch cmd.kind {
@@ -182,8 +159,15 @@ final class WindowEngine {
         return nil
     }
 
-    /// Remembers the frame from before the first of a series of snaps. If the window is still where we last put it,
-    /// the user has not moved it since, so the older frame stays the one to restore to.
+    func place(_ position: WindowPosition, on window: ManagedWindow? = nil) -> SnapFailure? {
+        guard Permission.accessibility.isGranted else { return .noPermission }
+        guard let w = window ?? focusedWindow(), let frame = w.frame, let sc = screen(containing: frame) else { return .noWindow }
+        if Store.shared.isIgnored(w.bundleID) { return .ignored }
+        remember(w, frame)
+        apply(w, position.frame(in: WindowEngine.toAX(sc.visibleFrame), current: frame))
+        return nil
+    }
+
     private func remember(_ w: ManagedWindow, _ f: CGRect) {
         let k = key(w)
         if let applied = lastApplied[k], lastFrames[k] != nil, Self.close(applied, f) { return }
@@ -193,7 +177,6 @@ final class WindowEngine {
     private static func close(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) < 4 && abs(a.minY - b.minY) < 4 && abs(a.width - b.width) < 4 && abs(a.height - b.height) < 4
     }
-    /// Sets a frame and records what the window actually ended up as (apps may clamp the size).
     private func apply(_ w: ManagedWindow, _ r: CGRect) {
         w.setFrame(r)
         lastApplied[key(w)] = w.frame ?? r
@@ -202,7 +185,6 @@ final class WindowEngine {
     func originalSize(for w: ManagedWindow) -> CGSize? { originalSizes[key(w)] }
     func canRestore(_ w: ManagedWindow) -> Bool { lastFrames[key(w)] != nil }
     func lastAppliedFrame(for w: ManagedWindow) -> CGRect? { lastApplied[key(w)] }
-    /// True while the window still sits where a snap put it (so restoring its pre-snap size makes sense).
     func isAtSnappedFrame(_ w: ManagedWindow, _ f: CGRect) -> Bool {
         guard let a = lastApplied[key(w)] else { return false }
         return Self.close(a, f)
@@ -228,7 +210,6 @@ final class WindowEngine {
         guard screens.count > 1, let i = screens.firstIndex(of: sc) else { return .noOtherDisplay }
         let dst = screens[(i + step + screens.count) % screens.count]
         let src = WindowEngine.toAX(sc.visibleFrame), tgt = WindowEngine.toAX(dst.visibleFrame)
-        // Keep the window's relative placement and scale it with the display.
         let nx = tgt.minX + (f.minX - src.minX) / src.width * tgt.width
         let ny = tgt.minY + (f.minY - src.minY) / src.height * tgt.height
         var nw = f.width / src.width * tgt.width, nh = f.height / src.height * tgt.height
@@ -239,7 +220,6 @@ final class WindowEngine {
     }
 
     private func toggleStayOnTop(_ w: ManagedWindow) {
-        // Best-effort: raise the window and keep re-raising it via a lightweight timer.
         let k = key(w)
         if floating.contains(k) { floating.remove(k) } else { floating.insert(k) }
         if !floating.isEmpty { startFloatTimer(); AXUIElementPerformAction(w.element, kAXRaiseAction as CFString) }
@@ -255,7 +235,6 @@ final class WindowEngine {
     }
     func isStayingOnTop(_ w: ManagedWindow) -> Bool { floating.contains(key(w)) }
 
-    /// Stops keeping windows on top (module turned off).
     func stopFloating() {
         floatTimer?.invalidate(); floatTimer = nil
         floating.removeAll(); floatWindows.removeAll()

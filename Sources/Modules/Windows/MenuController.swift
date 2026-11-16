@@ -1,7 +1,6 @@
 import AppKit
 import XCastKit
 
-/// The "Window Snapping" submenu in XCast's menu bar menu: every command, Ignore <app> and Settings.
 @MainActor
 final class MenuController: NSObject, NSMenuDelegate {
     private var targetWindow: ManagedWindow?
@@ -18,7 +17,6 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        // Remember what was frontmost so commands act on that window (XCast's menu doesn't activate XCast).
         targetApp = NSWorkspace.shared.frontmostApplication
         targetWindow = WindowEngine.shared.focusedWindow(of: targetApp)
         rebuild(menu)
@@ -28,7 +26,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         menu.autoenablesItems = false
         let st = Store.shared
-        if !Accessibility.trusted {
+        if !Permission.accessibility.isGranted {
             let h = NSMenuItem(title: "Not Allowed to Control Your Windows", action: nil, keyEquivalent: "")
             h.isEnabled = false
             menu.addItem(h)
@@ -37,7 +35,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         var axis = Axis.horizontal
         if let f = targetWindow?.frame { axis = WindowEngine.axis(of: WindowEngine.shared.screen(containing: f)) }
-        let hasWindow = targetWindow != nil && Accessibility.trusted
+        let hasWindow = targetWindow != nil && Permission.accessibility.isGranted
         let font = NSFont.menuFont(ofSize: 0)
         let para = NSMutableParagraphStyle()
         para.tabStops = [NSTextTab(textAlignment: .right, location: 185)]
@@ -54,7 +52,6 @@ final class MenuController: NSObject, NSMenuDelegate {
             item.image = CommandIcon.image(for: c, axis: axis)
             item.isEnabled = hasWindow
             if c.shortcutEnabled, let sc = c.shortcut {
-                // Shortcuts are drawn right-aligned in the title: as key equivalents they would only work while the menu is open.
                 let s = NSMutableAttributedString(string: c.name + "\t", attributes: [.font: font, .paragraphStyle: para])
                 s.append(NSAttributedString(string: sc.pillText, attributes: [.font: font, .paragraphStyle: para, .foregroundColor: NSColor.secondaryLabelColor]))
                 item.attributedTitle = s
