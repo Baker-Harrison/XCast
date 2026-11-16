@@ -67,7 +67,7 @@ enum Tool: String, CaseIterable, Identifiable, Sendable {
     var isTwoPoint: Bool { [.arrow, .line, .rect, .filledRect, .ellipse, .blur, .pixelate, .spotlight].contains(self) }
 }
 
-struct Annotation: Sendable {
+struct Annotation: Sendable, Equatable {
     var tool: Tool
     var start: CGPoint
     var end: CGPoint

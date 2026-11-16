@@ -10,13 +10,16 @@ struct LauncherView: View {
             if let editor = viewModel.currentScreen.hostedEditor {
                 EditorContainer(editor: editor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
                 Divider().opacity(0.6)
                 EditorFooterView(viewModel: viewModel, editor: editor)
             } else {
                 searchBar
+                    .transition(.opacity)
                 Divider().opacity(0.6)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
                 if let toast = viewModel.toast {
                     Divider().opacity(0.6)
                     ToastBar(toast: toast)
@@ -44,9 +47,10 @@ struct LauncherView: View {
         }
         .animation(.easeOut(duration: 0.12), value: viewModel.isActionPanelOpen)
         .animation(.easeOut(duration: 0.12), value: viewModel.isPreviewOpen)
+        .animation(.easeOut(duration: LauncherWindowController.resizeDuration), value: viewModel.isEditing)
+        .animation(.easeOut(duration: 0.12), value: viewModel.currentScreen.hostedEditor?.isConfirmingDiscard)
     }
 
-    // MARK: - Search bar
 
     private var searchBar: some View {
         HStack(spacing: 10) {
@@ -88,7 +92,6 @@ struct LauncherView: View {
         .frame(height: 58)
     }
 
-    // MARK: - Content
 
     @ViewBuilder
     private var content: some View {
@@ -116,7 +119,7 @@ struct LauncherView: View {
                 ResultListView(viewModel: viewModel)
                     .frame(width: 300)
                 Divider().opacity(0.6)
-                DetailPaneView(item: viewModel.selectedItem)
+                SelectedDetailPane(viewModel: viewModel)
             }
         } else {
             ResultListView(viewModel: viewModel)
@@ -124,14 +127,45 @@ struct LauncherView: View {
     }
 }
 
-// MARK: - Result list
+struct SelectedDetailPane: View {
+    let viewModel: LauncherViewModel
+    @ObservedObject private var selection: SelectionState
+
+    init(viewModel: LauncherViewModel) {
+        self.viewModel = viewModel
+        selection = viewModel.selection
+    }
+
+    var body: some View {
+        DetailPaneView(item: viewModel.selectedItem)
+    }
+}
+
+struct SelectableRow<Content: View>: View {
+    @ObservedObject private var selection: SelectionState
+    let itemID: String
+    let content: (Bool) -> Content
+
+    init(selection: SelectionState, itemID: String, @ViewBuilder content: @escaping (Bool) -> Content) {
+        self.selection = selection
+        self.itemID = itemID
+        self.content = content
+    }
+
+    var body: some View {
+        content(selection.id == itemID)
+    }
+}
+
 
 struct ResultListView: View {
     @ObservedObject var viewModel: LauncherViewModel
+    @State private var scroller = RowScroller()
+
+    private var compact: Bool { viewModel.currentScreen.showsDetailPane }
 
     var body: some View {
-        let selectedRowID = viewModel.selectedItem?.id
-        return ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(viewModel.sections) { section in
@@ -140,22 +174,19 @@ struct ResultListView: View {
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
+                                .frame(height: ListMetrics.headerHeight, alignment: .bottomLeading)
                                 .padding(.horizontal, 10)
-                                .padding(.top, 10)
-                                .padding(.bottom, 4)
                         }
                         ForEach(section.items) { item in
-                            ResultRow(item: item,
-                                      isSelected: item.id == selectedRowID,
-                                      compact: viewModel.currentScreen.showsDetailPane)
+                            SelectableRow(selection: viewModel.selection, itemID: item.id) { isSelected in
+                                ResultRow(item: item, isSelected: isSelected, compact: compact)
+                            }
                                 .id(item.id)
                                 .contentShape(Rectangle())
                                 .onDrag { FileDrag.provider(item.filePath) }
                                 .onContinuousHover { phase in
                                     if case .active = phase { viewModel.hover(item) }
                                 }
-                                // A single tap gesture: pairing it with a double-tap one made every
-                                // click wait out the double-click interval.
                                 .onTapGesture { viewModel.click(item) }
                                 .contextMenu {
                                     ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
@@ -170,82 +201,134 @@ struct ResultListView: View {
                         }
                     }
                 }
+                .background(RowScrollerAnchor(scroller: scroller))
                 .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+                .padding(.vertical, ListMetrics.verticalPadding)
             }
-            .onChange(of: viewModel.selectedID) { _, id in
-                // Only keyboard moves scroll; a row picked with the mouse is already in view.
+            .onReceive(viewModel.selection.$id.dropFirst()) { id in
                 guard let id, !viewModel.consumeMouseSelection() else { return }
+                let isFirst = viewModel.sections.first?.items.first?.id == id
+                let frame = ListMetrics.frame(of: id, in: viewModel.sections, compact: viewModel.currentScreen.showsDetailPane)
+                if let frame, scroller.reveal(frame, contentHeight: ListMetrics.contentHeight(of: viewModel.sections, compact: viewModel.currentScreen.showsDetailPane), margin: ListMetrics.verticalPadding, toTop: isFirst, animated: false) { return }
                 proxy.scrollTo(id)
             }
         }
     }
 }
 
-// MARK: - Result grid
+
+enum GridEntry: Identifiable {
+    case header(id: String, title: String, count: Int)
+    case tiles(id: String, items: [ResultItem])
+
+    var id: String {
+        switch self {
+        case .header(let id, _, _), .tiles(let id, _): return id
+        }
+    }
+
+    static func entries(for sections: [ResultSection], columns: Int) -> [GridEntry] {
+        var entries: [GridEntry] = []
+        for section in sections {
+            if let title = section.title {
+                entries.append(.header(id: "header:\(section.id)", title: title, count: section.items.count))
+            }
+            for start in stride(from: 0, to: section.items.count, by: columns) {
+                let items = Array(section.items[start..<min(start + columns, section.items.count)])
+                entries.append(.tiles(id: "tiles:\(items[0].id)", items: items))
+            }
+        }
+        return entries
+    }
+
+    static func entryIDsByItem(_ entries: [GridEntry]) -> [String: String] {
+        var map: [String: String] = [:]
+        for entry in entries {
+            if case .tiles(let id, let items) = entry {
+                for item in items { map[item.id] = id }
+            }
+        }
+        return map
+    }
+}
 
 struct ResultGridView: View {
     @ObservedObject var viewModel: LauncherViewModel
     let columns: Int
+    @State private var scroller = RowScroller()
 
     var body: some View {
-        let selectedTileID = viewModel.selectedItem?.id
+        let entries = GridEntry.entries(for: viewModel.sections, columns: columns)
+        let entryIDs = GridEntry.entryIDsByItem(entries)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(viewModel.sections) { section in
-                        if let title = section.title {
+                LazyVStack(alignment: .leading, spacing: GridMetrics.spacing) {
+                    ForEach(entries) { entry in
+                        switch entry {
+                        case .header(_, let title, let count):
                             HStack(alignment: .firstTextBaseline) {
                                 Text(title)
                                     .font(.system(size: 12, weight: .semibold))
-                                Text("\(section.items.count)")
+                                Text("\(count)")
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(.tertiary)
                             }
+                            .frame(height: GridMetrics.headerHeight, alignment: .leading)
                             .padding(.horizontal, 6)
-                            .padding(.top, 12)
-                            .padding(.bottom, 6)
-                        }
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns),
-                                  alignment: .leading, spacing: 10) {
-                            ForEach(section.items) { item in
-                                GridTile(item: item, isSelected: item.id == selectedTileID) { action in
-                                    viewModel.select(item)
-                                    viewModel.perform(action, on: item)
+                        case .tiles(_, let items):
+                            HStack(alignment: .top, spacing: 10) {
+                                ForEach(items) { item in
+                                    tile(item)
                                 }
-                                    .id(item.id)
-                                    .contentShape(Rectangle())
-                                    .onDrag { FileDrag.provider(item.filePath) }
-                                    .onContinuousHover { phase in
-                                        if case .active = phase { viewModel.hover(item) }
-                                    }
-                                    .onTapGesture { viewModel.click(item) }
-                                    .contextMenu {
-                                        ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
-                                            Button(role: action.isDestructive ? .destructive : nil) {
-                                                viewModel.select(item)
-                                                viewModel.perform(action, on: item)
-                                            } label: {
-                                                Label(action.title, systemImage: action.symbol)
-                                            }
-                                        }
-                                    }
+                                ForEach(items.count..<columns, id: \.self) { _ in
+                                    Color.clear.frame(maxWidth: .infinity)
+                                }
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 12)
+                .background(RowScrollerAnchor(scroller: scroller))
+                .padding(.horizontal, GridMetrics.horizontalPadding)
+                .padding(.vertical, GridMetrics.verticalPadding)
             }
-            .onChange(of: viewModel.selectedID) { _, id in
-                guard let id, !viewModel.consumeMouseSelection() else { return }
-                withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id) }
+            .onReceive(viewModel.selection.$id.dropFirst()) { id in
+                guard let id, let entryID = entryIDs[id], !viewModel.consumeMouseSelection() else { return }
+                let isFirst = viewModel.sections.first?.items.first?.id == id
+                if let width = scroller.scrollView?.contentView.bounds.width,
+                   let frame = GridMetrics.frame(of: id, in: viewModel.sections, columns: columns, width: width),
+                   scroller.reveal(frame, contentHeight: GridMetrics.contentHeight(of: viewModel.sections, columns: columns, width: width), margin: GridMetrics.spacing, toTop: isFirst, animated: true) { return }
+                withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(entryID) }
+            }
+        }
+    }
+
+    private func tile(_ item: ResultItem) -> some View {
+        SelectableRow(selection: viewModel.selection, itemID: item.id) { isSelected in
+            GridTile(item: item, isSelected: isSelected) { action in
+                viewModel.select(item)
+                viewModel.perform(action, on: item)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onDrag { FileDrag.provider(item.filePath) }
+        .onContinuousHover { phase in
+            if case .active = phase { viewModel.hover(item) }
+        }
+        .onTapGesture { viewModel.click(item) }
+        .contextMenu {
+            ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
+                Button(role: action.isDestructive ? .destructive : nil) {
+                    viewModel.select(item)
+                    viewModel.perform(action, on: item)
+                } label: {
+                    Label(action.title, systemImage: action.symbol)
+                }
             }
         }
     }
 }
 
-/// Drags an item's file out of the launcher (into Claude Code, Finder, Messages…).
 enum FileDrag {
     static func provider(_ path: String?) -> NSItemProvider {
         guard let path, FileManager.default.fileExists(atPath: path) else { return NSItemProvider() }
@@ -256,8 +339,6 @@ enum FileDrag {
     }
 }
 
-/// A grid tile: the item's preview filling the tile, an optional badge, quick buttons on hover,
-/// then its title and subtitle.
 struct GridTile: View {
     let item: ResultItem
     let isSelected: Bool
@@ -265,7 +346,7 @@ struct GridTile: View {
     @State private var hovering = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: GridMetrics.captionSpacing) {
             ZStack {
                 Rectangle().fill(Color.black.opacity(0.28))
                 if let path = item.filePath {
@@ -274,7 +355,7 @@ struct GridTile: View {
                     IconView(icon: item.icon, size: 48)
                 }
             }
-            .aspectRatio(16.0 / 10.0, contentMode: .fit)
+            .aspectRatio(GridMetrics.previewAspectRatio, contentMode: .fit)
             .overlay(alignment: .topTrailing) {
                 if let badge = item.badge {
                     Text(badge)
@@ -321,9 +402,10 @@ struct GridTile: View {
                         .lineLimit(1)
                 }
             }
+            .frame(height: GridMetrics.captionHeight, alignment: .topLeading)
             .padding(.horizontal, 3)
         }
-        .padding(5)
+        .padding(GridMetrics.tilePadding)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
@@ -332,8 +414,6 @@ struct GridTile: View {
     }
 }
 
-/// Space / ⌘Y: the selected file nearly full size over the launcher. Arrow keys keep moving
-/// the selection underneath, so you can flip through captures.
 struct QuickLookOverlay: View {
     let item: ResultItem
     let path: String
@@ -417,7 +497,6 @@ struct ResultRow: View {
     }
 }
 
-/// The calculator result: expression → answer, big enough to spot at a glance.
 struct CalculationCard: View {
     let expression: String
     let result: String
@@ -472,7 +551,6 @@ struct CalculationCard: View {
     }
 }
 
-/// One headline number from a module (System Monitor's CPU, battery…).
 struct MetricCard: View {
     let value: String
     let caption: String
@@ -553,7 +631,6 @@ struct IconView: View {
     }
 }
 
-// MARK: - Detail pane
 
 struct DetailPaneView: View {
     let item: ResultItem?
@@ -597,7 +674,6 @@ struct DetailPaneView: View {
     }
 }
 
-// MARK: - Action panel
 
 struct ActionPanelView: View {
     let item: ResultItem
@@ -674,7 +750,6 @@ struct KeyCap: View {
     }
 }
 
-// MARK: - Toast
 
 struct ToastBar: View {
     let toast: Toast

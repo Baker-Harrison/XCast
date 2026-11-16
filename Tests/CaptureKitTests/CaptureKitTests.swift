@@ -31,6 +31,45 @@ final class CaptureKitTests: XCTestCase {
         XCTAssertTrue(text.contains("42"), text)
     }
 
+    private func annotation(at x: CGFloat) -> Annotation {
+        Annotation(tool: .rect, start: CGPoint(x: x, y: 10), end: CGPoint(x: x + 40, y: 50), color: .systemRed, lineWidth: 4)
+    }
+
+    func testFreshCanvasIsClean() {
+        let canvas = CanvasView(image: sampleImage(), scale: 2, model: EditorModel())
+        XCTAssertFalse(canvas.dirty)
+    }
+
+    func testAddingAnnotationMakesCanvasDirtyAndSavingCleansIt() {
+        let canvas = CanvasView(image: sampleImage(), scale: 2, model: EditorModel())
+        canvas.pushUndo()
+        canvas.state.annotations.append(annotation(at: 20))
+        XCTAssertTrue(canvas.dirty)
+        canvas.markClean()
+        XCTAssertFalse(canvas.dirty)
+    }
+
+    func testUndoingBackToTheSavedStateIsClean() {
+        let canvas = CanvasView(image: sampleImage(), scale: 2, model: EditorModel())
+        canvas.pushUndo()
+        canvas.state.annotations.append(annotation(at: 20))
+        canvas.undo()
+        XCTAssertFalse(canvas.dirty)
+    }
+
+    func testRecordingUndoWithoutChangingAnythingStaysClean() {
+        let canvas = CanvasView(image: sampleImage(), scale: 2, model: EditorModel())
+        canvas.pushUndo()
+        XCTAssertFalse(canvas.dirty)
+    }
+
+    func testChangingTheBackgroundMakesCanvasDirty() {
+        let model = EditorModel()
+        let canvas = CanvasView(image: sampleImage(), scale: 2, model: model)
+        model.bg.enabled = true
+        XCTAssertTrue(canvas.dirty)
+    }
+
     func testRendersEveryAnnotationTool() {
         let base = sampleImage()
         let model = EditorModel()
