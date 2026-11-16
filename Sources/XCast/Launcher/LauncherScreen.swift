@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import XCastKit
 
 /// A page in the launcher's navigation stack. The root search is one; Clipboard
 /// History, Snippets, Emoji, File Search etc. are pushed on top of it.
@@ -15,6 +16,8 @@ protocol LauncherScreen: AnyObject {
     var fullText: String? { get }
     /// Shows a spinner in the search bar.
     var isLoading: Bool { get }
+    var hostedEditor: HostedEditor? { get }
+    var closesLauncherOnExit: Bool { get }
     /// Called by async screens when their content changes.
     var onUpdate: (() -> Void)? { get set }
 
@@ -28,6 +31,8 @@ extension LauncherScreen {
     var layout: ResultLayout { .list }
     var fullText: String? { nil }
     var isLoading: Bool { false }
+    var hostedEditor: HostedEditor? { nil }
+    var closesLauncherOnExit: Bool { false }
     func didAppear() {}
     func didDisappear() {}
 }

@@ -22,12 +22,14 @@ final class LauncherViewModel: ObservableObject {
     @Published var actionPanelIndex = 0
     @Published private(set) var stack: [LauncherScreen] = []
     @Published private(set) var toast: Toast?
+    @Published private(set) var contentSize = LauncherWindowController.size
 
     weak var controller: LauncherWindowController?
     let environment: AppEnvironment
 
     private var items: [ResultItem] = []
     private var savedQueries: [String] = []
+    private var savedSelections: [String?] = []
     private var toastWorkItem: DispatchWorkItem?
     /// Ticks while the launcher is open, so live cards (timers, stats) stay current.
     private var liveTimer: Timer?
@@ -45,6 +47,7 @@ final class LauncherViewModel: ObservableObject {
 
     var currentScreen: LauncherScreen { stack[stack.count - 1] }
     var isAtRoot: Bool { stack.count == 1 }
+    var isEditing: Bool { currentScreen.hostedEditor != nil }
     var selectedItem: ResultItem? { items.first { $0.id == selectedID } ?? items.first }
     var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
     var previousApp: NSRunningApplication? { controller?.previousApp }
@@ -75,12 +78,14 @@ final class LauncherViewModel: ObservableObject {
     func push(_ screen: LauncherScreen) {
         closeActionPanel()
         savedQueries.append(query)
+        savedSelections.append(selectedID)
         stack.append(screen)
         attach(screen)
         screen.didAppear()
         setQuerySilently("")
         reload(resetSelection: true)
-        controller?.focusSearchField()
+        syncContentSize()
+        controller?.focusContent()
     }
 
     /// Replaces the top screen (used when one screen leads to another, e.g. running a script).
@@ -92,6 +97,8 @@ final class LauncherViewModel: ObservableObject {
         screen.didAppear()
         setQuerySilently("")
         reload(resetSelection: true)
+        syncContentSize()
+        controller?.focusContent()
     }
 
     func pop() {
@@ -102,7 +109,30 @@ final class LauncherViewModel: ObservableObject {
         top.didDisappear()
         top.onUpdate = nil
         setQuerySilently(savedQueries.popLast() ?? "")
+        let restoredSelection = savedSelections.popLast() ?? nil
         reload(resetSelection: true)
+        if let restoredSelection, items.contains(where: { $0.id == restoredSelection }) {
+            selectedID = restoredSelection
+        }
+        syncContentSize()
+        controller?.focusContent()
+    }
+
+    private func syncContentSize() {
+        let size = currentScreen.hostedEditor?.preferredSize ?? LauncherWindowController.size
+        guard size != contentSize else { return }
+        contentSize = size
+        controller?.resize(to: size)
+    }
+
+    func exitEditor() {
+        guard let editor = currentScreen.hostedEditor, !editor.handleEscape() else { return }
+        if currentScreen.closesLauncherOnExit { close() } else { pop() }
+    }
+
+    func dismiss(_ editor: HostedEditor) {
+        guard currentScreen.hostedEditor === editor else { return }
+        if currentScreen.closesLauncherOnExit { close() } else { pop() }
     }
 
     func popToRoot() {
@@ -345,6 +375,12 @@ final class LauncherViewModel: ObservableObject {
         let flags = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)
         let keyCode = Int(event.keyCode)
         let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+        if let editor = currentScreen.hostedEditor {
+            if keyCode == kVK_Escape { exitEditor(); return true }
+            if keyCode == kVK_ANSI_W && flags == .command { exitEditor(); return true }
+            return editor.handleKey(event)
+        }
 
         // Quick Look: Space (with nothing typed) or ⌘Y, like Finder.
         if !isActionPanelOpen, selectedItem?.filePath != nil || isPreviewOpen {

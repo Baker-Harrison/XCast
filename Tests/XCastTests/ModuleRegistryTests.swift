@@ -11,6 +11,8 @@ struct ModuleRegistryTests {
         func openPermissions() {}
         func showHUD(_ message: String, symbol: String) {}
         func showLauncher() {}
+        func presentEditor(_ editor: HostedEditor) {}
+        func dismissEditor(_ editor: HostedEditor) {}
         func previousApp() -> NSRunningApplication? { nil }
         func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) {}
         func isMenuBarStatusVisible(_ moduleID: String) -> Bool { false }

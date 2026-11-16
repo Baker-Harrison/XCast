@@ -54,7 +54,7 @@ public final class CaptureModule: XCastModule {
         AllInOne.close()
         QuickAccess.shared.closeAll()
         PinWindow.all.forEach { $0.closePin() }
-        Annotator.windows.forEach { $0.close() }
+        Annotator.closeAll()
         VideoEditor.windows.forEach { $0.close() }
         HistoryWindow.window?.close()
         if DesktopIcons.shared.hidden { DesktopIcons.shared.show() }
@@ -259,7 +259,7 @@ public final class CaptureModule: XCastModule {
                                  subtitle: [size, Self.fileSize(file), kind].compactMap { $0 }.joined(separator: " · "),
                                  symbol: Self.kindSymbol(item.kind), color: color,
                                  keywords: keywords,
-                                 action: .run { Self.open(id); return nil },
+                                 action: item.kind == .image ? .runInLauncher { Self.open(id); return nil } : .run { Self.open(id); return nil },
                                  extraActions: extras, previewPath: file.path,
                                  section: Self.sectionTitle(item.date, now: now, cal: cal),
                                  badge: item.kind == .image ? nil : kind.uppercased(),

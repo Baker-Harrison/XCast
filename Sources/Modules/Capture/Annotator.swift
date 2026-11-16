@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Combine
+import XCastKit
 
 @MainActor
 final class EditorModel: ObservableObject {
@@ -77,6 +78,22 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    var isEditingText: Bool { textField != nil }
+
+    func cancelCurrentInteraction() -> Bool {
+        if model.tool == .crop {
+            pendingCrop = nil
+            model.cropPending = false
+            model.tool = .select
+            return true
+        }
+        if selectedIndex != nil {
+            selectedIndex = nil
+            return true
+        }
+        return false
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
@@ -584,9 +601,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
                 selectedIndex = nil
             }
         case 53:
-            if model.tool == .crop { pendingCrop = nil; model.cropPending = false; model.tool = .select }
-            else if selectedIndex != nil { selectedIndex = nil }
-            else { window?.performClose(nil) }
+            _ = cancelCurrentInteraction()
         case 36, 76:
             if model.tool == .crop { applyCrop() }
         case 123, 124, 125, 126:
@@ -650,30 +665,25 @@ final class CanvasOverlay: NSView {
     }
 }
 
-// MARK: - Window
-
-final class EditorWindow: NSWindow, NSWindowDelegate {
+@MainActor
+final class EditorSession {
     let model = EditorModel()
-    var canvas: CanvasView!
+    let canvas: CanvasView
     var item: CaptureItem?
     var fileURL: URL?
+    private(set) var hosted: HostedEditor!
+    private var discardArmed = false
 
     init(image: CGImage, item: CaptureItem?, fileURL: URL?) {
         self.item = item
         self.fileURL = fileURL
         let scale = CGFloat(item?.scale ?? Double(NSScreen.main?.backingScaleFactor ?? 2))
-        let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        let pts = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
-        let w = min(max(pts.width + 80, 1040), vf.width * 0.95)
-        let h = min(max(pts.height + 140, 520), vf.height * 0.9)
-        super.init(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        title = "Annotate"
-        isReleasedWhenClosed = false
-        delegate = self
-        minSize = NSSize(width: 1000, height: 400)
-
+        let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let points = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+        let size = CGSize(width: min(max(points.width + 80, 1040), visible.width * 0.95),
+                          height: min(max(points.height + 150, 600), visible.height * 0.9))
         canvas = CanvasView(image: image, scale: scale, model: model)
-        let toolbar = NSHostingView(rootView: EditorToolbar(model: model, window: self))
+        let toolbar = NSHostingView(rootView: EditorToolbar(model: model, session: self))
         let container = NSView()
         toolbar.translatesAutoresizingMaskIntoConstraints = false
         canvas.translatesAutoresizingMaskIntoConstraints = false
@@ -683,29 +693,58 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
             toolbar.topAnchor.constraint(equalTo: container.topAnchor),
             toolbar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: 50),
+            toolbar.heightAnchor.constraint(equalToConstant: EditorToolbar.height),
             canvas.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
             canvas.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             canvas.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             canvas.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
-        contentView = container
-        center()
-        makeFirstResponder(canvas)
+        hosted = HostedEditor(
+            title: "Annotate",
+            preferredSize: size,
+            contentView: container,
+            footerHints: [
+                .init(keys: "⌘S", label: "Save"),
+                .init(keys: "⌘C", label: "Copy"),
+                .init(keys: "⌘P", label: "Pin"),
+                .init(keys: "⌘Z", label: "Undo"),
+            ],
+            focus: { [weak self] in self?.focusCanvas() },
+            handleKey: { [weak self] event in self?.handleKey(event) ?? false },
+            handleEscape: { [weak self] in self?.handleEscape() ?? false },
+            didClose: { [weak self] in self.map { Annotator.sessionClosed($0) } })
     }
 
-    override func performKeyEquivalent(with e: NSEvent) -> Bool {
-        guard e.modifierFlags.contains(.command) else { return super.performKeyEquivalent(with: e) }
+    private func focusCanvas() {
+        canvas.window?.makeFirstResponder(canvas)
+    }
+
+    func handleEscape() -> Bool {
+        if canvas.isEditingText {
+            canvas.commitText()
+            return true
+        }
+        if canvas.cancelCurrentInteraction() { return true }
+        if canvas.dirty && !discardArmed {
+            discardArmed = true
+            Toast.show("Unsaved changes: ⌘S saves, Esc again discards", symbol: "exclamationmark.circle")
+            return true
+        }
+        return false
+    }
+
+    func handleKey(_ e: NSEvent) -> Bool {
+        discardArmed = false
+        guard e.modifierFlags.contains(.command) else { return false }
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
         let shift = e.modifierFlags.contains(.shift)
-        if firstResponder is NSTextView, ["c", "v", "x", "a"].contains(c) { return super.performKeyEquivalent(with: e) }
+        if canvas.isEditingText, ["c", "v", "x", "a", "z"].contains(c) { return false }
         switch c {
         case "z": shift ? canvas.redo() : canvas.undo(); return true
         case "c": copyImage(); return true
         case "s": shift ? saveAs() : save(); return true
-        case "w": performClose(nil); return true
         case "p": pin(); return true
-        default: return super.performKeyEquivalent(with: e)
+        default: return false
         }
     }
 
@@ -745,6 +784,7 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
             item = it2
             Toast.show("Saved")
         }
+        discardArmed = false
         canvas.markClean()
     }
 
@@ -754,11 +794,16 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
         p.allowedContentTypes = ImageFormat.allCases.map(\.utType)
         p.nameFieldStringValue = FileNamer.name() + "." + Prefs.imageFormat.ext
         p.directoryURL = Prefs.saveDirectory
-        p.beginSheetModal(for: self) { [weak self] r in
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard r == .OK, let u = p.url else { return }
             let fmt = ImageFormat(rawValue: u.pathExtension.lowercased()) ?? (u.pathExtension.lowercased() == "jpeg" ? .jpg : .png)
             try? ImageExport.write(img, to: u, format: fmt)
             self?.canvas.markClean()
+        }
+        if let window = canvas.window {
+            p.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(p.runModal())
         }
     }
 
@@ -770,85 +815,59 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
         try? ImageExport.write(img, to: u, format: Prefs.imageFormat)
         return u
     }
-
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        canvas.commitText()
-        guard canvas.dirty else { return true }
-        let a = NSAlert()
-        a.messageText = "Save changes to this screenshot?"
-        a.addButton(withTitle: "Save")
-        a.addButton(withTitle: "Discard")
-        a.addButton(withTitle: "Cancel")
-        switch a.runModal() {
-        case .alertFirstButtonReturn: save(); return true
-        case .alertSecondButtonReturn: return true
-        default: return false
-        }
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        Annotator.windows.removeAll { $0 === self }
-        Annotator.updateActivation()
-    }
 }
 
 @MainActor
 enum Annotator {
-    static var windows: [EditorWindow] = []
+    private(set) static var sessions: [EditorSession] = []
 
     static func open(image: CGImage, item: CaptureItem?, fileURL: URL? = nil) {
-        let w = EditorWindow(image: image, item: item, fileURL: fileURL)
-        windows.append(w)
-        updateActivation()
-        w.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        let session = EditorSession(image: image, item: item, fileURL: fileURL)
+        sessions.append(session)
+        XCastHost.presentEditor(session.hosted)
     }
 
-    /// The standalone app showed a Dock icon while editors were open. XCast owns the
-    /// activation policy, so editors are ordinary windows of the accessory app.
+    static func closeAll() {
+        for session in sessions { XCastHost.dismissEditor(session.hosted) }
+    }
+
+    fileprivate static func sessionClosed(_ session: EditorSession) {
+        sessions.removeAll { $0 === session }
+    }
+
     static func updateActivation() {}
 }
 
-// MARK: - Toolbar
-
 struct EditorToolbar: View {
+    static let height: CGFloat = 52
+
     @ObservedObject var model: EditorModel
-    weak var window: EditorWindow?
+    let session: EditorSession
     @State private var showColors = false
     @State private var showBG = false
     @State private var showWidth = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(Tool.allCases) { t in
-                Button { model.tool = t } label: {
-                    Image(systemName: t.symbol)
-                        .font(.system(size: 14, weight: .medium))
-                        .frame(width: 30, height: 30)
-                        .foregroundStyle(model.tool == t ? Color.white : Color.primary)
-                        .background(RoundedRectangle(cornerRadius: 7).fill(model.tool == t ? Color.accentColor : Color.clear))
-                        .contentShape(Rectangle())
+        HStack(spacing: 10) {
+            HStack(spacing: 2) {
+                ForEach(Tool.allCases) { t in
+                    ToolButton(tool: t, isSelected: model.tool == t) { model.tool = t }
                 }
-                .buttonStyle(.plain)
-                .help(t.title)
             }
-            Divider().frame(height: 24).padding(.horizontal, 4)
+            .padding(3)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)))
 
-            Button { showColors.toggle() } label: {
-                Circle().fill(Color(nsColor: model.color)).frame(width: 20, height: 20)
-                    .overlay(Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1))
-                    .frame(width: 30, height: 30).contentShape(Rectangle())
+            HStack(spacing: 2) {
+                IconButton(help: "Color", action: { showColors.toggle() }) {
+                    Circle().fill(Color(nsColor: model.color)).frame(width: 18, height: 18)
+                        .overlay(Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1))
+                }
+                .popover(isPresented: $showColors) { ColorPalette(model: model) }
+                IconButton(help: "Stroke & text size", action: { showWidth.toggle() }) {
+                    Image(systemName: "lineweight")
+                }
+                .popover(isPresented: $showWidth) { SizePopover(model: model) }
             }
-            .buttonStyle(.plain)
-            .help("Color")
-            .popover(isPresented: $showColors) { ColorPalette(model: model) }
-
-            Button { showWidth.toggle() } label: {
-                Image(systemName: "lineweight").frame(width: 30, height: 30).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Stroke & text size")
-            .popover(isPresented: $showWidth) { SizePopover(model: model) }
 
             if model.cropPending {
                 Button("Reset") { model.canvas?.resetCrop() }
@@ -857,34 +876,76 @@ struct EditorToolbar: View {
 
             Spacer(minLength: 8)
 
-            Button { model.canvas?.undo() } label: { Image(systemName: "arrow.uturn.backward") }
-                .disabled(!model.canUndo).help("Undo ⌘Z")
-            Button { model.canvas?.redo() } label: { Image(systemName: "arrow.uturn.forward") }
-                .disabled(!model.canRedo).help("Redo ⇧⌘Z")
-
-            Button { showBG.toggle() } label: {
-                Image(systemName: model.bg.enabled ? "photo.artframe.circle.fill" : "photo.artframe")
-            }
-            .help("Background")
-            .popover(isPresented: $showBG) { BackgroundPopover(model: model) }
-
-            Image(systemName: "hand.draw")
-                .frame(width: 30, height: 26)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.15)))
-                .help("Drag the image into another app")
-                .onDrag {
-                    if let u = window?.dragFileURL() { return NSItemProvider(contentsOf: u) ?? NSItemProvider() }
-                    return NSItemProvider()
+            HStack(spacing: 2) {
+                IconButton(help: "Undo ⌘Z", action: { model.canvas?.undo() }) { Image(systemName: "arrow.uturn.backward") }
+                    .disabled(!model.canUndo)
+                IconButton(help: "Redo ⇧⌘Z", action: { model.canvas?.redo() }) { Image(systemName: "arrow.uturn.forward") }
+                    .disabled(!model.canRedo)
+                IconButton(help: "Background", isActive: model.bg.enabled, action: { showBG.toggle() }) {
+                    Image(systemName: model.bg.enabled ? "photo.artframe.circle.fill" : "photo.artframe")
                 }
-            Button { window?.pin() } label: { Image(systemName: "pin") }.help("Pin to screen ⌘P")
-            Button("Copy") { window?.copyImage() }.help("⌘C")
-            Button("Save") { window?.save() }.help("⌘S · Save As ⇧⌘S")
+                .popover(isPresented: $showBG) { BackgroundPopover(model: model) }
+                Image(systemName: "hand.draw")
+                    .frame(width: 30, height: 30)
+                    .help("Drag the image into another app")
+                    .onDrag {
+                        if let u = session.dragFileURL() { return NSItemProvider(contentsOf: u) ?? NSItemProvider() }
+                        return NSItemProvider()
+                    }
+                IconButton(help: "Pin to screen ⌘P", action: { session.pin() }) { Image(systemName: "pin") }
+            }
+
+            Button("Copy") { session.copyImage() }.help("⌘C")
+            Button("Save") { session.save() }.help("⌘S · Save As ⇧⌘S")
                 .buttonStyle(.borderedProminent)
-                .fixedSize()
         }
-        .padding(.horizontal, 10)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.bar)
+        .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+    }
+}
+
+struct ToolButton: View {
+    let tool: Tool
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: tool.symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 28, height: 28)
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 8)
+                    .fill(isSelected ? Color.accentColor : hovering ? Color.primary.opacity(0.08) : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(tool.title)
+    }
+}
+
+struct IconButton<Label: View>: View {
+    let help: String
+    var isActive = false
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            label()
+                .frame(width: 30, height: 30)
+                .foregroundStyle(isActive ? Color.accentColor : Color.primary)
+                .background(RoundedRectangle(cornerRadius: 8).fill(hovering ? Color.primary.opacity(0.08) : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(help)
     }
 }
 

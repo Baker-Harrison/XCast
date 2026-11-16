@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
 
     func showHUD(_ message: String, symbol: String) { HUD.show(message, symbol: symbol) }
     func showLauncher() { launcher.show() }
+    func presentEditor(_ editor: HostedEditor) { launcher.present(editor) }
+    func dismissEditor(_ editor: HostedEditor) { launcher.dismiss(editor) }
     func previousApp() -> NSRunningApplication? { launcher.previousApp ?? NSWorkspace.shared.frontmostApplication }
     func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) { menuBar.set(status, for: moduleID) }
     func isMenuBarStatusVisible(_ moduleID: String) -> Bool { menuBar.visibleStatusID == moduleID }

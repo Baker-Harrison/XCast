@@ -1,19 +1,27 @@
 import AppKit
 import SwiftUI
+import XCastKit
 
 struct LauncherView: View {
     @ObservedObject var viewModel: LauncherViewModel
 
     var body: some View {
         VStack(spacing: 0) {
-            searchBar
-            Divider().opacity(0.6)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider().opacity(0.6)
-            FooterView(viewModel: viewModel)
+            if let editor = viewModel.currentScreen.hostedEditor {
+                EditorContainer(editor: editor)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider().opacity(0.6)
+                EditorFooterView(viewModel: viewModel, editor: editor)
+            } else {
+                searchBar
+                Divider().opacity(0.6)
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider().opacity(0.6)
+                FooterView(viewModel: viewModel)
+            }
         }
-        .frame(width: LauncherWindowController.size.width, height: LauncherWindowController.size.height)
+        .frame(width: viewModel.contentSize.width, height: viewModel.contentSize.height)
         .overlay(alignment: .bottomTrailing) {
             if viewModel.isActionPanelOpen, let item = viewModel.selectedItem {
                 ActionPanelView(item: item, selectedIndex: viewModel.actionPanelIndex,

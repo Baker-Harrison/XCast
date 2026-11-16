@@ -52,6 +52,7 @@ public struct ModuleCommand {
     public enum Action {
         /// Closes the launcher, then runs. A returned message is shown as a HUD.
         case run(@MainActor () -> String?)
+        case runInLauncher(@MainActor () -> String?)
         /// Opens a searchable list of more commands.
         case list(title: String, placeholder: String, @MainActor () -> [ModuleCommand])
         /// Opens a searchable grid of large previews (`previewPath`), grouped by `section`.

@@ -120,6 +120,11 @@ enum ModuleItems {
                 let message = run()
                 if let message { HUD.show(message, symbol: symbol) }
             }
+        case .runInLauncher(let run):
+            let symbol = command.symbol
+            action = ItemAction(command.actionTitle ?? command.title, symbol: "return") { _ in
+                if let message = run() { HUD.show(message, symbol: symbol) }
+            }
         case .list(let title, let placeholder, let provider):
             action = ItemAction("Open", symbol: "arrow.right") { vm in
                 vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, provider: provider))

@@ -6,6 +6,8 @@ public protocol XCastHosting: AnyObject {
     func openPermissions()
     func showHUD(_ message: String, symbol: String)
     func showLauncher()
+    func presentEditor(_ editor: HostedEditor)
+    func dismissEditor(_ editor: HostedEditor)
     func previousApp() -> NSRunningApplication?
     func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String)
     func isMenuBarStatusVisible(_ moduleID: String) -> Bool
@@ -24,6 +26,8 @@ public enum XCastHost {
     public static func openPermissions() { current.openPermissions() }
     public static func showHUD(_ message: String, _ symbol: String) { current.showHUD(message, symbol: symbol) }
     public static func showLauncher() { current.showLauncher() }
+    public static func presentEditor(_ editor: HostedEditor) { current.presentEditor(editor) }
+    public static func dismissEditor(_ editor: HostedEditor) { current.dismissEditor(editor) }
     public static func previousApp() -> NSRunningApplication? { current.previousApp() }
     public static func setMenuBarStatus(_ moduleID: String, _ status: MenuBarStatus?) { current.setMenuBarStatus(status, for: moduleID) }
     public static func isMenuBarStatusVisible(_ moduleID: String) -> Bool { current.isMenuBarStatusVisible(moduleID) }
@@ -40,6 +44,8 @@ final class DetachedHost: XCastHosting {
     func openPermissions() {}
     func showHUD(_ message: String, symbol: String) {}
     func showLauncher() {}
+    func presentEditor(_ editor: HostedEditor) {}
+    func dismissEditor(_ editor: HostedEditor) {}
     func previousApp() -> NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
     func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) {}
     func isMenuBarStatusVisible(_ moduleID: String) -> Bool { true }
