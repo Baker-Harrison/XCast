@@ -14,7 +14,7 @@ final class Switcher {
     private var items: [Window] = []
     private var selected = 0
     private var screen: NSScreen?
-    private var showWork: DispatchWorkItem?
+    private var showWork: Task<Void, Never>?
     private var uiVisible = false
     private var search: String?
     private var consumedKeyUps = Set<UInt16>()
@@ -221,10 +221,8 @@ final class Switcher {
             return
         }
         showWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.showUI() }
-        showWork = work
         let delay = prefs.apparitionDelayMs / 1000
-        if delay <= 0 { showUI() } else { DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) }
+        if delay <= 0 { showUI() } else { showWork = MainThread.after(delay) { [weak self] in self?.showUI() } }
     }
 
     private func targetScreen() -> NSScreen? {
@@ -327,7 +325,7 @@ final class Switcher {
         let mode = prefs.cursorFollowsFocus
         if mode == .never { return }
         if mode == .differentScreen, let s = Screens.screen(forAXRect: w.frame), s == Screens.withMouse { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        MainThread.after(0.05) {
             CGWarpMouseCursorPosition(CGPoint(x: w.frame.midX, y: w.frame.midY))
         }
     }
@@ -366,7 +364,7 @@ final class Switcher {
 
     private func scheduleRefresh() {
         for delay in [0.3, 1.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            MainThread.after(delay) { [weak self] in
                 guard let self, self.isActive else { return }
                 WindowManager.shared.refreshForShow()
             }

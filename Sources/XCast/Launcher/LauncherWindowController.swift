@@ -115,14 +115,14 @@ final class LauncherWindowController: NSObject {
             return
         }
         guard remainingAttempts > 0 else { return }
-        DispatchQueue.main.async { [weak self] in
+        MainThread.next { [weak self] in
             guard let self, self.viewModel.currentScreen.hostedEditor === editor else { return }
             self.focus(editor, remainingAttempts: remainingAttempts - 1)
         }
     }
 
     func focusSearchField() {
-        DispatchQueue.main.async { [weak self] in
+        MainThread.next { [weak self] in
             guard let self, let field = self.panel.contentView?.firstDescendant(ofType: SearchTextField.self) else { return }
             self.panel.makeFirstResponder(field)
             field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.count, length: 0)

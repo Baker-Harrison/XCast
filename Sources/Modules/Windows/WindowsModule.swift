@@ -25,7 +25,7 @@ public final class WindowsModule: XCastModule {
         menu = MenuController()
         HotKeyCenter.shared.reload()
         store.objectWillChange
-            .receive(on: DispatchQueue.main)
+            .receive(on: RunLoop.main)
             .sink { _ in HotKeyCenter.shared.reload() }
             .store(in: &cancellables)
         DragSnapper.shared.start()

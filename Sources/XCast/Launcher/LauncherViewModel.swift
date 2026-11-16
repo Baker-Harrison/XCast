@@ -39,7 +39,7 @@ final class LauncherViewModel: ObservableObject {
     private var itemsByID: [String: ResultItem] = [:]
     private var savedQueries: [String] = []
     private var savedSelections: [String?] = []
-    private var toastWorkItem: DispatchWorkItem?
+    private var toastTask: Task<Void, Never>?
     private var liveTimer: Timer?
 
     init(environment: AppEnvironment) {
@@ -336,11 +336,9 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func showToast(_ message: String, style: Toast.Style = .success) {
-        toastWorkItem?.cancel()
+        toastTask?.cancel()
         toast = Toast(message: message, style: style)
-        let work = DispatchWorkItem { [weak self] in self?.toast = nil }
-        toastWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+        toastTask = MainThread.after(2.5) { [weak self] in self?.toast = nil }
     }
 
     func copy(_ text: String, message: String = "Copied to Clipboard") {

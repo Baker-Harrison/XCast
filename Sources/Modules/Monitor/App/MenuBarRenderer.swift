@@ -48,7 +48,7 @@ final class MenuBarRenderer {
             .map(\.menuBar)
             .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh(); self?.scheduleClock() } }
+            .sink { [weak self] _ in MainThread.next { self?.refresh(); self?.scheduleClock() } }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: XCastHost.menuBarVisibilityChanged)
             .sink { [weak self] _ in self?.visibilityChanged() }
@@ -62,7 +62,7 @@ final class MenuBarRenderer {
             .store(in: &cancellables)
         WeatherStore.shared.$current
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh() } }
+            .sink { [weak self] _ in MainThread.next { self?.refresh() } }
             .store(in: &cancellables)
         refresh()
     }

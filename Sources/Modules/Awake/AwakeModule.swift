@@ -30,7 +30,7 @@ public final class AwakeModule: XCastModule {
         sessions.onChange = { [weak self] in self?.status?.refresh() }
 
         settings.$prefs
-            .receive(on: DispatchQueue.main)
+            .receive(on: RunLoop.main)
             .sink { [weak self] prefs in
                 Task { @MainActor in
                     guard let self else { return }

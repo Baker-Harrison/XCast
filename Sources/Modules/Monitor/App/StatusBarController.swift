@@ -13,7 +13,7 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
     }
 
     private var panel: Panel?
-    private var teardown: DispatchWorkItem?
+    private var teardown: Task<Void, Never>?
     private var topLeft: NSPoint?
     private let makeContent: () -> AnyView
 
@@ -99,14 +99,12 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
 
     private func scheduleTeardown() {
         teardown?.cancel()
-        let work = DispatchWorkItem { [weak self] in
+        teardown = MainThread.after(Self.teardownDelay) { [weak self] in
             guard let self, let panel = self.panel, !panel.isVisible else { return }
             self.teardown = nil
             panel.contentViewController = nil
             Monitor.shared.releaseDropdownData()
         }
-        teardown = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.teardownDelay, execute: work)
     }
 }
 

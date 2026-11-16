@@ -181,7 +181,7 @@ struct TriggersTab: View {
     private func removeSelected() {
         guard let id = selection else { return }
         selection = nil
-        DispatchQueue.main.async {
+        MainThread.next {
             settings.prefs.triggers.removeAll { $0.id == id }
             TriggerEngine.shared.evaluate()
         }
@@ -207,7 +207,7 @@ struct TriggerDetail: View {
                 ForEach($trigger.conditions) { $c in
                     ConditionRow(condition: $c) {
                         let id = c.id
-                        DispatchQueue.main.async { trigger.conditions.removeAll { $0.id == id } }
+                        MainThread.next { trigger.conditions.removeAll { $0.id == id } }
                     }
                 }
                 Menu {

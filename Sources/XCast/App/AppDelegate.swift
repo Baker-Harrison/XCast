@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
 
         if !PreferenceStore.standard.bool(forKey: "hasLaunchedBefore") {
             PreferenceStore.standard.set(true, forKey: "hasLaunchedBefore")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            MainThread.after(0.4) { [weak self] in
                 self?.launcher.show()
                 HUD.show("XCast is running – press \(self?.environment.settings.launcherHotKey.displayString ?? "⌥Space")",
                          symbol: "command")

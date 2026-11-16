@@ -24,9 +24,7 @@ private func keyboardTapCallback(proxy: CGEventTapProxy, type: CGEventType, even
     let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
     guard gate.needsMain(type: type, keyCode: keyCode, flags: event.flags) else { return Unmanaged.passUnretained(event) }
     let key = TapKey(type: type, keyCode: keyCode, flags: event.flags)
-    let consume = DispatchQueue.main.sync {
-        MainThread.fromMainRunLoop { Switcher.shared.handle(key) }
-    }
+    let consume = MainThread.blockingOnMain { Switcher.shared.handle(key) }
     gate.record(type: type, keyCode: keyCode, consumed: consume)
     return consume ? nil : Unmanaged.passUnretained(event)
 }

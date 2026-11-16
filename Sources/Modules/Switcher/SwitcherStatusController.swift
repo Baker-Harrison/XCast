@@ -39,7 +39,7 @@ final class StatusController: NSObject, NSMenuDelegate {
     }
 
     @objc private func showSwitcher() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        MainThread.after(0.1) {
             Switcher.shared.showFromMenu()
         }
     }

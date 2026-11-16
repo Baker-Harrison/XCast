@@ -3,50 +3,6 @@ import Carbon.HIToolbox
 import SwiftUI
 import XCastKit
 
-enum FocusColor {
-    static let pink = Color(red: 252 / 255, green: 98 / 255, blue: 124 / 255)
-    static let mint = Color(red: 164 / 255, green: 244 / 255, blue: 224 / 255)
-    static let statsPink = Color(red: 255 / 255, green: 88 / 255, blue: 118 / 255)
-    static let statsMint = Color(red: 158 / 255, green: 242 / 255, blue: 222 / 255)
-    static let trackLight = Color(red: 253 / 255, green: 238 / 255, blue: 236 / 255)
-    static let trackDark = Color(red: 86 / 255, green: 54 / 255, blue: 62 / 255)
-    static let goal = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
-
-    static func background(dark: Bool) -> NSColor {
-        dark ? NSColor(srgbRed: 28 / 255, green: 28 / 255, blue: 30 / 255, alpha: 1) : .white
-    }
-}
-
-enum FocusStorage {
-    static let directory: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let url = base.appendingPathComponent("XCast", isDirectory: true)
-            .appendingPathComponent("Focus Timer", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let legacy = base.appendingPathComponent("Tomato2", isDirectory: true).appendingPathComponent("sessions.json")
-        let target = url.appendingPathComponent("sessions.json")
-        if !FileManager.default.fileExists(atPath: target.path), FileManager.default.fileExists(atPath: legacy.path) {
-            try? FileManager.default.copyItem(at: legacy, to: target)
-        }
-        return url
-    }()
-
-    static var sessionsURL: URL { directory.appendingPathComponent("sessions.json") }
-}
-
-extension HotkeyPreset {
-    var combo: HotKeyCombo? {
-        let key = UInt32(kVK_ANSI_T)
-        switch self {
-        case .controlOptionT: return HotKeyCombo(keyCode: key, carbonModifiers: UInt32(controlKey | optionKey))
-        case .commandShiftT: return HotKeyCombo(keyCode: key, carbonModifiers: UInt32(cmdKey | shiftKey))
-        case .controlCommandT: return HotKeyCombo(keyCode: key, carbonModifiers: UInt32(controlKey | cmdKey))
-        case .optionShiftT: return HotKeyCombo(keyCode: key, carbonModifiers: UInt32(optionKey | shiftKey))
-        case .none: return nil
-        }
-    }
-}
-
 @MainActor
 enum MenuBarArtwork {
     private static let normal = render(overtime: false)
@@ -108,14 +64,5 @@ enum MenuBarArtwork {
         }
         image.isTemplate = true
         return image
-    }
-}
-
-final class FocusWindow: NSWindow {
-    var keyHandler: ((NSEvent) -> Bool)?
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if keyHandler?(event) == true { return true }
-        return super.performKeyEquivalent(with: event)
     }
 }

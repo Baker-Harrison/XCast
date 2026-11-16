@@ -1,3 +1,4 @@
+import XCastKit
 import Foundation
 import CoreLocation
 
@@ -17,7 +18,7 @@ final class LocationProvider: NSObject, @preconcurrency CLLocationManagerDelegat
 
     func requestLocation() async -> CLLocation? {
         await withCheckedContinuation { cont in
-            DispatchQueue.main.async {
+            MainThread.next {
                 self.continuations.append(cont)
                 switch self.manager.authorizationStatus {
                 case .notDetermined: self.manager.requestWhenInUseAuthorization()

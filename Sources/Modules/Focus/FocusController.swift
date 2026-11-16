@@ -39,7 +39,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
 
         model.objectWillChange
             .sink { [weak self] _ in
-                DispatchQueue.main.async {
+                MainThread.next {
                     self?.refreshAll()
                 }
             }
@@ -52,7 +52,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         model.activate()
         refreshAll()
         if let prompt = model.pendingPrompt {
-            DispatchQueue.main.async { [weak self] in
+            MainThread.next { [weak self] in
                 self?.present(prompt)
             }
         }

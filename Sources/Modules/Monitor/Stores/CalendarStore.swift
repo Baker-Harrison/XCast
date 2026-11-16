@@ -36,7 +36,7 @@ final class CalendarStore: ObservableObject {
 
     func requestAccess() {
         store.requestFullAccessToEvents { granted, _ in
-            DispatchQueue.main.async {
+            MainThread.next {
                 self.authorized = granted
                 self.reload()
             }

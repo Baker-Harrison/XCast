@@ -1,3 +1,4 @@
+import XCastKit
 import AppKit
 import Carbon.HIToolbox
 import Combine
@@ -59,7 +60,7 @@ final class SnippetExpander {
     private func expand(_ snippet: Snippet, keyword: String) {
         let context = PlaceholderContext(clipboard: NSPasteboard.general.string(forType: .string))
         let expanded = PlaceholderExpander.expand(snippet.text, context: context)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+        MainThread.after(0.05) {
             PasteService.postKey(CGKeyCode(kVK_Delete), flags: [], count: keyword.count)
             PasteService.paste(expanded.text, into: nil,
                                cursorOffsetFromEnd: expanded.cursorOffsetFromEnd,

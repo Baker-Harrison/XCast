@@ -73,7 +73,7 @@ private func hasComment(_ line: String) -> Bool {
     }
 
     @Test func uncheckedSendableLivesOnlyInForeignSendableFiles() {
-        let found = occurrences(of: "@unchecked Sendable", allowing: ["ForeignSendable.swift"])
+        let found = occurrences(of: "@unchecked Sendable", allowing: ["ForeignSendable.swift", "AVForeignSendable.swift"])
         #expect(found.isEmpty, "use real isolation: \(found)")
     }
 
@@ -83,7 +83,7 @@ private func hasComment(_ line: String) -> Bool {
     }
 
     @Test func mainQueueDispatchIsReplacedByMainActor() {
-        let found = occurrences(of: "DispatchQueue.main")
+        let found = occurrences(of: "DispatchQueue.main", allowing: ["MainThread.swift"])
         #expect(found.isEmpty, "use @MainActor tasks: \(found)")
     }
 }

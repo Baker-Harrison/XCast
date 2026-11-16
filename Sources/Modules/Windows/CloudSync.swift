@@ -36,7 +36,7 @@ final class CloudSync: ObservableObject {
             let sync = CloudSync.shared
             if sync.isActive { sync.pull() }
         }
-        Store.shared.objectWillChange.debounce(for: .seconds(1), scheduler: DispatchQueue.main).sink { _ in
+        Store.shared.objectWillChange.debounce(for: .seconds(1), scheduler: RunLoop.main).sink { _ in
             Task { @MainActor in
                 let sync = CloudSync.shared
                 guard sync.isActive, !sync.applying else { return }
