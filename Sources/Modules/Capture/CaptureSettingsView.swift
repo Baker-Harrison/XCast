@@ -199,7 +199,12 @@ struct ShortcutSettings: View {
                     HStack {
                         Text(a.title)
                         Spacer()
-                        HotkeyRecorder(action: a, refresh: $refresh)
+                        HotKeyRecorderField(
+                            combo: Binding(
+                                get: { HotkeyManager.shared.hotkey(for: a) },
+                                set: { HotkeyManager.shared.set($0, for: a); refresh += 1 }),
+                            isClearable: true,
+                            recordingChanged: { $0 ? HotkeyManager.shared.unregisterAll() : HotkeyManager.shared.reload() })
                     }
                 }
             }
@@ -215,47 +220,3 @@ struct ShortcutSettings: View {
     }
 }
 
-struct HotkeyRecorder: View {
-    let action: HotkeyAction
-    @Binding var refresh: Int
-    @State private var recording = false
-    @State private var monitor: Any?
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Button {
-                recording ? stop() : start()
-            } label: {
-                Text(recording ? "Press shortcut…" : (HotkeyManager.shared.hotkey(for: action)?.display ?? "Record Shortcut"))
-                    .frame(minWidth: 120)
-                    .foregroundStyle(recording ? Color.accentColor : .primary)
-            }
-            if HotkeyManager.shared.hotkey(for: action) != nil {
-                Button { HotkeyManager.shared.set(nil, for: action); refresh += 1 } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Clear")
-            }
-        }
-    }
-
-    func start() {
-        recording = true
-        HotkeyManager.shared.unregisterAll()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
-            if e.keyCode == 53 { stop(); return nil }
-            let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
-            let isFn = (96...122).contains(Int(e.keyCode))
-            guard !mods.isEmpty || isFn else { NSSound.beep(); return nil }
-            HotkeyManager.shared.set(HotKeyCombo(keyCode: UInt32(e.keyCode), carbonModifiers: HotKeyCombo.carbonModifiers(from: e.modifierFlags)), for: action)
-            stop()
-            refresh += 1
-            return nil
-        }
-    }
-
-    func stop() {
-        recording = false
-        if let m = monitor { NSEvent.removeMonitor(m) }
-        monitor = nil
-        HotkeyManager.shared.reload()
-    }
-}

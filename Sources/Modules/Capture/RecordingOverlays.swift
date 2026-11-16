@@ -199,13 +199,7 @@ final class KeystrokeHUD: NSPanel {
     }
 
     @MainActor func show(_ e: NSEvent) {
-        var s = ""
-        let f = e.modifierFlags
-        if f.contains(.control) { s += "⌃" }
-        if f.contains(.option) { s += "⌥" }
-        if f.contains(.shift) { s += "⇧" }
-        if f.contains(.command) { s += "⌘" }
-        s += Hotkey.keyName(UInt32(e.keyCode))
+        let s = e.modifierFlags.symbols() + KeyNames.name(for: Int(e.keyCode), asciiLayout: true)
         label.stringValue = s
         let size = label.fittingSize
         let w = max(80, size.width + 40), h: CGFloat = 60

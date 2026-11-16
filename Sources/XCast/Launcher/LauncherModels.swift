@@ -1,3 +1,4 @@
+import XCastKit
 import AppKit
 import SwiftUI
 
@@ -27,11 +28,7 @@ struct KeyShortcut: Equatable {
     }
 
     var display: String {
-        var s = ""
-        if modifiers.contains(.control) { s += "⌃" }
-        if modifiers.contains(.option) { s += "⌥" }
-        if modifiers.contains(.shift) { s += "⇧" }
-        if modifiers.contains(.command) { s += "⌘" }
+        var s = modifiers.symbols()
         switch key {
         case "\r": s += "↵"
         case "\u{7F}", "\u{8}": s += "⌫"

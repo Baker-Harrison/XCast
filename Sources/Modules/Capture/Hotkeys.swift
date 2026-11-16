@@ -56,58 +56,8 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum Hotkey: Sendable {
-    static func keyName(_ code: UInt32) -> String {
-        let special: [Int: String] = [
-            kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: "Space", kVK_Delete: "⌫", kVK_Escape: "⎋",
-            kVK_ForwardDelete: "⌦", kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
-            kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
-            kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6",
-            kVK_F7: "F7", kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12",
-            kVK_F13: "F13", kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18",
-        ]
-        if let s = special[Int(code)] { return s }
-        return character(code)?.uppercased() ?? "?"
-    }
-
-    static func character(_ code: UInt32) -> String? {
-        guard let src = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let ptr = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return nil }
-        let data = Unmanaged<CFData>.fromOpaque(ptr).takeUnretainedValue() as Data
-        var dead: UInt32 = 0
-        var chars = [UniChar](repeating: 0, count: 4)
-        var len = 0
-        let status = data.withUnsafeBytes { raw -> OSStatus in
-            guard let layout = raw.bindMemory(to: UCKeyboardLayout.self).baseAddress else { return -1 }
-            return UCKeyTranslate(layout, UInt16(code), UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
-                                  OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 4, &len, &chars)
-        }
-        guard status == noErr, len > 0 else { return nil }
-        return String(utf16CodeUnits: chars, count: len)
-    }
-
-}
-
 extension HotKeyCombo {
-    var cocoaModifiers: NSEvent.ModifierFlags {
-        var f: NSEvent.ModifierFlags = []
-        if carbonModifiers & UInt32(cmdKey) != 0 { f.insert(.command) }
-        if carbonModifiers & UInt32(optionKey) != 0 { f.insert(.option) }
-        if carbonModifiers & UInt32(controlKey) != 0 { f.insert(.control) }
-        if carbonModifiers & UInt32(shiftKey) != 0 { f.insert(.shift) }
-        return f
-    }
-
-    var modifierString: String {
-        var s = ""
-        if carbonModifiers & UInt32(controlKey) != 0 { s += "⌃" }
-        if carbonModifiers & UInt32(optionKey) != 0 { s += "⌥" }
-        if carbonModifiers & UInt32(shiftKey) != 0 { s += "⇧" }
-        if carbonModifiers & UInt32(cmdKey) != 0 { s += "⌘" }
-        return s
-    }
-
-    var display: String { modifierString + Hotkey.keyName(keyCode) }
+    var display: String { displayString }
 }
 
 private struct LegacyHotkey: Codable {

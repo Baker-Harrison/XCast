@@ -15,7 +15,9 @@ struct GeneralSettingsView: View {
         Form {
             Section {
                 LabeledContent("XCast Hotkey") {
-                    HotKeyRecorder(combo: $settings.launcherHotKey)
+                    HotKeyRecorderField(
+                        combo: Binding(get: { settings.launcherHotKey }, set: { settings.launcherHotKey = $0 ?? .defaultLauncher }),
+                        defaultCombo: .defaultLauncher)
                 }
                 Toggle("Launch XCast at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, enabled in
@@ -63,50 +65,3 @@ struct GeneralSettingsView: View {
     }
 }
 
-struct HotKeyRecorder: View {
-    @Binding var combo: HotKeyCombo
-    @State private var isRecording = false
-    @State private var monitor: Any?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Button {
-                isRecording ? stop() : start()
-            } label: {
-                Text(isRecording ? "Press shortcut…" : combo.displayString)
-                    .frame(minWidth: 120)
-            }
-            if combo != .defaultLauncher {
-                Button {
-                    combo = .defaultLauncher
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                }
-                .help("Reset to ⌥Space")
-            }
-        }
-        .onDisappear { stop() }
-    }
-
-    private func start() {
-        isRecording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 {
-                stop()
-                return nil
-            }
-            if let newCombo = HotKeyCombo(event: event) {
-                combo = newCombo
-                stop()
-                return nil
-            }
-            return event
-        }
-    }
-
-    private func stop() {
-        isRecording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-    }
-}
