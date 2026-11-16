@@ -133,10 +133,55 @@ public final class MonitorModule: XCastModule {
     }
 
     private func dashboardCommand() -> ModuleCommand {
-        command("dashboard", "System Monitor", subtitle: "Show the dashboard", symbol: symbol,
-                keywords: Self.keywords + ["dashboard", "monitor", "system", "stats"]) { [weak self] in
-            self?.showDashboard()
-            return nil
+        ModuleCommand(id: "dashboard", title: "System Monitor", subtitle: "Live stats for your Mac", symbol: symbol, color: color,
+                      keywords: Self.keywords + ["dashboard", "monitor", "system", "stats"],
+                      action: monitorAction(selecting: nil))
+    }
+
+    private func monitorAction(selecting kind: ModuleKind?) -> ModuleCommand.Action {
+        .liveList(title: "System Monitor", placeholder: "Filter System Monitor…",
+                  live: ModuleLiveList(refreshInterval: 1, initialSelection: kind?.rawValue,
+                                       didAppear: { Monitor.shared.setLauncherViewing(true) },
+                                       didDisappear: {
+                                           Monitor.shared.setLauncherViewing(false)
+                                           Monitor.shared.releaseDropdownData()
+                                       })) { [weak self] in
+            self?.railCommands() ?? []
+        }
+    }
+
+    private static let railColors: [ModuleKind: Color] = [
+        .cpu: .blue, .gpu: .purple, .memory: .orange, .disk: .gray, .network: .cyan,
+        .sensors: .red, .battery: .green, .time: .indigo, .weather: .teal,
+    ]
+
+    private func railCommands() -> [ModuleCommand] {
+        let monitor = Monitor.shared
+        let config = settings.config
+        let kinds = config.enabledModules.filter { $0 != .battery || BatteryReader.hasBattery }
+        let heading = MonitorRail.heading(Health.issues(kinds: kinds))
+        return kinds.map { kind in
+            let entry: MonitorRailEntry
+            switch kind {
+            case .cpu: entry = MonitorRail.cpu(monitor.cpu.sample)
+            case .gpu: entry = MonitorRail.gpu(monitor.gpu.sample)
+            case .memory: entry = MonitorRail.memory(monitor.memory.sample)
+            case .disk: entry = MonitorRail.disk(monitor.disk.sample, volumePath: config.disk.volumePath)
+            case .network: entry = MonitorRail.network(monitor.network.sample, bits: config.network.useBits)
+            case .sensors: entry = MonitorRail.sensors(monitor.sensors.sample, unit: config.tempUnit)
+            case .battery: entry = MonitorRail.battery(monitor.battery.sample)
+            case .time: entry = MonitorRail.time(Date())
+            case .weather: entry = MonitorRail.weather(WeatherStore.shared, unit: config.tempUnit)
+            }
+            return ModuleCommand(
+                id: kind.rawValue, title: kind.title, subtitle: entry.subtitle, symbol: kind.symbol,
+                color: Self.railColors[kind] ?? color, keywords: Self.keywords, accessory: entry.value,
+                action: .run { AppActions.openActivityMonitor(); return nil },
+                extraActions: [ModuleAction("Copy \(kind.title) Value", symbol: "doc.on.doc") {
+                    Pasteboard.copy(entry.value)
+                    return "Copied \(entry.value)"
+                }],
+                section: heading, detailView: { AnyView(MonitorDetail(kind: kind)) })
         }
     }
 
@@ -168,10 +213,7 @@ public final class MonitorModule: XCastModule {
         })
         return ModuleCommand(id: id, title: title, subtitle: subtitle, symbol: symbol, color: color,
                              keywords: keywords + Self.keywords,
-                             action: .run { [weak self] in
-                                 self?.showDashboard(expanding: kind)
-                                 return nil
-                             },
+                             action: monitorAction(selecting: kind),
                              extraActions: actions, display: .metric(value: value, caption: caption))
     }
 

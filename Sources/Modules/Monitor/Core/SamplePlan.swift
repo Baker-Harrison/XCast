@@ -102,6 +102,11 @@ func alertsNeedPublish(plan: SamplePlan, alerts: AlertsConfig) -> Bool {
 enum SamplerTiming: Sendable {
     /// Menu-bar sampling never runs faster than twice a second, matching the previous clamp.
     static func interval(_ requested: Double) -> Double { max(0.5, requested) }
+    static let launcherInterval: TimeInterval = 1
+    static func interval(_ requested: Double, launcherViewing: Bool) -> Double {
+        let base = interval(requested)
+        return launcherViewing ? min(base, launcherInterval) : base
+    }
     static func tolerance(_ interval: Double) -> Double { interval * 0.25 }
     /// Reopening the dropdown within this many seconds of its last sample skips the forced pass.
     static let reopenFreshness: TimeInterval = 1

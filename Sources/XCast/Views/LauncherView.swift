@@ -636,7 +636,9 @@ struct DetailPaneView: View {
     let item: ResultItem?
 
     var body: some View {
-        if let detail = item?.detail {
+        if let view = item?.detail?.view {
+            view.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let detail = item?.detail {
             VStack(alignment: .leading, spacing: 0) {
                 if let path = detail.previewPath {
                     FilePreviewView(path: path, size: 320, cornerRadius: 8)

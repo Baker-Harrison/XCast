@@ -89,8 +89,13 @@ final class LauncherViewModel: ObservableObject {
         screen.didAppear()
         setQuerySilently("")
         reload(resetSelection: true)
+        selectInitialItem(of: screen)
         syncContentSize()
         controller?.focusContent()
+    }
+
+    private func selectInitialItem(of screen: LauncherScreen) {
+        if let id = screen.initialSelectionID, items.contains(where: { $0.id == id }) { selectedID = id }
     }
 
     func replaceTop(with screen: LauncherScreen) {

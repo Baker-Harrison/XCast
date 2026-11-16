@@ -18,6 +18,7 @@ protocol LauncherScreen: AnyObject {
     var isLoading: Bool { get }
     var hostedEditor: HostedEditor? { get }
     var closesLauncherOnExit: Bool { get }
+    var initialSelectionID: String? { get }
     /// Called by async screens when their content changes.
     var onUpdate: (() -> Void)? { get set }
 
@@ -33,6 +34,7 @@ extension LauncherScreen {
     var isLoading: Bool { false }
     var hostedEditor: HostedEditor? { nil }
     var closesLauncherOnExit: Bool { false }
+    var initialSelectionID: String? { nil }
     func didAppear() {}
     func didDisappear() {}
 }
