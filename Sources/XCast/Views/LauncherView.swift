@@ -17,8 +17,10 @@ struct LauncherView: View {
                 Divider().opacity(0.6)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Divider().opacity(0.6)
-                FooterView(viewModel: viewModel)
+                if let toast = viewModel.toast {
+                    Divider().opacity(0.6)
+                    ToastBar(toast: toast)
+                }
             }
         }
         .frame(width: viewModel.contentSize.width, height: viewModel.contentSize.height)
@@ -30,7 +32,7 @@ struct LauncherView: View {
                     viewModel.performActionPanelSelection()
                 }
                 .padding(.trailing, 10)
-                .padding(.bottom, 46)
+                .padding(.bottom, 10)
                 .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .bottomTrailing)))
             }
         }
@@ -672,50 +674,18 @@ struct KeyCap: View {
     }
 }
 
-// MARK: - Footer
+// MARK: - Toast
 
-struct FooterView: View {
-    @ObservedObject var viewModel: LauncherViewModel
+struct ToastBar: View {
+    let toast: Toast
 
     var body: some View {
         HStack(spacing: 10) {
-            if let toast = viewModel.toast {
-                Image(systemName: toastSymbol(toast.style))
-                    .foregroundColor(toastColor(toast.style))
-                Text(toast.message)
-                    .lineLimit(1)
-            } else {
-                Image(systemName: "command.square.fill")
-                    .foregroundStyle(.secondary)
-                Text(viewModel.isAtRoot ? "XCast" : viewModel.currentScreen.title)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+            Image(systemName: toastSymbol(toast.style))
+                .foregroundColor(toastColor(toast.style))
+            Text(toast.message)
+                .lineLimit(1)
             Spacer()
-            if viewModel.selectedItem?.filePath != nil, !viewModel.isPreviewOpen {
-                HStack(spacing: 6) {
-                    Text("Quick Look").foregroundStyle(.secondary)
-                    KeyCap(text: "Space")
-                }
-                Divider().frame(height: 16)
-            }
-            if let primary = viewModel.selectedActions.first {
-                Button { viewModel.run(viewModel.selectedItem!, actionIndex: 0) } label: {
-                    HStack(spacing: 6) {
-                        Text(primary.title).foregroundStyle(.primary)
-                        KeyCap(text: "↵")
-                    }
-                }
-                .buttonStyle(.plain)
-                Divider().frame(height: 16)
-                Button { viewModel.toggleActionPanel() } label: {
-                    HStack(spacing: 6) {
-                        Text("Actions").foregroundColor(viewModel.isActionPanelOpen ? Color.primary : Color.secondary)
-                        KeyCap(text: "⌘K")
-                    }
-                }
-                .buttonStyle(.plain)
-            }
         }
         .font(.system(size: 12))
         .padding(.horizontal, 14)
