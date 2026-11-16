@@ -128,7 +128,8 @@ struct ResultListView: View {
     @ObservedObject var viewModel: LauncherViewModel
 
     var body: some View {
-        ScrollViewReader { proxy in
+        let selectedRowID = viewModel.selectedItem?.id
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(viewModel.sections) { section in
@@ -143,7 +144,7 @@ struct ResultListView: View {
                         }
                         ForEach(section.items) { item in
                             ResultRow(item: item,
-                                      isSelected: item.id == viewModel.selectedItem?.id,
+                                      isSelected: item.id == selectedRowID,
                                       compact: viewModel.currentScreen.showsDetailPane)
                                 .id(item.id)
                                 .contentShape(Rectangle())
@@ -186,7 +187,8 @@ struct ResultGridView: View {
     let columns: Int
 
     var body: some View {
-        ScrollViewReader { proxy in
+        let selectedTileID = viewModel.selectedItem?.id
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(viewModel.sections) { section in
@@ -205,7 +207,7 @@ struct ResultGridView: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns),
                                   alignment: .leading, spacing: 10) {
                             ForEach(section.items) { item in
-                                GridTile(item: item, isSelected: item.id == viewModel.selectedItem?.id) { action in
+                                GridTile(item: item, isSelected: item.id == selectedTileID) { action in
                                     viewModel.select(item)
                                     viewModel.perform(action, on: item)
                                 }

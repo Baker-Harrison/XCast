@@ -40,8 +40,12 @@ struct FilePreviewView: View {
     /// Largest side, in points.
     var size: CGFloat
     var cornerRadius: CGFloat = 4
-    @State private var image: NSImage?
+    @State private var loadedImage: NSImage?
     @Environment(\.displayScale) private var displayScale
+
+    private var image: NSImage? {
+        FilePreviewCache.cached(path, pixels: Int(size)) ?? loadedImage
+    }
 
     var body: some View {
         ZStack {
@@ -58,9 +62,9 @@ struct FilePreviewView: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .task(id: path) {
             let pixels = Int(size)
-            if let hit = FilePreviewCache.cached(path, pixels: pixels) { image = hit; return }
-            image = nil
-            image = await FilePreviewCache.load(path, pixels: pixels, scale: displayScale)
+            if FilePreviewCache.cached(path, pixels: pixels) != nil { return }
+            loadedImage = nil
+            loadedImage = await FilePreviewCache.load(path, pixels: pixels, scale: displayScale)
         }
     }
 }
