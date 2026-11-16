@@ -10,26 +10,21 @@ import XCastCore
 import XCastKit
 import WindowsKit
 
-/// Every built-in module, and which ones are turned on.
-///
-/// Modules are main-actor objects; XCast's launcher code always runs on the main
-/// thread, so calls into them are wrapped in `MainActor.assumeIsolated`.
 @MainActor
 final class ModuleRegistry: ObservableObject {
     let modules: [XCastModule]
     @Published private(set) var enabledIDs: Set<String>
     private let defaults = UserDefaults.standard
     private var started = Set<String>()
-    /// Module commands, built once per launcher opening rather than on every keystroke.
     private var commandCache: [(id: String, name: String, items: [ResultItem])]?
 
-    /// Drops cached commands; the launcher calls this when it opens and when it refreshes.
     func invalidateCommands() { commandCache = nil }
 
-    init() {
-        let modules: [XCastModule] = [
-            CaptureModule(), WindowsModule(), SwitcherModule(), MonitorModule(), FocusModule(), AwakeModule(), PDFLibraryModule(),
-        ]
+    static func builtInModules() -> [XCastModule] {
+        [CaptureModule(), WindowsModule(), SwitcherModule(), MonitorModule(), FocusModule(), AwakeModule(), PDFLibraryModule()]
+    }
+
+    init(modules: [XCastModule] = ModuleRegistry.builtInModules()) {
         self.modules = modules
         let all = modules.map(\.id)
         var enabled = Set<String>()
@@ -63,7 +58,8 @@ final class ModuleRegistry: ObservableObject {
         }
     }
 
-    func startEnabled() {
+    func startEnabled(hostedBy host: XCastHosting) {
+        XCastHost.install(host)
         for module in modules where enabledIDs.contains(module.id) && !started.contains(module.id) {
             module.start()
             started.insert(module.id)
@@ -75,7 +71,6 @@ final class ModuleRegistry: ObservableObject {
         started.removeAll()
     }
 
-    /// Required permissions that enabled modules (and XCast) still lack.
     func missingRequiredPermissions() -> [Permission] {
         var needed: [Permission] = [.accessibility]
         for module in active {
@@ -86,9 +81,7 @@ final class ModuleRegistry: ObservableObject {
         return needed.filter { $0.status != .granted }
     }
 
-    // MARK: Launcher
 
-    /// Commands grouped by module, for the launcher's empty state.
     func commandSections() -> [(id: String, name: String, items: [ResultItem])] {
         if let commandCache { return commandCache }
         let sections = active.map { module in
@@ -112,7 +105,6 @@ final class ModuleRegistry: ObservableObject {
     }
 }
 
-/// Turns module commands into launcher rows.
 @MainActor
 enum ModuleItems {
     static func item(_ command: ModuleCommand, module: XCastModule, idPrefix: String? = nil) -> ResultItem {
@@ -168,7 +160,6 @@ enum ModuleItems {
     }
 }
 
-/// A searchable list of a module's commands (durations, running apps…).
 final class ModuleListScreen: LauncherScreen {
     let title: String
     let searchPlaceholder: String
@@ -195,7 +186,6 @@ final class ModuleListScreen: LauncherScreen {
         hasDetail = commands.contains { $0.detail != nil }
         var items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
         if !query.isEmpty {
-            // Every word must match ("gif today"); ranked by the best single match, stable for ties.
             let words = query.split(separator: " ").map { FuzzyMatcher.Query(String($0)) }
             let whole = FuzzyMatcher.Query(query)
             items = items.enumerated().compactMap { index, item -> (ResultItem, Double, Int)? in
@@ -206,7 +196,6 @@ final class ModuleListScreen: LauncherScreen {
             .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2 }
             .map(\.0)
             if items.contains(where: { $0.section != nil }) {
-                // Keep the date grouping while filtering, in the original order.
                 let kept = Set(items.map(\.id))
                 items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }.filter { kept.contains($0.id) }
             }
@@ -214,7 +203,6 @@ final class ModuleListScreen: LauncherScreen {
         return Self.grouped(items)
     }
 
-    /// Consecutive items with the same `section` become one titled section.
     private static func grouped(_ items: [ResultItem]) -> [ResultSection] {
         var out: [ResultSection] = []
         for item in items {

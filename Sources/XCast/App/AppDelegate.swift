@@ -14,12 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         environment.bootstrap()
-        environment.modules.startEnabled()
         launcher = LauncherWindowController(environment: environment)
         settingsWindow = SettingsWindowController(environment: environment)
         environment.openSettings = { [weak self] tab in self?.settingsWindow.show(tab: tab) }
         menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
-        XCastHost.install(self)
+        environment.modules.startEnabled(hostedBy: self)
 
         buildMainMenu()
         registerHotKey()
@@ -32,7 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
             .sink { [weak self] show in self?.menuBar.setUserWantsIcon(show) }
             .store(in: &cancellables)
 
-        // First launch: show the launcher so people know it's running.
         if !UserDefaults.standard.bool(forKey: "hasLaunchedBefore") {
             UserDefaults.standard.set(true, forKey: "hasLaunchedBefore")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -69,18 +67,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // Modules release what they hold: Keep Awake ends its session and restores lid-close sleep.
         environment.modules.stopAll()
         JSONFileStore.flushPendingWrites()
     }
 
-    /// Re-opening the app from Finder/Dock shows the launcher.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         launcher.show()
         return true
     }
 
-    // MARK: - Hotkey
 
     @objc private func hotKeyChanged() {
         registerHotKey()
@@ -97,9 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         }
     }
 
-    // MARK: - Menus
 
-    /// XCast's menu bar menu, rebuilt each time it opens.
     private func fillStatusMenu(_ menu: NSMenu) {
         let combo = environment.settings.launcherHotKey.displayString
         let open = NSMenuItem(title: "Open XCast", action: #selector(openLauncher), keyEquivalent: "")
@@ -123,7 +116,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         menu.addItem(NSMenuItem(title: "Quit XCast", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
-    /// Standard app + Edit menus so ⌘C/⌘V/⌘Q work in the settings window.
     private func buildMainMenu() {
         let main = NSMenu()
 
