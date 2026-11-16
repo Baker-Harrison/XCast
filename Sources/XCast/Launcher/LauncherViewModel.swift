@@ -10,8 +10,6 @@ final class SelectionState: ObservableObject {
     @Published var id: String?
 }
 
-/// State and behaviour of the launcher UI: the screen stack, the query,
-/// the selection, the action panel and keyboard handling.
 @MainActor
 final class LauncherViewModel: ObservableObject {
     @Published var query: String = "" {
@@ -26,7 +24,6 @@ final class LauncherViewModel: ObservableObject {
         set { if selection.id != newValue { selection.id = newValue } }
     }
     @Published private(set) var isActionPanelOpen = false
-    /// Quick Look: a large preview of the selected item's file over the results.
     @Published private(set) var isPreviewOpen = false
     @Published var actionPanelIndex = 0
     @Published private(set) var stack: [LauncherScreen] = []
@@ -43,7 +40,6 @@ final class LauncherViewModel: ObservableObject {
     private var savedQueries: [String] = []
     private var savedSelections: [String?] = []
     private var toastWorkItem: DispatchWorkItem?
-    /// Ticks while the launcher is open, so live cards (timers, stats) stay current.
     private var liveTimer: Timer?
 
     init(environment: AppEnvironment) {
@@ -55,7 +51,6 @@ final class LauncherViewModel: ObservableObject {
         reload(resetSelection: true)
     }
 
-    // MARK: - Derived state
 
     var currentScreen: LauncherScreen { stack[stack.count - 1] }
     var isAtRoot: Bool { stack.count == 1 }
@@ -64,7 +59,6 @@ final class LauncherViewModel: ObservableObject {
     var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
     var previousApp: NSRunningApplication? { controller?.previousApp }
 
-    // MARK: - Lifecycle
 
     func prepareForShow() {
         popToRoot()
@@ -85,7 +79,6 @@ final class LauncherViewModel: ObservableObject {
         if !query.isEmpty { query = "" }
     }
 
-    // MARK: - Navigation
 
     func push(_ screen: LauncherScreen) {
         closeActionPanel()
@@ -100,7 +93,6 @@ final class LauncherViewModel: ObservableObject {
         controller?.focusContent()
     }
 
-    /// Replaces the top screen (used when one screen leads to another, e.g. running a script).
     func replaceTop(with screen: LauncherScreen) {
         guard !isAtRoot else { push(screen); return }
         currentScreen.didDisappear()
@@ -138,12 +130,27 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func exitEditor() {
-        guard let editor = currentScreen.hostedEditor, !editor.handleEscape() else { return }
-        if currentScreen.closesLauncherOnExit { close() } else { pop() }
+        guard let editor = currentScreen.hostedEditor, editor.requestExit() else { return }
+        leaveEditor()
+    }
+
+    func saveAndExitEditor() {
+        guard let editor = currentScreen.hostedEditor else { return }
+        editor.saveChanges()
+        leaveEditor()
+    }
+
+    func discardAndExitEditor() {
+        guard currentScreen.hostedEditor != nil else { return }
+        leaveEditor()
     }
 
     func dismiss(_ editor: HostedEditor) {
         guard currentScreen.hostedEditor === editor else { return }
+        leaveEditor()
+    }
+
+    private func leaveEditor() {
         if currentScreen.closesLauncherOnExit { close() } else { pop() }
     }
 
@@ -159,11 +166,9 @@ final class LauncherViewModel: ObservableObject {
     }
 
     private func setQuerySilently(_ value: String) {
-        // didSet reloads; callers reload explicitly afterwards anyway.
         if query != value { query = value }
     }
 
-    // MARK: - Results
 
     private func startLiveUpdates() {
         liveTimer?.invalidate()
@@ -177,7 +182,6 @@ final class LauncherViewModel: ObservableObject {
         }
     }
 
-    /// Rebuilds everything, including module commands. Typing reuses them instead.
     func refresh() {
         environment.modules.invalidateCommands()
         reload(resetSelection: false)
@@ -201,16 +205,11 @@ final class LauncherViewModel: ObservableObject {
         selectedID = item.id
     }
 
-    // MARK: - Mouse
 
-    /// Set when the mouse picked the selection, so the list doesn't scroll the row out from
-    /// under the pointer (keyboard moves still scroll to keep the selection visible).
     private(set) var selectionByMouse = false
     private var lastHoverLocation: NSPoint?
     private var lastClick: (id: String, time: TimeInterval)?
 
-    /// Hovering highlights a row, but only when the mouse really moved: rows sliding under a
-    /// still pointer (typing, arrow keys, scrolling) never steal the selection.
     func hover(_ item: ResultItem) {
         let location = NSEvent.mouseLocation
         defer { lastHoverLocation = location }
@@ -219,8 +218,6 @@ final class LauncherViewModel: ObservableObject {
         selectedID = item.id
     }
 
-    /// One click opens a row. In lists with a detail pane (clipboard, snippets, captures) one
-    /// click selects to preview and a double-click opens. Both respond immediately.
     func click(_ item: ResultItem) {
         if isActionPanelOpen { closeActionPanel(); return }
         if selectedID != item.id {
@@ -241,7 +238,6 @@ final class LauncherViewModel: ObservableObject {
         controller?.focusSearchField()
     }
 
-    /// Highlights the action under the pointer in the ⌘K panel (only when the mouse moved).
     func hoverAction(_ index: Int) {
         let location = NSEvent.mouseLocation
         defer { lastHoverLocation = location }
@@ -249,7 +245,6 @@ final class LauncherViewModel: ObservableObject {
         actionPanelIndex = index
     }
 
-    /// Reads and clears the "selected with the mouse" flag.
     func consumeMouseSelection() -> Bool {
         defer { selectionByMouse = false }
         return selectionByMouse
@@ -263,7 +258,6 @@ final class LauncherViewModel: ObservableObject {
         selectedID = items[next].id
     }
 
-    /// Up/down in a grid: same column one row away, crossing into the next or previous group.
     private func moveGridRow(_ delta: Int, columns: Int) {
         selectionByMouse = false
         guard !sections.isEmpty else { return }
@@ -274,7 +268,7 @@ final class LauncherViewModel: ObservableObject {
         if sections[s].items.indices.contains(target) {
             selectedID = sections[s].items[target].id
         } else if delta > 0, i / columns < (sections[s].items.count - 1) / columns {
-            selectedID = sections[s].items.last?.id // a shorter last row below
+            selectedID = sections[s].items.last?.id
         } else if delta > 0, s + 1 < sections.count {
             let next = sections[s + 1].items
             selectedID = next[min(column, next.count - 1)].id
@@ -293,7 +287,6 @@ final class LauncherViewModel: ObservableObject {
         selectedID = sections[next].items.first?.id
     }
 
-    // MARK: - Running actions
 
     func run(_ item: ResultItem, actionIndex: Int = 0) {
         guard actionIndex < item.actions.count else { return }
@@ -307,7 +300,6 @@ final class LauncherViewModel: ObservableObject {
         action.handler(self)
     }
 
-    // MARK: - Action panel (⌘K)
 
     func togglePreview() {
         if isPreviewOpen { closePreview() } else if selectedItem?.filePath != nil { isPreviewOpen = true }
@@ -336,13 +328,11 @@ final class LauncherViewModel: ObservableObject {
         perform(item.actions[actionPanelIndex], on: item)
     }
 
-    // MARK: - Context API used by actions
 
     func close() {
         controller?.hide()
     }
 
-    /// Closes the launcher and shows a HUD.
     func closeWithHUD(_ message: String, symbol: String = "checkmark.circle.fill") {
         close()
         HUD.show(message, symbol: symbol)
@@ -379,9 +369,7 @@ final class LauncherViewModel: ObservableObject {
         environment.openSettings(tab)
     }
 
-    // MARK: - Keyboard
 
-    /// Returns `true` if the event was handled and should not reach the text field.
     func handleKeyDown(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)
         let keyCode = Int(event.keyCode)
@@ -390,10 +378,20 @@ final class LauncherViewModel: ObservableObject {
         if let editor = currentScreen.hostedEditor {
             if keyCode == kVK_Escape { exitEditor(); return true }
             if keyCode == kVK_ANSI_W && flags == .command { exitEditor(); return true }
+            if editor.isConfirmingDiscard {
+                if (keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter) && flags.isEmpty {
+                    saveAndExitEditor()
+                    return true
+                }
+                if keyCode == kVK_Delete && flags == .command {
+                    discardAndExitEditor()
+                    return true
+                }
+                editor.keepEditing()
+            }
             return editor.handleKey(event)
         }
 
-        // Quick Look: Space (with nothing typed) or ⌘Y, like Finder.
         if !isActionPanelOpen, selectedItem?.filePath != nil || isPreviewOpen {
             if (keyCode == kVK_Space && flags.isEmpty && query.isEmpty) || (keyCode == kVK_ANSI_Y && flags == .command) {
                 togglePreview()
@@ -404,11 +402,9 @@ final class LauncherViewModel: ObservableObject {
                 return true
             }
         }
-        // ⌘C copies selected search text first; only then the selected item.
         if keyCode == kVK_ANSI_C && flags == .command && (controller?.searchFieldHasSelection ?? false) {
             return false
         }
-        // ⌘⌫ edits typed text; it only acts on the selected item when the search field is empty.
         if keyCode == kVK_Delete && flags == .command && !query.isEmpty {
             return false
         }
@@ -485,13 +481,11 @@ final class LauncherViewModel: ObservableObject {
             break
         }
 
-        // Emacs-style navigation.
         if flags == .control {
             if chars == "n" || chars == "j" { moveSelection(1); return true }
             if chars == "p" { moveSelection(-1); return true }
         }
 
-        // Action shortcuts (⌘⇧C, ⌃X, ...).
         if !flags.isEmpty, let item = selectedItem,
            let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
             perform(action, on: item)

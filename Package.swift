@@ -109,6 +109,11 @@ let package = Package(
             path: "Tests/XCastTests"
         ),
         .testTarget(
+            name: "XCastKitTests",
+            dependencies: ["XCastKit"],
+            path: "Tests/XCastKitTests"
+        ),
+        .testTarget(
             name: "XCastCoreTests",
             dependencies: ["XCastCore"],
             path: "Tests/XCastCoreTests"

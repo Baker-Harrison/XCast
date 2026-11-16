@@ -10,13 +10,16 @@ struct LauncherView: View {
             if let editor = viewModel.currentScreen.hostedEditor {
                 EditorContainer(editor: editor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
                 Divider().opacity(0.6)
                 EditorFooterView(viewModel: viewModel, editor: editor)
             } else {
                 searchBar
+                    .transition(.opacity)
                 Divider().opacity(0.6)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
                 if let toast = viewModel.toast {
                     Divider().opacity(0.6)
                     ToastBar(toast: toast)
@@ -44,9 +47,10 @@ struct LauncherView: View {
         }
         .animation(.easeOut(duration: 0.12), value: viewModel.isActionPanelOpen)
         .animation(.easeOut(duration: 0.12), value: viewModel.isPreviewOpen)
+        .animation(.easeOut(duration: LauncherWindowController.resizeDuration), value: viewModel.isEditing)
+        .animation(.easeOut(duration: 0.12), value: viewModel.currentScreen.hostedEditor?.isConfirmingDiscard)
     }
 
-    // MARK: - Search bar
 
     private var searchBar: some View {
         HStack(spacing: 10) {
@@ -88,7 +92,6 @@ struct LauncherView: View {
         .frame(height: 58)
     }
 
-    // MARK: - Content
 
     @ViewBuilder
     private var content: some View {
@@ -154,7 +157,6 @@ struct SelectableRow<Content: View>: View {
     }
 }
 
-// MARK: - Result list
 
 struct ResultListView: View {
     @ObservedObject var viewModel: LauncherViewModel
@@ -185,8 +187,6 @@ struct ResultListView: View {
                                 .onContinuousHover { phase in
                                     if case .active = phase { viewModel.hover(item) }
                                 }
-                                // A single tap gesture: pairing it with a double-tap one made every
-                                // click wait out the double-click interval.
                                 .onTapGesture { viewModel.click(item) }
                                 .contextMenu {
                                     ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
@@ -216,7 +216,6 @@ struct ResultListView: View {
     }
 }
 
-// MARK: - Result grid
 
 enum GridEntry: Identifiable {
     case header(id: String, title: String, count: Int)
@@ -330,7 +329,6 @@ struct ResultGridView: View {
     }
 }
 
-/// Drags an item's file out of the launcher (into Claude Code, Finder, Messages…).
 enum FileDrag {
     static func provider(_ path: String?) -> NSItemProvider {
         guard let path, FileManager.default.fileExists(atPath: path) else { return NSItemProvider() }
@@ -341,8 +339,6 @@ enum FileDrag {
     }
 }
 
-/// A grid tile: the item's preview filling the tile, an optional badge, quick buttons on hover,
-/// then its title and subtitle.
 struct GridTile: View {
     let item: ResultItem
     let isSelected: Bool
@@ -418,8 +414,6 @@ struct GridTile: View {
     }
 }
 
-/// Space / ⌘Y: the selected file nearly full size over the launcher. Arrow keys keep moving
-/// the selection underneath, so you can flip through captures.
 struct QuickLookOverlay: View {
     let item: ResultItem
     let path: String
@@ -503,7 +497,6 @@ struct ResultRow: View {
     }
 }
 
-/// The calculator result: expression → answer, big enough to spot at a glance.
 struct CalculationCard: View {
     let expression: String
     let result: String
@@ -558,7 +551,6 @@ struct CalculationCard: View {
     }
 }
 
-/// One headline number from a module (System Monitor's CPU, battery…).
 struct MetricCard: View {
     let value: String
     let caption: String
@@ -639,7 +631,6 @@ struct IconView: View {
     }
 }
 
-// MARK: - Detail pane
 
 struct DetailPaneView: View {
     let item: ResultItem?
@@ -683,7 +674,6 @@ struct DetailPaneView: View {
     }
 }
 
-// MARK: - Action panel
 
 struct ActionPanelView: View {
     let item: ResultItem
@@ -760,7 +750,6 @@ struct KeyCap: View {
     }
 }
 
-// MARK: - Toast
 
 struct ToastBar: View {
     let toast: Toast

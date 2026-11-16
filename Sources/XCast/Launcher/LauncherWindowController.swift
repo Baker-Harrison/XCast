@@ -2,21 +2,17 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// The launcher's SwiftUI content. A hosting view lets a mouse-down move a window that is
-/// "movable by background", so pressing and moving on a row slid the whole launcher and
-/// dragging a capture out was impossible. Mouse-downs go to the content instead.
 final class LauncherHostingView<Content: View>: NSHostingView<Content> {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
-/// Owns the launcher panel and shows/hides it.
 @MainActor
 final class LauncherWindowController: NSObject {
     static let size = NSSize(width: 750, height: 474)
+    static let resizeDuration: TimeInterval = 0.15
 
     let panel: LauncherPanel
     let viewModel: LauncherViewModel
-    /// The app that was frontmost when the launcher opened.
     private(set) var previousApp: NSRunningApplication?
 
     init(environment: AppEnvironment) {
@@ -69,7 +65,6 @@ final class LauncherWindowController: NSObject {
         viewModel.didHide()
     }
 
-    /// True when text in the search field is selected (so ⌘C should copy it).
     var searchFieldHasSelection: Bool {
         guard let field = panel.contentView?.firstDescendant(ofType: SearchTextField.self),
               let editor = field.currentEditor() else { return false }
@@ -94,14 +89,35 @@ final class LauncherWindowController: NSObject {
         var origin = NSPoint(x: old.midX - width / 2, y: old.maxY - height)
         origin.x = min(max(origin.x, visible.minX), visible.maxX - width)
         origin.y = min(max(origin.y, visible.minY), visible.maxY - height)
-        panel.setFrame(NSRect(origin: origin.rounded(), size: NSSize(width: width, height: height)), display: true)
+        let frame = NSRect(origin: origin.rounded(), size: NSSize(width: width, height: height))
+        guard panel.isVisible, frame != old else {
+            panel.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = LauncherWindowController.resizeDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(frame, display: true)
+        }
     }
 
     func focusContent() {
-        if let editor = viewModel.currentScreen.hostedEditor {
-            DispatchQueue.main.async { editor.focus() }
-        } else {
+        guard let editor = viewModel.currentScreen.hostedEditor else {
             focusSearchField()
+            return
+        }
+        focus(editor, remainingAttempts: 8)
+    }
+
+    private func focus(_ editor: HostedEditor, remainingAttempts: Int) {
+        if editor.isAttachedToWindow {
+            editor.focus()
+            return
+        }
+        guard remainingAttempts > 0 else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.viewModel.currentScreen.hostedEditor === editor else { return }
+            self.focus(editor, remainingAttempts: remainingAttempts - 1)
         }
     }
 
@@ -119,7 +135,6 @@ final class LauncherWindowController: NSObject {
         guard let visible = screen?.visibleFrame else { panel.center(); return }
         let size = panel.frame.size
         let x = visible.midX - size.width / 2
-        // Slightly above centre, like other launchers.
         let y = min(visible.maxY - size.height - 20, visible.minY + visible.height * 0.62 - size.height / 2)
         panel.setFrameOrigin(NSPoint(x: x.rounded(), y: max(visible.minY, y).rounded()))
     }

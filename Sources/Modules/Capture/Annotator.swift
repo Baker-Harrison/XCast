@@ -19,12 +19,11 @@ final class EditorModel: ObservableObject {
     static let palette: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemTeal, .systemBlue, .systemPurple, .systemPink, .white, .black]
 }
 
-struct EditorState {
+struct EditorState: Equatable {
     var annotations: [Annotation] = []
     var crop: CGRect?
 }
 
-// MARK: - Canvas
 
 final class CanvasView: NSView, NSTextFieldDelegate {
     let renderer: AnnotationRenderer
@@ -32,15 +31,15 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     var state = EditorState() { didSet { if liveIndex == nil { needsDisplay = true } } }
     private var undoStack: [EditorState] = []
     private var redoStack: [EditorState] = []
-    private(set) var dirty = false
+    private var savedState = EditorState()
+    private var savedBackground = BackgroundSettings()
+    var dirty: Bool { state != savedState || model.bg != savedBackground }
     private var cancellables: Set<AnyCancellable> = []
     let imageScale: CGFloat
 
-    // transform
     private var viewScale: CGFloat = 1
     private var viewOffset: CGPoint = .zero
 
-    // interaction
     private var drawingIndex: Int?
     private var selectedIndex: Int? { didSet { model.hasSelection = selectedIndex != nil; needsDisplay = true } }
     private var dragMode: DragMode = .none { didSet { liveModeChanged() } }
@@ -81,18 +80,12 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     override var mouseDownCanMoveWindow: Bool { false }
     var isEditingText: Bool { textField != nil }
 
-    func cancelCurrentInteraction() -> Bool {
-        if model.tool == .crop {
-            pendingCrop = nil
-            model.cropPending = false
-            model.tool = .select
-            return true
-        }
-        if selectedIndex != nil {
-            selectedIndex = nil
-            return true
-        }
-        return false
+    var isCropping: Bool { model.tool == .crop }
+
+    func cancelCrop() {
+        pendingCrop = nil
+        model.cropPending = false
+        model.tool = .select
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -108,13 +101,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         f(&state.annotations[i])
     }
 
-    // MARK: undo
 
     func pushUndo() {
         undoStack.append(state)
         if undoStack.count > 200 { undoStack.removeFirst() }
         redoStack.removeAll()
-        dirty = true
         syncUndo()
     }
     func undo() {
@@ -136,9 +127,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         model.canUndo = !undoStack.isEmpty
         model.canRedo = !redoStack.isEmpty
     }
-    func markClean() { dirty = false }
+    func markClean() {
+        savedState = state
+        savedBackground = model.bg
+    }
 
-    // MARK: geometry
 
     private func updateTransform() {
         let doc = model.tool == .crop ? renderer.imageRect : BackgroundRenderer.documentRect(content: contentRect, bg: model.bg)
@@ -158,10 +151,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         CGPoint(x: p.x * viewScale + viewOffset.x, y: p.y * viewScale + viewOffset.y)
     }
 
-    // MARK: drawing
-    //
-    // The (potentially huge) screenshot is shown by a GPU-composited CALayer and never redrawn by the CPU.
-    // Only the vector annotations are drawn per frame, by `overlay`.
 
     private let bgLayer = CALayer()
     private let shadowLayer = CALayer()
@@ -266,10 +255,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         }
     }
 
-    // MARK: live drag layer
 
-    /// Index of the annotation currently being drawn/moved; it is rendered in a small separate view
-    /// so the full overlay isn't redrawn on every mouse event.
     private var liveIndex: Int? {
         let i: Int?
         switch dragMode {
@@ -327,7 +313,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.restoreGState()
     }
 
-    /// Called by the overlay view: annotations, selection and crop UI.
     fileprivate func drawOverlay(_ ctx: CGContext) {
         ctx.saveGState()
         ctx.translateBy(x: viewOffset.x, y: viewOffset.y)
@@ -396,7 +381,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.strokeEllipse(in: r)
     }
 
-    // MARK: mouse
 
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self)
@@ -516,7 +500,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         return CGPoint(x: s.x + (dx < 0 ? -m : m), y: s.y + (dy < 0 ? -m : m))
     }
 
-    // MARK: crop
 
     func applyCrop() {
         guard let c = pendingCrop else { return }
@@ -534,7 +517,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         needsDisplay = true
     }
 
-    // MARK: text
 
     private func beginText(at p: CGPoint, editing index: Int?) {
         commitText()
@@ -589,19 +571,16 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         return false
     }
 
-    // MARK: keys
 
     override func keyDown(with e: NSEvent) {
         let chars = e.charactersIgnoringModifiers?.lowercased() ?? ""
         switch e.keyCode {
-        case 51, 117: // delete
+        case 51, 117:
             if let i = selectedIndex, state.annotations.indices.contains(i) {
                 pushUndo()
                 state.annotations.remove(at: i)
                 selectedIndex = nil
             }
-        case 53:
-            _ = cancelCurrentInteraction()
         case 36, 76:
             if model.tool == .crop { applyCrop() }
         case 123, 124, 125, 126:
@@ -624,7 +603,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         }
     }
 
-    // MARK: export
 
     func renderFinal() -> CGImage? {
         commitText()
@@ -639,12 +617,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         renderer.render(ctx, annotations: state.annotations, content: content, bg: model.bg)
         NSGraphicsContext.restoreGraphicsState()
         let out = ctx.makeImage()
-        DispatchQueue.main.async { malloc_zone_pressure_relief(nil, 0) } // hand freed export buffers back to the OS
+        DispatchQueue.main.async { malloc_zone_pressure_relief(nil, 0) }
         return out
     }
 }
 
-/// Transparent view above the image layer that draws annotations. Mouse events fall through to the canvas.
 final class CanvasOverlay: NSView {
     unowned let canvas: CanvasView
     let live: Bool
@@ -672,7 +649,6 @@ final class EditorSession {
     var item: CaptureItem?
     var fileURL: URL?
     private(set) var hosted: HostedEditor!
-    private var discardArmed = false
 
     init(image: CGImage, item: CaptureItem?, fileURL: URL?) {
         self.item = item
@@ -711,7 +687,8 @@ final class EditorSession {
             ],
             focus: { [weak self] in self?.focusCanvas() },
             handleKey: { [weak self] event in self?.handleKey(event) ?? false },
-            handleEscape: { [weak self] in self?.handleEscape() ?? false },
+            handleEscape: { [weak self] in self?.respondToEscape() ?? .exit },
+            saveChanges: { [weak self] in self?.save() },
             didClose: { [weak self] in self.map { Annotator.sessionClosed($0) } })
     }
 
@@ -719,22 +696,23 @@ final class EditorSession {
         canvas.window?.makeFirstResponder(canvas)
     }
 
-    func handleEscape() -> Bool {
-        if canvas.isEditingText {
+    func respondToEscape() -> HostedEditor.EscapeResponse {
+        switch EditorEscapePolicy.action(isEditingText: canvas.isEditingText, isCropping: canvas.isCropping,
+                                         hasUnsavedChanges: canvas.dirty) {
+        case .commitText:
             canvas.commitText()
-            return true
+            return .consumed
+        case .cancelCrop:
+            canvas.cancelCrop()
+            return .consumed
+        case .confirmDiscard:
+            return .confirmDiscard
+        case .exit:
+            return .exit
         }
-        if canvas.cancelCurrentInteraction() { return true }
-        if canvas.dirty && !discardArmed {
-            discardArmed = true
-            Toast.show("Unsaved changes: ⌘S saves, Esc again discards", symbol: "exclamationmark.circle")
-            return true
-        }
-        return false
     }
 
     func handleKey(_ e: NSEvent) -> Bool {
-        discardArmed = false
         guard e.modifierFlags.contains(.command) else { return false }
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
         let shift = e.modifierFlags.contains(.shift)
@@ -784,7 +762,6 @@ final class EditorSession {
             item = it2
             Toast.show("Saved")
         }
-        discardArmed = false
         canvas.markClean()
     }
 
