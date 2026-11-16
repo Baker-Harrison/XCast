@@ -79,6 +79,7 @@ struct ItemDetail {
     var metadata: [(label: String, value: String)] = []
     /// A file whose contents are previewed above the text.
     var previewPath: String?
+    var view: AnyView?
 }
 
 /// How a result row is drawn.

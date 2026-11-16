@@ -25,6 +25,22 @@ final class DashboardState: ObservableObject {
     }
 }
 
+enum MetricRowLayout: Sendable {
+    case collapsible
+    case detail
+}
+
+private struct MetricRowLayoutKey: EnvironmentKey {
+    static let defaultValue = MetricRowLayout.collapsible
+}
+
+extension EnvironmentValues {
+    var metricRowLayout: MetricRowLayout {
+        get { self[MetricRowLayoutKey.self] }
+        set { self[MetricRowLayoutKey.self] = newValue }
+    }
+}
+
 /// One dashboard line: icon, name, an optional bar (or quiet middle text), and one value.
 /// Every category uses this same layout so the panel reads like a simple list.
 /// Clicking the line reveals its details underneath.
@@ -41,10 +57,48 @@ struct MetricRow<Details: View>: View {
 
     @ObservedObject private var state = DashboardState.shared
     @State private var hovering = false
+    @Environment(\.metricRowLayout) private var layout
 
     var body: some View {
+        switch layout {
+        case .collapsible: collapsible
+        case .detail: detail
+        }
+    }
+
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: kind.symbol)
+                    .font(.system(size: 16))
+                    .foregroundStyle(.secondary)
+                Text(title ?? kind.title)
+                    .font(.system(size: 17, weight: .semibold))
+                Spacer(minLength: 8)
+                if let middle, fraction == nil {
+                    Text(middle).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                HStack(spacing: 4) {
+                    if let valueSymbol {
+                        Image(systemName: valueSymbol).font(.system(size: 13)).symbolRenderingMode(.multicolor)
+                    }
+                    Text(value)
+                        .font(.system(size: 17, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(status == .ok ? Color.primary : status.color)
+                        .lineLimit(1)
+                }
+                .fixedSize()
+            }
+            if let fraction { UsageBar(fraction: fraction, color: status.color, height: 7) }
+            VStack(alignment: .leading, spacing: 5) { details() }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var collapsible: some View {
         let open = state.expanded.contains(kind)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             Button { state.toggle(kind) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: kind.symbol)

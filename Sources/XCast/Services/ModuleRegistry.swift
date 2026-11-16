@@ -107,6 +107,11 @@ final class ModuleRegistry: ObservableObject {
 
 @MainActor
 enum ModuleItems {
+    static func detail(of command: ModuleCommand) -> ItemDetail? {
+        if let view = command.detailView { return ItemDetail(text: "", view: view()) }
+        return command.detail.map { ItemDetail(text: $0, previewPath: command.previewPath) }
+    }
+
     static func item(_ command: ModuleCommand, module: XCastModule, idPrefix: String? = nil) -> ResultItem {
         let (moduleID, moduleName) = (module.id, module.name)
         let icon: ItemIcon = command.previewPath.map { .preview($0) }
@@ -128,6 +133,10 @@ enum ModuleItems {
         case .list(let title, let placeholder, let provider):
             action = ItemAction("Open", symbol: "arrow.right") { vm in
                 vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, provider: provider))
+            }
+        case .liveList(let title, let placeholder, let live, let provider):
+            action = ItemAction(command.actionTitle ?? "Open", symbol: "arrow.right") { vm in
+                vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, live: live, provider: provider))
             }
         case .grid(let title, let placeholder, let columns, let provider):
             action = ItemAction("Open", symbol: "arrow.right") { vm in
@@ -153,7 +162,7 @@ enum ModuleItems {
         var item = ResultItem(id: "\(idPrefix ?? "module:\(moduleID)"):\(command.id)", title: command.title,
                               subtitle: command.subtitle, icon: icon, accessory: command.accessory ?? moduleName,
                               keywords: command.keywords + [moduleName],
-                              detail: command.detail.map { ItemDetail(text: $0, previewPath: command.previewPath) },
+                              detail: Self.detail(of: command),
                               actions: [action] + extras)
         if case .metric(let value, let caption) = command.display {
             item.style = .metric(value: value, caption: caption, symbol: command.symbol, color: command.color)
@@ -172,23 +181,43 @@ final class ModuleListScreen: LauncherScreen {
     private let module: XCastModule
     private let provider: @MainActor () -> [ModuleCommand]
     private var hasDetail = false
+    private let live: ModuleLiveList?
+    private var refreshTimer: Timer?
     let layout: ResultLayout
     var showsDetailPane: Bool { layout == .list && hasDetail }
+    var initialSelectionID: String? { live?.initialSelection.map { "list:\(title):\($0)" } }
 
     init(title: String, placeholder: String, module: XCastModule, layout: ResultLayout = .list,
-         provider: @escaping @MainActor () -> [ModuleCommand]) {
+         live: ModuleLiveList? = nil, provider: @escaping @MainActor () -> [ModuleCommand]) {
         self.title = title
         self.searchPlaceholder = placeholder
         self.module = module
         self.layout = layout
+        self.live = live
         self.provider = provider
+    }
+
+    func didAppear() {
+        guard let live else { return }
+        live.didAppear()
+        refreshTimer?.invalidate()
+        refreshTimer = MainThread.repeating(every: live.refreshInterval, tolerance: live.refreshInterval * 0.2) { [weak self] in
+            self?.onUpdate?()
+        }
+    }
+
+    func didDisappear() {
+        guard let live else { return }
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        live.didDisappear()
     }
 
     func sections(for rawQuery: String) -> [ResultSection] {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let prefix = "list:\(title)"
         let commands = provider()
-        hasDetail = commands.contains { $0.detail != nil }
+        hasDetail = commands.contains { $0.detail != nil || $0.detailView != nil }
         var items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
         if !query.isEmpty {
             let words = query.split(separator: " ").map { FuzzyMatcher.Query(String($0)) }

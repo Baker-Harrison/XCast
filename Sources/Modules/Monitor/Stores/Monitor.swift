@@ -185,7 +185,8 @@ final class Monitor {
     private var lastDropdownSample = Date.distantPast
     private var reliefWork: Task<Void, Never>?
 
-    private(set) var dropdownOpen = false
+    private(set) var viewers = MonitorViewers()
+    var dropdownOpen: Bool { viewers.isOpen }
     var sampleEverything = false
     var onSample: (() -> Void)?
 
@@ -214,14 +215,14 @@ final class Monitor {
         timer?.invalidate()
         timer = nil
         cancellables.removeAll()
-        dropdownOpen = false
+        viewers = MonitorViewers()
         applyToken += 1
         busy = false
     }
 
     private func schedule(_ interval: Double) {
         timer?.invalidate()
-        let i = SamplerTiming.interval(interval)
+        let i = SamplerTiming.interval(interval, launcherViewing: viewers.launcherOpen)
         let t = Timer(timeInterval: i, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -231,9 +232,33 @@ final class Monitor {
     }
 
     func setDropdownOpen(_ open: Bool) {
-        guard open != dropdownOpen else { return }
-        dropdownOpen = open
-        guard open else { return }
+        updateViewers { $0.dashboardOpen = open }
+    }
+
+    func setLauncherViewing(_ open: Bool) {
+        updateViewers {
+            $0.launcherOpen = open
+            if !open { $0.launcherFocus = nil }
+        }
+    }
+
+    func setLauncherFocus(_ kind: ModuleKind?) {
+        updateViewers { $0.launcherFocus = kind }
+    }
+
+    private func updateViewers(_ change: (inout MonitorViewers) -> Void) {
+        let before = viewers
+        var after = before
+        change(&after)
+        guard after != before else { return }
+        viewers = after
+        if after.launcherOpen != before.launcherOpen { schedule(AppSettings.shared.config.interval) }
+        guard after.isOpen else { return }
+        guard !before.isOpen else {
+            tick()
+            tickExtras()
+            return
+        }
         applyToken += 1
         let token = applyToken
         busy = false
@@ -264,7 +289,7 @@ final class Monitor {
     }
 
     func isExpanded(_ kind: ModuleKind) -> Bool {
-        isShowing(kind) && DashboardState.shared.expanded.contains(kind)
+        isShowing(kind) && viewers.expanded(dashboard: DashboardState.shared.expanded).contains(kind)
     }
 
     func invalidateVolumes() {
@@ -287,7 +312,7 @@ final class Monitor {
             alerts: cfg.alerts,
             dropdownOpen: dropdownOpen,
             enabled: Set(cfg.enabledModules),
-            expanded: DashboardState.shared.expanded,
+            expanded: viewers.expanded(dashboard: DashboardState.shared.expanded),
             slowDue: slowDue,
             hasBattery: BatteryReader.hasBattery
         ))

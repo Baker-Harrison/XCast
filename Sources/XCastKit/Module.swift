@@ -41,6 +41,21 @@ public struct ModuleAction {
     }
 }
 
+public struct ModuleLiveList {
+    public var refreshInterval: TimeInterval
+    public var initialSelection: String?
+    public var didAppear: @MainActor () -> Void
+    public var didDisappear: @MainActor () -> Void
+
+    public init(refreshInterval: TimeInterval, initialSelection: String? = nil,
+                didAppear: @escaping @MainActor () -> Void, didDisappear: @escaping @MainActor () -> Void) {
+        self.refreshInterval = refreshInterval
+        self.initialSelection = initialSelection
+        self.didAppear = didAppear
+        self.didDisappear = didDisappear
+    }
+}
+
 public struct ModuleCommand {
     /// How the row is drawn.
     public enum Display {
@@ -57,6 +72,7 @@ public struct ModuleCommand {
         case list(title: String, placeholder: String, @MainActor () -> [ModuleCommand])
         /// Opens a searchable grid of large previews (`previewPath`), grouped by `section`.
         case grid(title: String, placeholder: String, columns: Int, @MainActor () -> [ModuleCommand])
+        case liveList(title: String, placeholder: String, live: ModuleLiveList, @MainActor () -> [ModuleCommand])
     }
 
     public var id: String
@@ -75,6 +91,7 @@ public struct ModuleCommand {
     public var display: Display
     /// Text for the detail pane on the right of a list (a list shows the pane when any item has detail).
     public var detail: String?
+    public var detailView: (@MainActor () -> AnyView)?
     /// A file (image, GIF, movie…) shown as the row's thumbnail and as a large preview in the detail pane.
     public var previewPath: String?
     /// Heading this command is grouped under in a list or grid ("Today", "Yesterday"…).
@@ -88,7 +105,9 @@ public struct ModuleCommand {
     public init(id: String, title: String, subtitle: String? = nil, symbol: String, color: Color,
                 iconPath: String? = nil, keywords: [String] = [], accessory: String? = nil, action: Action,
                 extraActions: [ModuleAction] = [], display: Display = .row, detail: String? = nil,
-                previewPath: String? = nil, section: String? = nil, badge: String? = nil, actionTitle: String? = nil) {
+                previewPath: String? = nil, section: String? = nil, badge: String? = nil, actionTitle: String? = nil,
+                detailView: (@MainActor () -> AnyView)? = nil) {
+        self.detailView = detailView
         self.actionTitle = actionTitle
         self.previewPath = previewPath
         self.section = section
