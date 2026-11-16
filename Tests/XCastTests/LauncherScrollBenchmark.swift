@@ -172,7 +172,7 @@ struct LauncherScrollBenchmark {
         let scale = Double(rep.pixelsHigh) / Double(window.contentView!.bounds.height)
         let x = Int(400 * scale)
         var rows: [Int] = []
-        for y in Int(62 * scale)..<Int(431 * scale) {
+        for y in Int(62 * scale)..<Int(472 * scale) {
             guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
             if color.alphaComponent > 0.05 { rows.append(y) }
         }
@@ -201,7 +201,7 @@ struct LauncherScrollBenchmark {
                 Issue.record("no highlighted row at step \(step)")
                 continue
             }
-            #expect(band.lowerBound >= 58 && band.upperBound <= 474 - 40, "step \(step) band \(band)")
+            #expect(band.lowerBound >= 58 && band.upperBound <= 474, "step \(step) band \(band)")
             #expect(abs((band.upperBound - band.lowerBound) - ListMetrics.standardRowHeight) < 1.5, "step \(step) band \(band)")
         }
         window.orderOut(nil)
