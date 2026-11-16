@@ -491,25 +491,8 @@ struct ModulePageView: View {
         let info = (module.id, module.name, module.summary, module.symbol, module.color)
         let enabled = registry.enabledIDs.contains(info.0)
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(info.4.gradient)
-                    Image(systemName: info.3).font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
-                }
-                .frame(width: 42, height: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(info.1).font(.system(size: 17, weight: .semibold))
-                    Text(info.2).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                Toggle("", isOn: Binding(get: { enabled }, set: { registry.setEnabled(module, $0) }))
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .help(enabled ? "Turn \(info.1) off" : "Turn \(info.1) on")
-            }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 16)
+            ModulePageHeader(name: info.1, summary: info.2, symbol: info.3, color: info.4,
+                             isEnabled: Binding(get: { enabled }, set: { registry.setEnabled(module, $0) }))
             Divider()
             if enabled {
                 if let view = module.settingsView() {
