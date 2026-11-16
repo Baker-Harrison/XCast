@@ -1,26 +1,16 @@
 import AppKit
-
-/// The floating, non-activating launcher window.
-///
-/// Being a non-activating panel means the app you were using stays frontmost,
-/// so window management and paste actions target it.
 final class LauncherPanel: NSPanel {
     var keyDownHandler: ((NSEvent) -> Bool)?
     var onResignKey: (() -> Void)?
 
     init(contentRect: NSRect) {
         super.init(contentRect: contentRect,
-                   styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
+                   styleMask: [.nonactivatingPanel, .borderless],
                    backing: .buffered,
                    defer: false)
         isFloatingPanel = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        standardWindowButton(.closeButton)?.isHidden = true
-        standardWindowButton(.miniaturizeButton)?.isHidden = true
-        standardWindowButton(.zoomButton)?.isHidden = true
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
@@ -45,9 +35,6 @@ final class LauncherPanel: NSPanel {
         }
         super.sendEvent(event)
     }
-
-    /// The app has no visible Edit menu while the panel is up, so route the
-    /// standard text editing shortcuts manually.
     private func handleEditingShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard flags == .command || flags == [.command, .shift] else { return false }
