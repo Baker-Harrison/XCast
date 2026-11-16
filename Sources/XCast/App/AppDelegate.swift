@@ -31,9 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
             .sink { [weak self] show in self?.menuBar.setUserWantsIcon(show) }
             .store(in: &cancellables)
 
-        if !UserDefaults.standard.bool(forKey: "hasLaunchedBefore") {
-            UserDefaults.standard.set(true, forKey: "hasLaunchedBefore")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+        if !PreferenceStore.standard.bool(forKey: "hasLaunchedBefore") {
+            PreferenceStore.standard.set(true, forKey: "hasLaunchedBefore")
+            MainThread.after(0.4) { [weak self] in
                 self?.launcher.show()
                 HUD.show("XCast is running – press \(self?.environment.settings.launcherHotKey.displayString ?? "⌥Space")",
                          symbol: "command")
@@ -78,7 +78,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         return true
     }
 
-
     @objc private func hotKeyChanged() {
         registerHotKey()
     }
@@ -93,7 +92,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
             NSLog("XCast: could not register hotkey \(combo.displayString); it may be in use by another app.")
         }
     }
-
 
     private func fillStatusMenu(_ menu: NSMenu) {
         let combo = environment.settings.launcherHotKey.displayString

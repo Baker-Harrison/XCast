@@ -3,7 +3,6 @@
 #include <string.h>
 #include <stdlib.h>
 
-// Private IOKit HID event system API (exported by IOKit.framework).
 typedef struct __IOHIDEvent *IOHIDEventRef;
 typedef struct __IOHIDServiceClient *IOHIDServiceClientRef;
 typedef struct __IOHIDEventSystemClient *IOHIDEventSystemClientRef;
@@ -40,7 +39,6 @@ static IOHIDEventSystemClientRef client_for(int kind, int usage) {
     return client;
 }
 
-// Cached service list + names per kind (refreshed every 60 s, since sensors rarely change).
 typedef struct {
     CFArrayRef services;
     char (*names)[128];

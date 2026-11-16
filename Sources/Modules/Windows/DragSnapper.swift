@@ -102,7 +102,7 @@ final class DragSnapper {
     private func up() {
         defer { overlay.hide(); window = nil; startFrame = nil; dragging = false; active = nil }
         guard dragging, let w = window, let (cmd, _) = active else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+        MainThread.after(0.12) {
             _ = WindowEngine.shared.perform(cmd, on: w)
         }
     }

@@ -4,7 +4,6 @@ import XCTest
 import XCastKit
 @testable import CaptureKit
 
-/// The standalone app's --selftest, as unit tests (the live screen-capture part needs permission and is left out).
 @MainActor
 final class CaptureKitTests: XCTestCase {
     private func sampleImage(width w: Int = 1200, height h: Int = 700) -> CGImage {
@@ -145,7 +144,6 @@ final class CaptureKitTests: XCTestCase {
 
     func testDefaultShortcuts() {
         let cs = UInt32(cmdKey | shiftKey), co = UInt32(controlKey | optionKey)
-        // With "Use ⌘⇧3/4/5" on (the default) area capture is ⇧⌘4, otherwise ⌃⌥4.
         if Prefs.useSystemShortcuts {
             XCTAssertEqual(HotkeyAction.captureArea.defaultHotkey, HotKeyCombo(keyCode: UInt32(kVK_ANSI_4), carbonModifiers: cs))
         }
@@ -156,9 +154,9 @@ final class CaptureKitTests: XCTestCase {
 
     func testReadsLegacyShortcutFormat() throws {
         let key = "capture.hotkey.pinClipboard"
-        defer { UserDefaults.standard.removeObject(forKey: key) }
+        defer { PreferenceStore.standard.removeObject(forKey: key) }
         let legacy = #"{"keyCode":35,"modifiers":4352}"#.data(using: .utf8)!
-        UserDefaults.standard.set(legacy, forKey: key)
+        PreferenceStore.standard.set(legacy, forKey: key)
         XCTAssertEqual(HotkeyManager.shared.hotkey(for: .pinClipboard), HotKeyCombo(keyCode: 35, carbonModifiers: 4352))
     }
 

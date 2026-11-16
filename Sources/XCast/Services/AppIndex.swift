@@ -4,15 +4,12 @@ struct AppEntry: Hashable, Sendable {
     let path: String
     let name: String
     let bundleIdentifier: String?
-    /// File name without `.app`, when it differs from the localized name.
     let alternateName: String?
 }
 
-/// Finds installed applications.
 @MainActor
 final class AppIndex {
     private(set) var apps: [AppEntry] = [] { didSet { version &+= 1 } }
-    /// Changes whenever `apps` does, so callers can cache what they build from it.
     private(set) var version = 0
     private var lastReload: Date = .distantPast
     private var isReloading = false
@@ -46,7 +43,7 @@ final class AppIndex {
             fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
         ]
         if let cryptex = URL(string: "file:///System/Cryptexes/App/System/Applications") {
-            dirs.append(cryptex) // Safari lives here on recent macOS
+            dirs.append(cryptex)
         }
         return dirs
     }
@@ -93,8 +90,6 @@ final class AppIndex {
     }
 }
 
-/// Caches Finder icons so list scrolling stays smooth.
-/// Bounded: file-search results would otherwise keep every icon ever shown in memory.
 @MainActor
 enum IconCache {
     private static let cache: NSCache<NSString, NSImage> = {

@@ -3,13 +3,13 @@ import XCastKit
 import Combine
 
 struct WeatherCurrent: Equatable {
-    var temperature: Double       // °C
+    var temperature: Double
     var apparent: Double
     var humidity: Double
-    var windSpeed: Double         // km/h
+    var windSpeed: Double
     var windDirection: Double
-    var pressure: Double          // hPa
-    var precipitation: Double     // mm
+    var pressure: Double
+    var precipitation: Double
     var uvIndex: Double?
     var code: Int
     var isDay: Bool
@@ -79,7 +79,6 @@ enum WeatherCode {
     }
 }
 
-/// Weather from Open-Meteo (free, no API key).
 @MainActor
 final class WeatherStore: ObservableObject {
     static let shared = WeatherStore()
@@ -111,14 +110,11 @@ final class WeatherStore: ObservableObject {
         cancellable = nil
     }
 
-    /// True when a city is chosen or the current location is used.
     var hasLocation: Bool {
         let cfg = AppSettings.shared.config.weather
         return cfg.useCurrentLocation || cfg.location != nil
     }
 
-    /// `force` is for the launcher's Weather command: it loads once (when a location is set)
-    /// even if the Weather section is hidden. It never schedules anything.
     func refresh(force: Bool = false) {
         let full = AppSettings.shared.config
         let cfg = full.weather
@@ -219,7 +215,7 @@ final class WeatherStore: ObservableObject {
         var comps = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
         comps.queryItems = [.init(name: "name", value: query), .init(name: "count", value: "8"), .init(name: "language", value: "en")]
         guard let url = comps.url, let (data, _) = try? await URLSession.shared.data(from: url),
-              let r = try? JSONDecoder().decode(GeocodeResponse.self, from: data) else { return [] }
+            let r = try? JSONDecoder().decode(GeocodeResponse.self, from: data) else { return [] }
         return (r.results ?? []).map {
             WeatherLocation(name: $0.name, region: [$0.admin1, $0.country].compactMap { $0 }.joined(separator: ", "),
                             latitude: $0.latitude, longitude: $0.longitude)

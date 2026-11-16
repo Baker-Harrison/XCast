@@ -15,7 +15,6 @@ public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable, Sendab
         self.isPinned = isPinned
     }
 
-    /// First non-empty line, collapsed and truncated for list display.
     public var title: String {
         let firstLine = text
             .split(whereSeparator: \.isNewline)
@@ -28,14 +27,12 @@ public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable, Sendab
     public var lineCount: Int { text.split(whereSeparator: \.isNewline).count }
 }
 
-/// Clipboard history with de-duplication, pinning and a size limit.
 public struct ClipboardHistory: Codable, Equatable, Sendable {
     public private(set) var entries: [ClipboardEntry]
     public var limit: Int {
         didSet { trim() }
     }
 
-    /// Longest text that will be stored (in characters).
     public static let maxTextLength = 200_000
 
     public init(entries: [ClipboardEntry] = [], limit: Int = 200) {
@@ -44,8 +41,6 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
         trim()
     }
 
-    /// Adds text to the top of the history. Re-copying existing text moves it
-    /// to the top instead of duplicating it. Returns `false` if ignored.
     @discardableResult
     public mutating func add(_ text: String, sourceApp: String? = nil, date: Date = Date()) -> Bool {
         guard Self.hasVisibleContent(text), Self.fitsLimit(text) else { return false }
@@ -62,15 +57,12 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
         return true
     }
 
-    /// Same answer as `!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty`, but stops at
-    /// the first visible character instead of copying a possibly huge string.
     static func hasVisibleContent(_ text: String) -> Bool {
         text.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) }
     }
 
-    /// Same answer as `text.count <= maxTextLength`, counting characters only up to the limit.
     static func fitsLimit(_ text: String) -> Bool {
-        if text.utf8.count <= maxTextLength { return true } // a character is at least one byte
+        if text.utf8.count <= maxTextLength { return true }
         return text.index(text.startIndex, offsetBy: maxTextLength + 1, limitedBy: text.endIndex) == nil
     }
 
@@ -87,7 +79,6 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
         entries = keepPinned ? entries.filter(\.isPinned) : []
     }
 
-    /// Pinned entries first, then most recent first; filtered by `query`.
     public func search(_ query: String) -> [ClipboardEntry] {
         let q = query.trimmingCharacters(in: .whitespaces)
         let filtered: [ClipboardEntry]

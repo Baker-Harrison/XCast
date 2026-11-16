@@ -17,11 +17,11 @@ struct VolumeInfo: Identifiable, Equatable, Sendable {
 
 struct DiskSample: Equatable, Sendable {
     var volumes: [VolumeInfo] = []
-    var readRate: Double = 0      // bytes/s
+    var readRate: Double = 0
     var writeRate: Double = 0
-    var readOps: Double = 0       // ops/s
+    var readOps: Double = 0
     var writeOps: Double = 0
-    var totalRead: UInt64 = 0     // since boot
+    var totalRead: UInt64 = 0
     var totalWrite: UInt64 = 0
 
     func volume(for path: String?) -> VolumeInfo? {
@@ -67,7 +67,6 @@ final class DiskReader {
         return s
     }
 
-    /// Forces the next read to rescan mounted volumes (e.g. after mount / eject).
     func invalidateVolumes() { lastVolumeScan = .distantPast }
 
     private func scanVolumes() -> [VolumeInfo] {

@@ -14,7 +14,7 @@ import WindowsKit
 final class ModuleRegistry: ObservableObject {
     let modules: [XCastModule]
     @Published private(set) var enabledIDs: Set<String>
-    private let defaults = UserDefaults.standard
+    private let defaults = PreferenceStore.standard
     private var started = Set<String>()
     private var commandCache: [(id: String, name: String, items: [ResultItem])]?
 
@@ -80,7 +80,6 @@ final class ModuleRegistry: ObservableObject {
         }
         return needed.filter { $0.status != .granted }
     }
-
 
     func commandSections() -> [(id: String, name: String, items: [ResultItem])] {
         if let commandCache { return commandCache }

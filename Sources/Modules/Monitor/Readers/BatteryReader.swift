@@ -10,21 +10,21 @@ struct PeripheralBattery: Identifiable, Equatable, Sendable {
 
 struct BatterySample: Equatable, Sendable {
     var present = false
-    var percent: Double = 0          // 0...1
+    var percent: Double = 0
     var isCharging = false
     var isPluggedIn = false
     var isCharged = false
-    var timeToEmpty: Int?            // minutes
+    var timeToEmpty: Int?
     var timeToFull: Int?
     var cycleCount: Int?
-    var designCapacity: Int?         // mAh
+    var designCapacity: Int?
     var maxCapacity: Int?
     var currentCapacity: Int?
-    var health: Double?              // 0...1
+    var health: Double?
     var condition: String?
-    var temperature: Double?         // °C
-    var voltage: Double?             // V
-    var amperage: Double?            // mA (negative = discharging)
+    var temperature: Double?
+    var voltage: Double?
+    var amperage: Double?
     var adapterWatts: Int?
     var adapterName: String?
     var lowPowerMode = false
@@ -55,12 +55,11 @@ struct BatterySample: Equatable, Sendable {
 }
 
 final class BatteryReader {
-    /// `.basic` = IOPowerSources only (cheap); `.full` adds the AppleSmartBattery registry and peripherals.
     enum Detail: Equatable { case basic, full }
 
     static let hasBattery: Bool = {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return false }
+            let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return false }
         return list.contains { ps in
             let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any]
             return d?["Type"] as? String == "InternalBattery"
@@ -75,7 +74,7 @@ final class BatteryReader {
         s.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
 
         if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-           let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
+        let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
             for ps in list {
                 guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any],
                       d["Type"] as? String == "InternalBattery" else { continue }
@@ -96,7 +95,6 @@ final class BatteryReader {
 
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching("AppleSmartBattery"))
         if service != 0, var p = IOKitUtil.properties(service) {
-            // Newer macOS nests capacity details in "BatteryData"; top-level keys win.
             if let nested = p["BatteryData"] as? [String: Any] {
                 p.merge(nested) { top, _ in top }
             }
@@ -133,14 +131,13 @@ final class BatteryReader {
         return s
     }
 
-    /// Bluetooth keyboards, mice, trackpads, etc. that report a battery level.
     private static func readPeripherals() -> [PeripheralBattery] {
         var seen = Set<String>()
         var result: [PeripheralBattery] = []
         for cls in ["AppleDeviceManagementHIDEventService", "IOHIDDevice"] {
             IOKitUtil.forEach(matching: cls) { service in
                 guard let pct = (IOKitUtil.property(service, "BatteryPercent") as? NSNumber)?.intValue,
-                      let name = IOKitUtil.property(service, "Product") as? String,
+                    let name = IOKitUtil.property(service, "Product") as? String,
                       seen.insert(name).inserted else { return }
                 result.append(PeripheralBattery(name: name, percent: pct))
             }

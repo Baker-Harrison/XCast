@@ -18,7 +18,6 @@ enum Fmt: Sendable {
 
     static func bytes(_ value: UInt64) -> String { bytes(Double(value)) }
 
-    /// Memory sizes use binary units like Activity Monitor.
     static func memory(_ value: UInt64) -> String {
         let units = ["B", "KB", "MB", "GB", "TB"]
         var v = Double(value)
@@ -28,7 +27,6 @@ enum Fmt: Sendable {
         return String(format: "%.\(d)f %@", v, units[i])
     }
 
-    /// Very short memory size for dense lines: "4.6G", "535M".
     static func memoryShort(_ value: UInt64) -> String {
         let v = Double(value)
         if v >= 1_073_741_824 { return String(format: "%.1fG", v / 1_073_741_824) }

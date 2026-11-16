@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Builds XCast.app into ./build.
-#
-#   scripts/build-app.sh                 # release build for this Mac's architecture
-#   UNIVERSAL=1 scripts/build-app.sh     # arm64 + x86_64
-#   SIGN_IDENTITY="Developer ID Application: ..." scripts/build-app.sh
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -34,9 +29,6 @@ else
 fi
 
 echo "==> Signing"
-# Sign with a real identity when there is one: macOS ties permissions (Accessibility,
-# Screen Recording…) to the signature, and an ad-hoc signature changes on every build,
-# which would make macOS forget them after each rebuild.
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then
   SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/"/ {print $2; exit}')"
 fi

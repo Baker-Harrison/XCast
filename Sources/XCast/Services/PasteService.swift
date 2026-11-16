@@ -25,13 +25,13 @@ enum PasteService {
             app.activate(options: [])
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+        MainThread.after(0.12) {
             PasteService.postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand)
             if let offset = cursorOffsetFromEnd, offset > 0 {
                 PasteService.postKey(CGKeyCode(kVK_LeftArrow), flags: [], count: offset)
             }
             if let previous {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { PasteService.copy(previous) }
+                MainThread.after(0.4) { PasteService.copy(previous) }
             }
         }
         return true

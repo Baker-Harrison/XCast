@@ -1,13 +1,11 @@
 import SwiftUI
 
-/// Things the timer window's views ask the module for.
 struct FocusWindowActions {
     var showSettings: @MainActor () -> Void
     var showStats: @MainActor () -> Void
     var showTimer: @MainActor () -> Void
 }
 
-/// The timer window: a clock face, two buttons and the session goal.
 struct MainView: View {
     @EnvironmentObject private var model: FocusModel
     @Environment(\.colorScheme) private var scheme
@@ -126,7 +124,6 @@ struct MainView: View {
     }
 }
 
-/// The only part of the timer window that changes every second; it listens to the ticker itself.
 private struct ClockFace: View {
     @EnvironmentObject private var model: FocusModel
     var accent: Color
@@ -220,7 +217,6 @@ struct FocusButton: View {
     }
 }
 
-/// The floating break countdown that stays on screen during breaks.
 struct BreakFloaterView: View {
     @EnvironmentObject private var model: FocusModel
     @Environment(\.colorScheme) private var scheme
@@ -236,7 +232,6 @@ struct BreakFloaterView: View {
     var body: some View {
         let _ = pulse
         ZStack {
-            // Nearly invisible fill so the transparent area still takes clicks and drags.
             RoundedRectangle(cornerRadius: Self.side * 0.3, style: .continuous)
                 .fill(Color.black.opacity(0.001))
             RoundedRectangle(cornerRadius: Self.side * 0.3, style: .continuous)

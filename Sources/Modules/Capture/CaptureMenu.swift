@@ -1,7 +1,6 @@
 import AppKit
 import XCastKit
 
-/// Capture's submenu in XCast's menu bar menu (the standalone app's status menu, minus Quit).
 @MainActor
 final class CaptureMenu: NSObject, NSMenuDelegate {
     func makeEmbeddedMenuItem() -> NSMenuItem {
@@ -64,16 +63,14 @@ final class CaptureMenu: NSObject, NSMenuDelegate {
             if let block { block() } else if let action { CaptureActions.perform(action) }
         }
         if let symbol { i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-        if let action, let hk = HotkeyManager.shared.hotkey(for: action), let ch = Hotkey.character(hk.keyCode), ch.count == 1 {
+        if let action, let hk = HotkeyManager.shared.hotkey(for: action), let ch = KeyNames.character(for: Int(hk.keyCode), asciiLayout: true), ch.count == 1 {
             i.keyEquivalent = ch.lowercased()
-            i.keyEquivalentModifierMask = hk.cocoaModifiers
+            i.keyEquivalentModifierMask = hk.modifierFlags
         }
         return i
     }
 }
 
-/// Shows a running recording in XCast's menu bar item: red, with the elapsed time.
-/// Stopping it is the first item in XCast's menu.
 @MainActor
 final class RecordingStatus: NSObject {
     private var timer: Timer?

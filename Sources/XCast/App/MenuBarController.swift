@@ -1,20 +1,15 @@
 import AppKit
 import XCastKit
 
-/// XCast's one menu bar item. Modules don't get their own: they publish a live status
-/// (recording, focus countdown, keep-awake) and the most important one replaces XCast's icon.
-/// The menu is built each time it opens, so it never goes stale and costs nothing while closed.
 @MainActor
 final class MenuBarController: NSObject, NSMenuDelegate {
     private var item: NSStatusItem?
     private var statuses: [String: MenuBarStatus] = [:]
     private var shown: MenuBarStatus?
     private var userWantsIcon = true
-    /// The module whose status is on screen, if any; see `XCastHost.isMenuBarStatusVisible`.
     private(set) var visibleStatusID: String?
     private var occlusionObserver: NSObjectProtocol?
     private let menu = NSMenu()
-    /// Fills the menu right before it opens.
     var populate: (NSMenu) -> Void = { _ in }
 
     override init() {
@@ -23,8 +18,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
     }
 
-    /// The "Show menu bar icon" setting. A running recording or timer still shows,
-    /// since otherwise there'd be no way to see or stop it.
     func setUserWantsIcon(_ visible: Bool) {
         userWantsIcon = visible
         render(force: true)
@@ -79,7 +72,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "XCast")
         image?.isTemplate = top?.importance != .recording
         if top?.importance == .recording,
-           let tinted = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
+        let tinted = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
             tinted.isTemplate = false
             button.image = tinted
         } else {

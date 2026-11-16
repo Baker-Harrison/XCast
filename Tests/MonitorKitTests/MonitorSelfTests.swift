@@ -2,15 +2,11 @@ import Foundation
 import XCTest
 @testable import MonitorKit
 
-/// Behavior pins for formatting, settings, sampling rules, alerts, and parsers
-/// (formerly the standalone app's self-test).
 @MainActor
 final class MonitorSelfTests: XCTestCase {
     private func expect(_ cond: @autoclosure () -> Bool, _ msg: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(cond(), msg, file: file, line: line)
     }
-
-    // MARK: Format
 
     func testFormat() {
         expect(Fmt.percent(0) == "0%", Fmt.percent(0))
@@ -67,8 +63,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(!TimeFormat.string(stamp, format: "").isEmpty, "empty format falls back to a clock")
     }
 
-    // MARK: History
-
     func testHistory() {
         var h = History(capacity: 3)
         expect(h.values.isEmpty && h.last == 0 && h.peak == 0 && h.average(last: 5) == 0, "empty history")
@@ -88,8 +82,6 @@ final class MonitorSelfTests: XCTestCase {
         for i in 0..<91 { wide.append(Double(i)) }
         expect(wide.values.count == 90 && wide.values.first == 1 && wide.values.last == 90, "capacity trim")
     }
-
-    // MARK: Config
 
     func testConfig() {
         let fresh = Config()
@@ -144,8 +136,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(!disabledGPU.gpu.enabled && !disabledGPU.isEnabled(.gpu), "setEnabled")
         expect(disabledGPU.cpu.enabled && fresh.gpu.enabled, "setEnabled copies")
     }
-
-    // MARK: Sample plan
 
     private func enabledAll() -> Set<ModuleKind> {
         [.cpu, .gpu, .memory, .disk, .network, .sensors, .battery, .time]
@@ -230,8 +220,6 @@ final class MonitorSelfTests: XCTestCase {
         ))
         expect(menuTemps.sensors == .summary && menuTemps.cpu == false && menuTemps.battery == nil, "temp metrics sample a summary only")
     }
-
-    // MARK: Alerts
 
     private func fire(_ alerts: AlertsConfig, _ input: AlertInput, state: inout AlertState, now: Date, unit: TempUnit = .celsius) -> [AlertNotification] {
         AlertEngine.evaluate(alerts: alerts, unit: unit, input: input, state: &state, now: now)
@@ -347,8 +335,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(notes.isEmpty, "missing volume does not alert")
     }
 
-    // MARK: Health
-
     func testHealth() {
         func cpuStatus(_ values: [Double]) -> RowStatus {
             let store = CPUStore()
@@ -405,8 +391,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(Health.issues(kinds: []).isEmpty, "no sections, no issues")
     }
 
-    // MARK: Parsers
-
     func testParsers() {
         expect(NetworkReader.parsePingLatency("64 bytes from 1.1.1.1: icmp_seq=0 ttl=57 time=12.345 ms") == 12.345, "ping")
         expect(NetworkReader.parsePingLatency("time=0.5 ms") == 0.5, "short ping")
@@ -430,8 +414,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(NetworkReader.parseNettop("").isEmpty, "empty nettop")
     }
 
-    // MARK: SMC decode
-
     func testSMC() {
         expect(SMC.decode(type: "flt ", size: 4, bytes: [0x00, 0x00, 0x80, 0x3f]) == 1, "float 1")
         expect(SMC.decode(type: "flt ", size: 2, bytes: [0, 0]) == nil, "short float")
@@ -446,8 +428,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(SMC.decode(type: "sp78", size: 2, bytes: [0xff, 0xff]) == -1 / 256.0, "negative fixed")
         expect(SMC.decode(type: "????", size: 2, bytes: [1, 2]) == nil, "unknown")
     }
-
-    // MARK: Timing and volumes
 
     func testTiming() {
         expect(SamplerTiming.interval(2) == 2, "interval")
@@ -468,8 +448,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(sample.volume(for: nil)?.path == "/Volumes/Ext", "first volume when nothing is root")
         expect(DiskSample().volume(for: nil) == nil, "no volumes")
     }
-
-    // MARK: Labels
 
     func testWeatherAndLabels() {
         expect(WeatherCode.symbol(0, isDay: true) == "sun.max.fill", "clear day")
@@ -540,8 +518,6 @@ final class MonitorSelfTests: XCTestCase {
         expect(MenuBarRenderer.sampleCells(config: config, readings: base) != MenuBarRenderer.sampleCells(config: config, readings: bad),
                "memory pressure changes the menu tint")
     }
-
-    // MARK: XCast port
 
     func testStatusItemSettingDefaultsOnAndSurvivesOldConfigs() throws {
         XCTAssertTrue(Config().statusItem)

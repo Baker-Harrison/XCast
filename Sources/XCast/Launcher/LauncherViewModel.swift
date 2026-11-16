@@ -17,30 +17,33 @@ final class LauncherViewModel: ObservableObject {
             if query != oldValue { reload(resetSelection: true) }
         }
     }
-    @Published private(set) var sections: [ResultSection] = []
+    @Published var sections: [ResultSection] = []
     let selection = SelectionState()
     var selectedID: String? {
         get { selection.id }
         set { if selection.id != newValue { selection.id = newValue } }
     }
-    @Published private(set) var isActionPanelOpen = false
-    @Published private(set) var isPreviewOpen = false
+    @Published var isActionPanelOpen = false
+    @Published var isPreviewOpen = false
     @Published var actionPanelIndex = 0
-    @Published private(set) var stack: [LauncherScreen] = []
-    @Published private(set) var toast: Toast?
-    @Published private(set) var contentSize = LauncherWindowController.size
+    @Published var stack: [LauncherScreen] = []
+    @Published var toast: Toast?
+    @Published var contentSize = LauncherWindowController.size
 
     weak var controller: LauncherWindowController?
     let environment: AppEnvironment
 
-    private var items: [ResultItem] = [] {
+    var items: [ResultItem] = [] {
         didSet { itemsByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
     }
-    private var itemsByID: [String: ResultItem] = [:]
-    private var savedQueries: [String] = []
-    private var savedSelections: [String?] = []
-    private var toastWorkItem: DispatchWorkItem?
-    private var liveTimer: Timer?
+    var itemsByID: [String: ResultItem] = [:]
+    var savedQueries: [String] = []
+    var savedSelections: [String?] = []
+    var toastTask: Task<Void, Never>?
+    var selectionByMouse = false
+    var lastHoverLocation: NSPoint?
+    var lastClick: (id: String, time: TimeInterval)?
+    var liveTimer: Timer?
 
     init(environment: AppEnvironment) {
         self.environment = environment
@@ -51,14 +54,12 @@ final class LauncherViewModel: ObservableObject {
         reload(resetSelection: true)
     }
 
-
     var currentScreen: LauncherScreen { stack[stack.count - 1] }
     var isAtRoot: Bool { stack.count == 1 }
     var isEditing: Bool { currentScreen.hostedEditor != nil }
     var selectedItem: ResultItem? { selectedID.flatMap { itemsByID[$0] } ?? items.first }
     var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
     var previousApp: NSRunningApplication? { controller?.previousApp }
-
 
     func prepareForShow() {
         popToRoot()
@@ -79,7 +80,6 @@ final class LauncherViewModel: ObservableObject {
         if !query.isEmpty { query = "" }
     }
 
-
     func push(_ screen: LauncherScreen) {
         closeActionPanel()
         savedQueries.append(query)
@@ -94,7 +94,7 @@ final class LauncherViewModel: ObservableObject {
         controller?.focusContent()
     }
 
-    private func selectInitialItem(of screen: LauncherScreen) {
+    func selectInitialItem(of screen: LauncherScreen) {
         if let id = screen.initialSelectionID, items.contains(where: { $0.id == id }) { selectedID = id }
     }
 
@@ -127,7 +127,7 @@ final class LauncherViewModel: ObservableObject {
         controller?.focusContent()
     }
 
-    private func syncContentSize() {
+    func syncContentSize() {
         let size = currentScreen.hostedEditor?.preferredSize ?? LauncherWindowController.size
         guard size != contentSize else { return }
         contentSize = size
@@ -155,7 +155,7 @@ final class LauncherViewModel: ObservableObject {
         leaveEditor()
     }
 
-    private func leaveEditor() {
+    func leaveEditor() {
         if currentScreen.closesLauncherOnExit { close() } else { pop() }
     }
 
@@ -163,19 +163,18 @@ final class LauncherViewModel: ObservableObject {
         while stack.count > 1 { pop() }
     }
 
-    private func attach(_ screen: LauncherScreen) {
+    func attach(_ screen: LauncherScreen) {
         screen.onUpdate = { [weak self, weak screen] in
             guard let self, let screen, screen === self.currentScreen else { return }
             self.reload(resetSelection: false)
         }
     }
 
-    private func setQuerySilently(_ value: String) {
+    func setQuerySilently(_ value: String) {
         if query != value { query = value }
     }
 
-
-    private func startLiveUpdates() {
+    func startLiveUpdates() {
         liveTimer?.invalidate()
         liveTimer = MainThread.repeating(every: 1, tolerance: 0.2) { [weak self] in
             guard let self, !self.isActionPanelOpen else { return }
@@ -192,7 +191,7 @@ final class LauncherViewModel: ObservableObject {
         reload(resetSelection: false)
     }
 
-    private func reload(resetSelection: Bool) {
+    func reload(resetSelection: Bool) {
         var seen = Set<String>()
         var newSections: [ResultSection] = []
         for var section in currentScreen.sections(for: query) {
@@ -206,93 +205,6 @@ final class LauncherViewModel: ObservableObject {
         }
     }
 
-    func select(_ item: ResultItem) {
-        selectedID = item.id
-    }
-
-
-    private(set) var selectionByMouse = false
-    private var lastHoverLocation: NSPoint?
-    private var lastClick: (id: String, time: TimeInterval)?
-
-    func hover(_ item: ResultItem) {
-        let location = NSEvent.mouseLocation
-        defer { lastHoverLocation = location }
-        guard let last = lastHoverLocation, last != location, !isActionPanelOpen, selectedID != item.id else { return }
-        selectionByMouse = true
-        selectedID = item.id
-    }
-
-    func click(_ item: ResultItem) {
-        if isActionPanelOpen { closeActionPanel(); return }
-        if selectedID != item.id {
-            selectionByMouse = true
-            selectedID = item.id
-        }
-        let now = ProcessInfo.processInfo.systemUptime
-        if currentScreen.showsDetailPane || currentScreen.layout != .list {
-            if let last = lastClick, last.id == item.id, now - last.time <= NSEvent.doubleClickInterval {
-                lastClick = nil
-                run(item)
-            } else {
-                lastClick = (item.id, now)
-            }
-        } else {
-            run(item)
-        }
-        controller?.focusSearchField()
-    }
-
-    func hoverAction(_ index: Int) {
-        let location = NSEvent.mouseLocation
-        defer { lastHoverLocation = location }
-        guard let last = lastHoverLocation, last != location else { return }
-        actionPanelIndex = index
-    }
-
-    func consumeMouseSelection() -> Bool {
-        defer { selectionByMouse = false }
-        return selectionByMouse
-    }
-
-    private func moveSelection(_ delta: Int) {
-        selectionByMouse = false
-        guard !items.isEmpty else { return }
-        let current = items.firstIndex { $0.id == selectedID } ?? 0
-        let next = min(max(current + delta, 0), items.count - 1)
-        selectedID = items[next].id
-    }
-
-    private func moveGridRow(_ delta: Int, columns: Int) {
-        selectionByMouse = false
-        guard !sections.isEmpty else { return }
-        let s = sections.firstIndex { $0.items.contains { $0.id == selectedID } } ?? 0
-        let i = sections[s].items.firstIndex { $0.id == selectedID } ?? 0
-        let column = i % columns
-        let target = i + delta * columns
-        if sections[s].items.indices.contains(target) {
-            selectedID = sections[s].items[target].id
-        } else if delta > 0, i / columns < (sections[s].items.count - 1) / columns {
-            selectedID = sections[s].items.last?.id
-        } else if delta > 0, s + 1 < sections.count {
-            let next = sections[s + 1].items
-            selectedID = next[min(column, next.count - 1)].id
-        } else if delta < 0, s > 0 {
-            let prev = sections[s - 1].items
-            let lastRowStart = (prev.count - 1) / columns * columns
-            selectedID = prev[min(lastRowStart + column, prev.count - 1)].id
-        }
-    }
-
-    private func moveSelectionToSection(_ delta: Int) {
-        selectionByMouse = false
-        guard !sections.isEmpty else { return }
-        let current = sections.firstIndex { $0.items.contains { $0.id == selectedID } } ?? 0
-        let next = min(max(current + delta, 0), sections.count - 1)
-        selectedID = sections[next].items.first?.id
-    }
-
-
     func run(_ item: ResultItem, actionIndex: Int = 0) {
         guard actionIndex < item.actions.count else { return }
         perform(item.actions[actionIndex], on: item)
@@ -304,7 +216,6 @@ final class LauncherViewModel: ObservableObject {
         if isAtRoot { environment.frecency.record(item.id) }
         action.handler(self)
     }
-
 
     func togglePreview() {
         if isPreviewOpen { closePreview() } else if selectedItem?.filePath != nil { isPreviewOpen = true }
@@ -332,48 +243,6 @@ final class LauncherViewModel: ObservableObject {
         guard let item = selectedItem, actionPanelIndex < item.actions.count else { return }
         perform(item.actions[actionPanelIndex], on: item)
     }
-
-
-    func close() {
-        controller?.hide()
-    }
-
-    func closeWithHUD(_ message: String, symbol: String = "checkmark.circle.fill") {
-        close()
-        HUD.show(message, symbol: symbol)
-    }
-
-    func showToast(_ message: String, style: Toast.Style = .success) {
-        toastWorkItem?.cancel()
-        toast = Toast(message: message, style: style)
-        let work = DispatchWorkItem { [weak self] in self?.toast = nil }
-        toastWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
-    }
-
-    func copy(_ text: String, message: String = "Copied to Clipboard") {
-        PasteService.copy(text)
-        closeWithHUD(message)
-    }
-
-    func paste(_ text: String, cursorOffsetFromEnd: Int? = nil) {
-        let target = previousApp
-        close()
-        if !PasteService.paste(text, into: target, cursorOffsetFromEnd: cursorOffsetFromEnd) {
-            HUD.show("Copied – grant Accessibility access to paste", symbol: "exclamationmark.triangle.fill")
-        }
-    }
-
-    func open(_ url: URL) {
-        close()
-        NSWorkspace.shared.open(url)
-    }
-
-    func openSettings(_ tab: SettingsTab? = nil) {
-        close()
-        environment.openSettings(tab)
-    }
-
 
     func handleKeyDown(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)
@@ -492,7 +361,7 @@ final class LauncherViewModel: ObservableObject {
         }
 
         if !flags.isEmpty, let item = selectedItem,
-           let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
+        let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
             perform(action, on: item)
             return true
         }

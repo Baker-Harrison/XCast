@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// Focus Timer (formerly the standalone Tomato 2 app): a pomodoro timer with a clock-face
-/// window, a live menu bar countdown, weekly stats, and website and app blocking.
 @MainActor
 public final class FocusModule: XCastModule {
     public let id = "focus"
@@ -12,13 +10,10 @@ public final class FocusModule: XCastModule {
     public let symbol = "timer"
     public let color = Color.red
 
-    /// Created on first use and kept, so Settings can edit it; it only ticks while started.
     private lazy var model = FocusModel()
     private var controller: FocusController?
 
     public init() {}
-
-    // MARK: Lifecycle
 
     public func start() {
         guard controller == nil else { return }
@@ -30,8 +25,6 @@ public final class FocusModule: XCastModule {
         controller.teardown()
         self.controller = nil
     }
-
-    // MARK: Launcher
 
     private static let keywords = ["tomato", "tomato 2", "pomodoro", "focus", "timer", "work", "concentrate"]
 
@@ -127,7 +120,6 @@ public final class FocusModule: XCastModule {
         return list
     }
 
-    /// "focus 50", "tomato 25", "break 10", "long break 20", "goal Write the report"…
     public func results(for query: String) -> [ModuleCommand] {
         if let goal = Self.parseGoal(query) {
             return [command("set-goal", "Set Focus Goal", subtitle: goal, symbol: "target") { [weak self] in
@@ -154,10 +146,10 @@ public final class FocusModule: XCastModule {
         let pattern = #"^(?:start\s+)?(focus|tomato|pomodoro|work|break|short\s+break|long\s+break)\s+(?:for\s+)?(\d{1,3})\s*(?:m|mins?|minutes?)?$"#
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let wordRange = Range(match.range(at: 1), in: text),
-              let numberRange = Range(match.range(at: 2), in: text),
-              let minutes = Int(text[numberRange]) else { return nil }
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let wordRange = Range(match.range(at: 1), in: text),
+            let numberRange = Range(match.range(at: 2), in: text),
+            let minutes = Int(text[numberRange]) else { return nil }
         let word = text[wordRange]
         let activity: Activity = word.hasPrefix("long") ? .longBreak : word.hasSuffix("break") ? .shortBreak : .tomato
         let limit = activity == .tomato ? 180 : 120
@@ -169,13 +161,11 @@ public final class FocusModule: XCastModule {
         let pattern = #"^(?:focus\s+|tomato\s+)?goal[:\s]\s*(.+)$"#
         let text = query.trimmingCharacters(in: .whitespaces)
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text) else { return nil }
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let range = Range(match.range(at: 1), in: text) else { return nil }
         let goal = text[range].trimmingCharacters(in: .whitespaces)
         return goal.isEmpty ? nil : goal
     }
-
-    // MARK: Actions
 
     private func startSession(_ activity: Activity, minutes: Int?) -> String? {
         guard model.controlsEnabled else { return "Sessions follow the clock in Sync to hour mode" }
@@ -213,8 +203,6 @@ public final class FocusModule: XCastModule {
         ModuleCommand(id: id, title: title, subtitle: subtitle, symbol: symbol, color: color,
                       keywords: keywords, action: .run(run))
     }
-
-    // MARK: Menu and settings
 
     public func menuItems() -> [NSMenuItem] {
         guard let controller else { return [] }

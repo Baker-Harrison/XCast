@@ -1,6 +1,3 @@
-// Generated from the original command tables (24x12 grid on landscape displays, 12x24 on portrait).
-// Keys: `name` is the stable command key, e.g. "left"; shortcuts use Carbon key codes and modifier masks
-// (6144 = ⌃⌥, 6400 = ⌃⌥⌘).
 enum DefaultCommands {
     static let horizontal: [CommandDef] = [
         CommandDef(kind: .custom, name: "left", special: nil, keyCode: 123, modifiers: 6144, shortcutOn: true, target: [GridRect(0,0,12,12)], activation: [GridRect(0,3,1,6)], inGreen: true, inMenu: true),

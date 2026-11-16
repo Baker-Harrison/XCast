@@ -21,12 +21,10 @@ final class SessionManager: ObservableObject {
     private var settings: Settings { .shared }
     var isActive: Bool { session != nil }
 
-    // MARK: Lifecycle
-
     func startDefault() { start(settings.defaultSessionKind) }
 
     func start(_ kind: SessionKind, options: SessionOptions? = nil) {
-        if let old = session { recordStats(for: old) }   // replacing an existing session
+        if let old = session { recordStats(for: old) }
 
         let opts = options ?? settings.prefs.defaultOptions
         var s = Session(kind: kind, options: opts, started: Date())
@@ -67,7 +65,6 @@ final class SessionManager: ObservableObject {
         onChange?()
     }
 
-    /// Changes the options of the running session (from the menu).
     func updateOptions(_ options: SessionOptions) {
         guard session != nil else { return }
         session?.options = options
@@ -90,8 +87,6 @@ final class SessionManager: ObservableObject {
         if ClosedDisplay.isEngaged { ClosedDisplay.set(false) }
     }
 
-    // MARK: Internals
-
     private func recordStats(for s: Session) {
         let elapsed = Date().timeIntervalSince(s.started)
         settings.prefs.stats.totalSeconds += elapsed
@@ -113,7 +108,6 @@ final class SessionManager: ObservableObject {
         let wanted = session?.options.preventClosedDisplaySleep ?? false
         guard wanted != ClosedDisplay.isEngaged else { return }
         if !ClosedDisplay.set(wanted), wanted {
-            // User cancelled the password prompt: turn the option back off.
             session?.options.preventClosedDisplaySleep = false
         }
     }
@@ -129,7 +123,6 @@ final class SessionManager: ObservableObject {
         tickCount += 1
         let now = Date()
 
-        // Time-based end.
         if let deadline = s.endDate {
             if now >= deadline { end(reason: "The session’s time is up."); return }
             let warn = settings.prefs.notifyBeforeEndMinutes
@@ -139,7 +132,6 @@ final class SessionManager: ObservableObject {
             }
         }
 
-        // Kind-specific end conditions.
         switch s.kind {
         case .whileApp(let bundleID, let name) where tickCount % 2 == 0:
             if !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == bundleID }) {
@@ -156,7 +148,6 @@ final class SessionManager: ObservableObject {
         default: break
         }
 
-        // Battery conditions.
         if tickCount % 5 == 0, s.options.endOnBatteryPower || s.options.batteryThresholdEnabled {
             let p = SystemProbe.power()
             if s.options.endOnBatteryPower && !p.onAC {
@@ -167,13 +158,11 @@ final class SessionManager: ObservableObject {
             }
         }
 
-        // Cursor movement / simulated activity.
         if s.options.moveCursor, now.timeIntervalSince(lastCursorMove) >= Double(s.options.moveCursorMinutes * 60) {
             lastCursorMove = now
             if SystemProbe.idleSeconds() >= 30 { Self.nudgeCursor() }
         }
 
-        // Drive Alive.
         let prefs = settings.prefs
         if prefs.driveAliveEnabled, !prefs.driveAliveVolumes.isEmpty,
            now.timeIntervalSince(lastDriveAlive) >= Double(max(10, prefs.driveAliveIntervalSeconds)) {
@@ -195,7 +184,6 @@ final class SessionManager: ObservableObject {
     private static func fileSize(_ path: String) -> UInt64? {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
         if (attrs[.type] as? FileAttributeType) == .typeDirectory {
-            // Some browsers download into bundles/directories; sum their contents.
             let e = FileManager.default.enumerator(atPath: path)
             var total: UInt64 = 0
             while let f = e?.nextObject() as? String {

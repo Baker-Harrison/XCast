@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The launcher's text field. Marked with its own class so the window
-/// controller can find it and make it first responder.
 final class SearchTextField: NSTextField {}
 
 struct SearchField: NSViewRepresentable {

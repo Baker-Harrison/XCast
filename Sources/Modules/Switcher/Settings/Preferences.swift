@@ -2,8 +2,6 @@ import AppKit
 import XCastKit
 import Combine
 
-// MARK: - Option enums
-
 protocol Labeled: CaseIterable, Hashable, Codable, RawRepresentable where RawValue == Int, AllCases: RandomAccessCollection {
     var label: String { get }
 }
@@ -108,8 +106,6 @@ enum ExceptionIgnore: Int, Labeled, Sendable {
     var label: String { ["Never", "Always", "When fullscreen"][rawValue] }
 }
 
-// MARK: - Shortcut config
-
 struct ShortcutConfig: Codable, Hashable, Identifiable, Sendable {
     var id = UUID()
     var enabled = true
@@ -139,7 +135,6 @@ struct ShortcutConfig: Codable, Hashable, Identifiable, Sendable {
     init() {}
 
     init(from decoder: Decoder) throws {
-        // Tolerant decoding: unknown/missing keys fall back to defaults so settings survive upgrades.
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = ShortcutConfig()
         id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
@@ -190,10 +185,7 @@ struct ExceptionRule: Codable, Hashable, Identifiable, Sendable {
     ]
 }
 
-// MARK: - Settings
-
 struct Settings: Codable, Equatable, Sendable {
-    // Controls
     var shortcuts: [ShortcutConfig] = ShortcutConfig.defaults()
     var previousModifiers: UInt = NSEvent.ModifierFlags.shift.rawValue
     var cancelKey = KeyCombo(keyCode: KeyCode.escape, modifiers: 0)
@@ -211,7 +203,6 @@ struct Settings: Codable, Equatable, Sendable {
     var gesture: Gesture = .disabled
     var hapticFeedback = true
 
-    // Appearance
     var style: SwitcherStyle = .thumbnails
     var size: SwitcherSize = .medium
     var theme: Theme = .system
@@ -231,8 +222,6 @@ struct Settings: Codable, Equatable, Sendable {
     var maxHeightPercent: Double = 80
     var showSearchHint = true
 
-    // General
-    /// Its own menu bar icon; off by default since Window Switcher lives in XCast's menu.
     var menubarIcon: MenubarIcon = .hidden
     var captureInBackground = false
     var exceptions: [ExceptionRule] = ExceptionRule.defaults
@@ -243,7 +232,6 @@ struct Settings: Codable, Equatable, Sendable {
     init() {}
 
     init(from decoder: Decoder) throws {
-        // Decode leniently so old/partial settings files still load.
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Settings()
         func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decode(T.self, forKey: k)) ?? def }
@@ -294,7 +282,6 @@ final class Preferences: ObservableObject {
     static let shared = Preferences()
     static let maxShortcuts = 9
     private static let key = "switcher.settings.v1"
-    /// Where the standalone app kept its settings.
     static let legacyDomain = "dev.local.AltTabClone"
     private static let legacyKey = "settings.v1"
 
@@ -306,16 +293,13 @@ final class Preferences: ObservableObject {
         }
     }
 
-    /// Emits (old, new) on every change; used to apply side-effects (menubar icon, hotkeys…).
     let changes = PassthroughSubject<(Settings, Settings), Never>()
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key), let decoded = try? JSONDecoder().decode(Settings.self, from: data) {
+        if let data = PreferenceStore.standard.data(forKey: Self.key), let decoded = try? JSONDecoder().decode(Settings.self, from: data) {
             s = decoded
-        } else if let data = UserDefaults(suiteName: Self.legacyDomain)?.data(forKey: Self.legacyKey),
-                  var migrated = try? JSONDecoder().decode(Settings.self, from: data) {
-            // First run inside XCast: bring the old settings over once. The switcher now lives in
-            // XCast's menu, so its separate icon starts hidden.
+        } else if let data = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacyKey),
+                var migrated = try? JSONDecoder().decode(Settings.self, from: data) {
             migrated.menubarIcon = .hidden
             s = migrated
             save()
@@ -326,7 +310,7 @@ final class Preferences: ObservableObject {
 
     private func save() {
         if let data = try? JSONEncoder().encode(s) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+            PreferenceStore.standard.set(data, forKey: Self.key)
         }
     }
 

@@ -215,7 +215,7 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
             case .audio, .microphone:
                 guard s.started, !s.paused, sb.presentationTimeStamp >= s.resumeAt else { return }
                 guard let input = type == .audio ? s.audio : s.microphone, input.isReadyForMoreMediaData,
-                      let adj = Self.retimed(sb, offset: s.offset) else { return }
+                    let adj = Self.retimed(sb, offset: s.offset) else { return }
                 input.append(adj)
             @unknown default:
                 break
@@ -229,7 +229,7 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
 
     private static func isComplete(_ sb: CMSampleBuffer) -> Bool {
         guard let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-              let raw = arr.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return false }
+            let raw = arr.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return false }
         return status == .complete
     }
 
@@ -251,8 +251,6 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
 }
 
 enum GIFMaker {
-    /// The standalone app ran this in a child process of itself; inside XCast it runs in-process,
-    /// on a background task so the main thread stays free.
     static func convertIsolated(video: URL, to out: URL, fps: Int, maxWidth: Int, range: CMTimeRange? = nil) async throws {
         try await Task.detached(priority: .userInitiated) {
             try await convert(video: video, to: out, fps: fps, maxWidth: maxWidth, range: range)
@@ -260,8 +258,6 @@ enum GIFMaker {
         guard FileManager.default.fileExists(atPath: out.path) else { throw CaptureError.failed("Could not create GIF") }
     }
 
-    /// Sequentially decodes the movie (no per-frame seeking) and writes a GIF on a fixed `fps` grid.
-    /// Runs of identical grid slots (static screen) collapse into a single frame with a longer delay.
     static func convert(video: URL, to out: URL, fps: Int, maxWidth: Int, range: CMTimeRange? = nil) async throws {
         let asset = AVURLAsset(url: video)
         let duration = try await asset.load(.duration)
@@ -273,7 +269,6 @@ enum GIFMaker {
 
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = r
-        // Let the (hardware) decoder scale down, so we never touch full-size frames.
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: outW,
@@ -303,7 +298,7 @@ enum GIFMaker {
                 guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
                 let t = (CMSampleBufferGetPresentationTimeStamp(sb) - r.start).seconds
                 let slot = min(totalSlots - 1, max(0, Int((t * Double(fps)).rounded())))
-                if let p = pending, slot <= p.slot { return } // several source frames in one GIF slot: keep the first
+                if let p = pending, slot <= p.slot { return }
                 if let p = pending { emit(p.image, slots: slot - p.slot) }
                 guard let img = scaledImage(pb, width: outW, height: outH) else { throw CaptureError.failed("Frame conversion failed") }
                 pending = (img, slot)
@@ -318,10 +313,10 @@ enum GIFMaker {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(pb),
-              let src = CGContext(data: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), bitsPerComponent: 8,
+            let src = CGContext(data: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), bitsPerComponent: 8,
                                   bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: sRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-              let full = src.makeImage() else { return nil }
+            let full = src.makeImage() else { return nil }
         guard width != full.width || height != full.height else { return full }
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB(),
                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }

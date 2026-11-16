@@ -2,7 +2,6 @@ import AppKit
 import XCastKit
 import SwiftUI
 
-/// A floating capture bar that offers every capture mode in one place.
 @MainActor
 enum AllInOne {
     static var panel: NSPanel?

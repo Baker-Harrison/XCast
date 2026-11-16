@@ -30,7 +30,6 @@ struct WiFiInfo: Equatable, Sendable {
     var security: String
     var phyMode: String
     var interfaceName: String
-    var signalQuality: Double { max(0, min(1, Double(rssi + 90) / 60)) }
 }
 
 struct NetworkSample: Equatable, Sendable {
@@ -134,7 +133,7 @@ final class NetworkReader {
         if let all = SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] {
             for iface in all {
                 if let bsd = SCNetworkInterfaceGetBSDName(iface) as String?,
-                   let name = SCNetworkInterfaceGetLocalizedDisplayName(iface) as String? {
+                let name = SCNetworkInterfaceGetLocalizedDisplayName(iface) as String? {
                     map[bsd] = name
                 }
             }
@@ -277,21 +276,16 @@ final class NetworkReader {
         }
     }
 
-    // MARK: - Extras (run on demand while the popover is open)
-
-    /// Per-process bandwidth using `nettop` (two samples, delta mode).
     func topProcesses() -> [NetProcessRow] {
         guard let out = Shell.run("/usr/bin/nettop", ["-P", "-L", "2", "-d", "-s", "1", "-x", "-n", "-J", "bytes_in,bytes_out"], timeout: 4) else { return [] }
         return Self.parseNettop(out)
     }
 
-    /// Round-trip latency in milliseconds.
     func ping(_ host: String) -> Double? {
         guard !host.isEmpty, let out = Shell.run("/sbin/ping", ["-c", "1", "-t", "2", host], timeout: 3) else { return nil }
         return Self.parsePingLatency(out)
     }
 
-    /// Second nettop block is the per-second delta. Rows with no traffic are dropped.
     static func parseNettop(_ out: String) -> [NetProcessRow] {
         let lines = out.split(separator: "\n")
         guard let secondHeader = lines.indices.filter({ lines[$0].hasPrefix(",bytes_in") }).dropFirst().first else { return [] }

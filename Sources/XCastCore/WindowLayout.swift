@@ -3,10 +3,6 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// Window positions for the window-management commands.
-///
-/// All geometry uses a top-left origin coordinate space (y grows downwards),
-/// which is what the macOS Accessibility API uses.
 public enum WindowPosition: String, CaseIterable, Codable {
     case leftHalf, rightHalf, topHalf, bottomHalf
     case topLeftQuarter, topRightQuarter, bottomLeftQuarter, bottomRightQuarter
@@ -36,7 +32,6 @@ public enum WindowPosition: String, CaseIterable, Codable {
         }
     }
 
-    /// SF Symbol name used for the command icon.
     public var symbolName: String {
         switch self {
         case .leftHalf: return "rectangle.lefthalf.filled"
@@ -58,8 +53,6 @@ public enum WindowPosition: String, CaseIterable, Codable {
         }
     }
 
-    /// The target frame for a window currently at `current`, on a screen whose
-    /// usable area is `visible`.
     public func frame(in visible: CGRect, current: CGRect) -> CGRect {
         let x = visible.minX, y = visible.minY
         let w = visible.width, h = visible.height
@@ -95,7 +88,6 @@ public enum WindowPosition: String, CaseIterable, Codable {
         }
     }
 
-    /// Moves `current` (on `from`) to the equivalent relative position on `to`.
     public static func move(_ current: CGRect, from: CGRect, to: CGRect) -> CGRect {
         guard from.width > 0, from.height > 0 else { return current }
         let rx = (current.minX - from.minX) / from.width

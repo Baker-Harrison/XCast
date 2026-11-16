@@ -1,7 +1,6 @@
 import Foundation
 import UserNotifications
 
-/// Threshold-based notifications with hysteresis and cooldowns.
 @MainActor
 final class AlertManager {
     static let shared = AlertManager()

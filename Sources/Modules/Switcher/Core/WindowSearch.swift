@@ -1,14 +1,11 @@
 import Foundation
 
-/// Ranks windows for the launcher's main search: typing part of a window title (or the start of an
-/// app name) finds the window. Pure, so it's tested without any windows on screen.
 enum WindowSearch {
     struct Candidate {
         var title: String
         var appName: String
     }
 
-    /// Indices of matching candidates, best first. Ties keep the input (recently-focused) order.
     static func rank(_ query: String, _ candidates: [Candidate], limit: Int) -> [Int] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q.count >= 2 else { return [] }
@@ -28,7 +25,6 @@ enum WindowSearch {
         if let r = c.appName.range(of: q, options: opts), r.lowerBound == c.appName.startIndex || isWordStart(c.appName, r.lowerBound) {
             return 100
         }
-        // Several words: each one somewhere in the title or app name ("safari docs").
         let words = q.split(whereSeparator: \.isWhitespace)
         if words.count > 1 {
             let haystack = c.title + " " + c.appName

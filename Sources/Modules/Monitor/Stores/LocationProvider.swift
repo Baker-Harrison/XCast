@@ -1,8 +1,7 @@
+import XCastKit
 import Foundation
 import CoreLocation
 
-/// One-shot location lookups for weather.
-/// State is only touched on the main thread (requests hop there first), hence @unchecked.
 @MainActor
 final class LocationProvider: NSObject, @preconcurrency CLLocationManagerDelegate {
     static let shared = LocationProvider()
@@ -19,7 +18,7 @@ final class LocationProvider: NSObject, @preconcurrency CLLocationManagerDelegat
 
     func requestLocation() async -> CLLocation? {
         await withCheckedContinuation { cont in
-            DispatchQueue.main.async {
+            MainThread.next {
                 self.continuations.append(cont)
                 switch self.manager.authorizationStatus {
                 case .notDetermined: self.manager.requestWhenInUseAuthorization()

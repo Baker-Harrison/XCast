@@ -3,52 +3,30 @@ import SwiftUI
 import Combine
 import XCastKit
 
-@MainActor
-final class EditorModel: ObservableObject {
-    @Published var tool: Tool = .arrow
-    @Published var color: NSColor = .systemRed
-    @Published var lineWidth: CGFloat = 6
-    @Published var fontSize: CGFloat = 32
-    @Published var bg = BackgroundSettings()
-    @Published var canUndo = false
-    @Published var canRedo = false
-    @Published var cropPending = false
-    @Published var hasSelection = false
-    weak var canvas: CanvasView?
-
-    static let palette: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemTeal, .systemBlue, .systemPurple, .systemPink, .white, .black]
-}
-
-struct EditorState: Equatable {
-    var annotations: [Annotation] = []
-    var crop: CGRect?
-}
-
-
 final class CanvasView: NSView, NSTextFieldDelegate {
     let renderer: AnnotationRenderer
     let model: EditorModel
     var state = EditorState() { didSet { if liveIndex == nil { needsDisplay = true } } }
-    private var undoStack: [EditorState] = []
-    private var redoStack: [EditorState] = []
-    private var savedState = EditorState()
-    private var savedBackground = BackgroundSettings()
+    var undoStack: [EditorState] = []
+    var redoStack: [EditorState] = []
+    var savedState = EditorState()
+    var savedBackground = BackgroundSettings()
     var dirty: Bool { state != savedState || model.bg != savedBackground }
-    private var cancellables: Set<AnyCancellable> = []
+    var cancellables: Set<AnyCancellable> = []
     let imageScale: CGFloat
 
-    private var viewScale: CGFloat = 1
-    private var viewOffset: CGPoint = .zero
+    var viewScale: CGFloat = 1
+    var viewOffset: CGPoint = .zero
 
-    private var drawingIndex: Int?
-    private var selectedIndex: Int? { didSet { model.hasSelection = selectedIndex != nil; needsDisplay = true } }
-    private var dragMode: DragMode = .none { didSet { liveModeChanged() } }
-    private var lastPoint: CGPoint = .zero
-    private var pendingCrop: CGRect?
-    private var cropStart: CGPoint?
-    private var textField: NSTextField?
-    private var editingTextIndex: Int?
-    private var editingTextOrigin: CGPoint = .zero
+    var drawingIndex: Int?
+    var selectedIndex: Int? { didSet { model.hasSelection = selectedIndex != nil; needsDisplay = true } }
+    var dragMode: DragMode = .none { didSet { liveModeChanged() } }
+    var lastPoint: CGPoint = .zero
+    var pendingCrop: CGRect?
+    var cropStart: CGPoint?
+    var textField: NSTextField?
+    var editingTextIndex: Int?
+    var editingTextOrigin: CGPoint = .zero
 
     enum DragMode { case none, draw, move, handleStart, handleEnd, crop }
 
@@ -73,7 +51,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             self.needsDisplay = true
         }.store(in: &cancellables)
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -95,12 +73,11 @@ final class CanvasView: NSView, NSTextFieldDelegate {
 
     var contentRect: CGRect { state.crop ?? renderer.imageRect }
 
-    private func applyToSelection(_ f: (inout Annotation) -> Void) {
+    func applyToSelection(_ f: (inout Annotation) -> Void) {
         guard let i = selectedIndex, state.annotations.indices.contains(i) else { return }
         pushUndo()
         f(&state.annotations[i])
     }
-
 
     func pushUndo() {
         undoStack.append(state)
@@ -123,7 +100,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         selectedIndex = nil
         syncUndo()
     }
-    private func syncUndo() {
+    func syncUndo() {
         model.canUndo = !undoStack.isEmpty
         model.canRedo = !redoStack.isEmpty
     }
@@ -132,8 +109,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         savedBackground = model.bg
     }
 
-
-    private func updateTransform() {
+    func updateTransform() {
         let doc = model.tool == .crop ? renderer.imageRect : BackgroundRenderer.documentRect(content: contentRect, bg: model.bg)
         let margin: CGFloat = 24
         let avail = CGSize(width: max(10, bounds.width - margin * 2), height: max(10, bounds.height - margin * 2))
@@ -144,23 +120,22 @@ final class CanvasView: NSView, NSTextFieldDelegate {
                              y: (bounds.height - size.height) / 2 - doc.minY * viewScale)
     }
 
-    private func toImage(_ p: CGPoint) -> CGPoint {
+    func toImage(_ p: CGPoint) -> CGPoint {
         CGPoint(x: (p.x - viewOffset.x) / viewScale, y: (p.y - viewOffset.y) / viewScale)
     }
-    private func toView(_ p: CGPoint) -> CGPoint {
+    func toView(_ p: CGPoint) -> CGPoint {
         CGPoint(x: p.x * viewScale + viewOffset.x, y: p.y * viewScale + viewOffset.y)
     }
 
+    let bgLayer = CALayer()
+    let shadowLayer = CALayer()
+    let contentLayer = CALayer()
+    let baseLayer = CALayer()
+    var overlay: CanvasOverlay!
+    var liveView: CanvasOverlay!
+    var bgKey = ""
 
-    private let bgLayer = CALayer()
-    private let shadowLayer = CALayer()
-    private let contentLayer = CALayer()
-    private let baseLayer = CALayer()
-    private var overlay: CanvasOverlay!
-    private var liveView: CanvasOverlay!
-    private var bgKey = ""
-
-    private func setupLayers() {
+    func setupLayers() {
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         let root = layer!
@@ -202,7 +177,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         needsDisplay = true
     }
 
-    private static let checker: CGColor = {
+    static let checker: CGColor = {
         let img = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { r in
             NSColor.white.setFill(); r.fill()
             NSColor(white: 0.9, alpha: 1).setFill()
@@ -213,7 +188,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         return NSColor(patternImage: img).cgColor
     }()
 
-    private func syncLayers() {
+    func syncLayers() {
         updateTransform()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -255,8 +230,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         }
     }
 
-
-    private var liveIndex: Int? {
+    var liveIndex: Int? {
         let i: Int?
         switch dragMode {
         case .draw: i = drawingIndex
@@ -267,7 +241,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         return i
     }
 
-    private func liveModeChanged() {
+    func liveModeChanged() {
         guard overlay != nil else { return }
         if liveIndex != nil {
             liveView.isHidden = false
@@ -278,7 +252,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         overlay.needsDisplay = true
     }
 
-    private func updateLive() {
+    func updateLive() {
         guard let i = liveIndex else { return }
         let a = state.annotations[i]
         let pad = a.lineWidth * 3 + 14 / viewScale
@@ -291,7 +265,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         liveView.needsDisplay = true
     }
 
-    fileprivate func drawLive(_ ctx: CGContext, origin: CGPoint) {
+    func drawLive(_ ctx: CGContext, origin: CGPoint) {
         guard let i = liveIndex else { return }
         let a = state.annotations[i]
         ctx.saveGState()
@@ -313,7 +287,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.restoreGState()
     }
 
-    fileprivate func drawOverlay(_ ctx: CGContext) {
+    func drawOverlay(_ ctx: CGContext) {
         ctx.saveGState()
         ctx.translateBy(x: viewOffset.x, y: viewOffset.y)
         ctx.scaleBy(x: viewScale, y: viewScale)
@@ -372,7 +346,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.restoreGState()
     }
 
-    private func drawHandle(_ ctx: CGContext, at p: CGPoint, hair: CGFloat) {
+    func drawHandle(_ ctx: CGContext, at p: CGPoint, hair: CGFloat) {
         let r = CGRect(x: p.x - 5 * hair, y: p.y - 5 * hair, width: 10 * hair, height: 10 * hair)
         ctx.setFillColor(NSColor.white.cgColor)
         ctx.fillEllipse(in: r)
@@ -380,229 +354,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.setLineWidth(1.5 * hair)
         ctx.strokeEllipse(in: r)
     }
-
-
-    override func mouseDown(with e: NSEvent) {
-        window?.makeFirstResponder(self)
-        let p = toImage(convert(e.locationInWindow, from: nil))
-        lastPoint = p
-        let shiftConstrain = e.modifierFlags.contains(.shift)
-        _ = shiftConstrain
-
-        if textField != nil { commitText(); return }
-
-        switch model.tool {
-        case .select:
-            let tol = 6 / viewScale
-            if let i = selectedIndex, state.annotations.indices.contains(i), state.annotations[i].tool.isTwoPoint {
-                let a = state.annotations[i]
-                if hypot(p.x - a.start.x, p.y - a.start.y) < 9 / viewScale { pushUndo(); dragMode = .handleStart; return }
-                if hypot(p.x - a.end.x, p.y - a.end.y) < 9 / viewScale { pushUndo(); dragMode = .handleEnd; return }
-            }
-            if let i = state.annotations.indices.reversed().first(where: { state.annotations[$0].hitTest(p, tolerance: tol) }) {
-                selectedIndex = i
-                if e.clickCount == 2, state.annotations[i].tool == .text {
-                    beginText(at: state.annotations[i].start, editing: i)
-                    return
-                }
-                pushUndo()
-                dragMode = .move
-            } else {
-                selectedIndex = nil
-                dragMode = .none
-            }
-        case .crop:
-            cropStart = p
-            dragMode = .crop
-        case .text:
-            if let i = state.annotations.indices.reversed().first(where: { state.annotations[$0].tool == .text && state.annotations[$0].bounds.contains(p) }) {
-                beginText(at: state.annotations[i].start, editing: i)
-            } else {
-                beginText(at: CGPoint(x: p.x, y: p.y - model.fontSize * 0.6), editing: nil)
-            }
-        case .counter:
-            pushUndo()
-            let n = (state.annotations.filter { $0.tool == .counter }.map(\.number).max() ?? 0) + 1
-            var a = Annotation(tool: .counter, start: p, end: p, color: model.color, lineWidth: model.lineWidth)
-            a.fontSize = model.fontSize
-            a.number = n
-            state.annotations.append(a)
-            dragMode = .none
-        default:
-            pushUndo()
-            var a = Annotation(tool: model.tool, start: p, end: p, color: model.color, lineWidth: model.lineWidth)
-            if model.tool == .pen || model.tool == .highlighter { a.points = [p] }
-            state.annotations.append(a)
-            drawingIndex = state.annotations.count - 1
-            dragMode = .draw
-        }
-    }
-
-    override func mouseDragged(with e: NSEvent) {
-        var p = toImage(convert(e.locationInWindow, from: nil))
-        let shift = e.modifierFlags.contains(.shift)
-        defer { lastPoint = p; if liveIndex != nil { updateLive() } else { needsDisplay = true } }
-        switch dragMode {
-        case .draw:
-            guard let i = drawingIndex else { return }
-            var a = state.annotations[i]
-            if a.tool == .pen || a.tool == .highlighter {
-                if shift, let f = a.points.first { a.points = [f, constrain(f, p, lineOnly: true)] }
-                else { a.points.append(p) }
-            } else {
-                a.end = shift ? constrain(a.start, p, lineOnly: a.tool == .arrow || a.tool == .line) : p
-            }
-            state.annotations[i] = a
-        case .move:
-            guard let i = selectedIndex else { return }
-            state.annotations[i].offset(p.x - lastPoint.x, p.y - lastPoint.y)
-        case .handleStart:
-            guard let i = selectedIndex else { return }
-            state.annotations[i].start = p
-        case .handleEnd:
-            guard let i = selectedIndex else { return }
-            state.annotations[i].end = p
-        case .crop:
-            guard let s = cropStart else { return }
-            p.x = min(max(p.x, 0), renderer.imageRect.maxX)
-            p.y = min(max(p.y, 0), renderer.imageRect.maxY)
-            if shift { p = constrain(s, p, lineOnly: false) }
-            pendingCrop = CGRect(x: min(s.x, p.x), y: min(s.y, p.y), width: abs(p.x - s.x), height: abs(p.y - s.y)).integral
-        case .none: break
-        }
-    }
-
-    override func mouseUp(with e: NSEvent) {
-        if dragMode == .draw, let i = drawingIndex, state.annotations.indices.contains(i) {
-            let a = state.annotations[i]
-            let tiny = (a.tool == .pen || a.tool == .highlighter) ? a.points.count < 2 : hypot(a.end.x - a.start.x, a.end.y - a.start.y) < 3
-            if tiny, a.tool != .pen, a.tool != .highlighter {
-                state.annotations.remove(at: i)
-                undoStack.removeLast()
-                syncUndo()
-            }
-        }
-        if dragMode == .crop, let c = pendingCrop, c.width < 4 || c.height < 4 { pendingCrop = renderer.imageRect }
-        drawingIndex = nil
-        dragMode = .none
-        needsDisplay = true
-    }
-
-    private func constrain(_ s: CGPoint, _ p: CGPoint, lineOnly: Bool) -> CGPoint {
-        let dx = p.x - s.x, dy = p.y - s.y
-        if lineOnly {
-            let angle = atan2(dy, dx)
-            let snapped = (angle / (.pi / 4)).rounded() * (.pi / 4)
-            let len = hypot(dx, dy)
-            return CGPoint(x: s.x + cos(snapped) * len, y: s.y + sin(snapped) * len)
-        }
-        let m = max(abs(dx), abs(dy))
-        return CGPoint(x: s.x + (dx < 0 ? -m : m), y: s.y + (dy < 0 ? -m : m))
-    }
-
-
-    func applyCrop() {
-        guard let c = pendingCrop else { return }
-        pushUndo()
-        state.crop = c == renderer.imageRect ? nil : c
-        pendingCrop = nil
-        model.cropPending = false
-        model.tool = .select
-    }
-
-    func resetCrop() {
-        pushUndo()
-        state.crop = nil
-        pendingCrop = renderer.imageRect
-        needsDisplay = true
-    }
-
-
-    private func beginText(at p: CGPoint, editing index: Int?) {
-        commitText()
-        editingTextIndex = index
-        editingTextOrigin = p
-        let existing = index.map { state.annotations[$0] }
-        let fontSize = (existing?.fontSize ?? model.fontSize) * viewScale
-        let tf = NSTextField(string: existing?.text ?? "")
-        tf.font = .systemFont(ofSize: fontSize, weight: .bold)
-        tf.textColor = existing?.color ?? model.color
-        tf.isBordered = false
-        tf.drawsBackground = false
-        tf.focusRingType = .none
-        tf.isEditable = true
-        tf.cell?.wraps = false
-        tf.cell?.isScrollable = true
-        tf.delegate = self
-        tf.placeholderString = "Type text"
-        let vp = toView(p)
-        tf.frame = NSRect(x: vp.x - 2, y: vp.y, width: max(200, bounds.width - vp.x - 10), height: fontSize * 1.35)
-        addSubview(tf)
-        window?.makeFirstResponder(tf)
-        textField = tf
-        needsDisplay = true
-    }
-
-    func commitText() {
-        guard let tf = textField else { return }
-        textField = nil
-        let text = tf.stringValue
-        tf.removeFromSuperview()
-        if let i = editingTextIndex, state.annotations.indices.contains(i) {
-            pushUndo()
-            if text.isEmpty { state.annotations.remove(at: i) } else { state.annotations[i].text = text }
-        } else if !text.isEmpty {
-            pushUndo()
-            var a = Annotation(tool: .text, start: editingTextOrigin, end: editingTextOrigin, color: model.color, lineWidth: model.lineWidth)
-            a.text = text
-            a.fontSize = model.fontSize
-            state.annotations.append(a)
-        }
-        editingTextIndex = nil
-        window?.makeFirstResponder(self)
-        needsDisplay = true
-    }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
-        if sel == #selector(NSResponder.insertNewline(_:)) || sel == #selector(NSResponder.cancelOperation(_:)) {
-            commitText()
-            return true
-        }
-        return false
-    }
-
-
-    override func keyDown(with e: NSEvent) {
-        let chars = e.charactersIgnoringModifiers?.lowercased() ?? ""
-        switch e.keyCode {
-        case 51, 117:
-            if let i = selectedIndex, state.annotations.indices.contains(i) {
-                pushUndo()
-                state.annotations.remove(at: i)
-                selectedIndex = nil
-            }
-        case 36, 76:
-            if model.tool == .crop { applyCrop() }
-        case 123, 124, 125, 126:
-            guard let i = selectedIndex else { return }
-            let step: CGFloat = e.modifierFlags.contains(.shift) ? 10 : 1
-            pushUndo()
-            switch e.keyCode {
-            case 123: state.annotations[i].offset(-step, 0)
-            case 124: state.annotations[i].offset(step, 0)
-            case 125: state.annotations[i].offset(0, step)
-            default: state.annotations[i].offset(0, -step)
-            }
-        default:
-            if e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-               let t = Tool.allCases.first(where: { $0.shortcut == chars }) {
-                model.tool = t
-            } else {
-                super.keyDown(with: e)
-            }
-        }
-    }
-
 
     func renderFinal() -> CGImage? {
         commitText()
@@ -617,377 +368,16 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         renderer.render(ctx, annotations: state.annotations, content: content, bg: model.bg)
         NSGraphicsContext.restoreGraphicsState()
         let out = ctx.makeImage()
-        DispatchQueue.main.async { malloc_zone_pressure_relief(nil, 0) }
+        MainThread.next { malloc_zone_pressure_relief(nil, 0) }
         return out
     }
 }
 
-final class CanvasOverlay: NSView {
-    unowned let canvas: CanvasView
-    let live: Bool
-    init(canvas: CanvasView, live: Bool = false) {
-        self.canvas = canvas
-        self.live = live
-        super.init(frame: .zero)
-        wantsLayer = true
-        layerContentsRedrawPolicy = .onSetNeedsDisplay
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override var isFlipped: Bool { true }
-    override var isOpaque: Bool { false }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        if live { canvas.drawLive(ctx, origin: frame.origin) } else { canvas.drawOverlay(ctx) }
-    }
-}
-
-@MainActor
-final class EditorSession {
-    let model = EditorModel()
-    let canvas: CanvasView
-    var item: CaptureItem?
-    var fileURL: URL?
-    private(set) var hosted: HostedEditor!
-
-    init(image: CGImage, item: CaptureItem?, fileURL: URL?) {
-        self.item = item
-        self.fileURL = fileURL
-        let scale = CGFloat(item?.scale ?? Double(NSScreen.main?.backingScaleFactor ?? 2))
-        let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        let points = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
-        let size = CGSize(width: min(max(points.width + 80, 1040), visible.width * 0.95),
-                          height: min(max(points.height + 150, 600), visible.height * 0.9))
-        canvas = CanvasView(image: image, scale: scale, model: model)
-        let toolbar = NSHostingView(rootView: EditorToolbar(model: model, session: self))
-        let container = NSView()
-        toolbar.translatesAutoresizingMaskIntoConstraints = false
-        canvas.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(toolbar)
-        container.addSubview(canvas)
-        NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: container.topAnchor),
-            toolbar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            toolbar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: EditorToolbar.height),
-            canvas.topAnchor.constraint(equalTo: toolbar.bottomAnchor),
-            canvas.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            canvas.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            canvas.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        ])
-        hosted = HostedEditor(
-            title: "Annotate",
-            preferredSize: size,
-            contentView: container,
-            footerHints: [
-                .init(keys: "⌘S", label: "Save"),
-                .init(keys: "⌘C", label: "Copy"),
-                .init(keys: "⌘P", label: "Pin"),
-                .init(keys: "⌘Z", label: "Undo"),
-            ],
-            focus: { [weak self] in self?.focusCanvas() },
-            handleKey: { [weak self] event in self?.handleKey(event) ?? false },
-            handleEscape: { [weak self] in self?.respondToEscape() ?? .exit },
-            saveChanges: { [weak self] in self?.save() },
-            didClose: { [weak self] in self.map { Annotator.sessionClosed($0) } })
-    }
-
-    private func focusCanvas() {
-        canvas.window?.makeFirstResponder(canvas)
-    }
-
-    func respondToEscape() -> HostedEditor.EscapeResponse {
-        switch EditorEscapePolicy.action(isEditingText: canvas.isEditingText, isCropping: canvas.isCropping,
-                                         hasUnsavedChanges: canvas.dirty) {
-        case .commitText:
-            canvas.commitText()
-            return .consumed
-        case .cancelCrop:
-            canvas.cancelCrop()
-            return .consumed
-        case .confirmDiscard:
-            return .confirmDiscard
-        case .exit:
-            return .exit
-        }
-    }
-
-    func handleKey(_ e: NSEvent) -> Bool {
-        guard e.modifierFlags.contains(.command) else { return false }
-        let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
-        let shift = e.modifierFlags.contains(.shift)
-        if canvas.isEditingText, ["c", "v", "x", "a", "z"].contains(c) { return false }
-        switch c {
-        case "z": shift ? canvas.redo() : canvas.undo(); return true
-        case "c": copyImage(); return true
-        case "s": shift ? saveAs() : save(); return true
-        case "p": pin(); return true
-        default: return false
-        }
-    }
-
-    func copyImage() {
-        guard let img = canvas.renderFinal() else { return }
-        Clipboard.copy(img)
-        Toast.show("Copied to clipboard")
-    }
-
-    func pin() {
-        guard let img = canvas.renderFinal() else { return }
-        PinWindow.pin(img, scale: canvas.imageScale)
-    }
-
-    func save() {
-        guard let img = canvas.renderFinal() else { return }
-        if let u = fileURL {
-            let fmt = ImageFormat(rawValue: u.pathExtension.lowercased()) ?? (u.pathExtension.lowercased() == "jpeg" ? .jpg : .png)
-            try? ImageExport.write(img, to: u, format: fmt)
-            Toast.show("Saved \(u.lastPathComponent)")
-        } else if var it = item {
-            History.shared.replaceImage(it, with: img)
-            it = History.shared.item(id: it.id) ?? it
-            if let s = it.savedURL {
-                let fmt = ImageFormat(rawValue: s.pathExtension.lowercased()) ?? Prefs.imageFormat
-                try? ImageExport.write(img, to: s, format: fmt)
-            } else if let u = Capture.shared.saveToDisk(img) {
-                it.savedPath = u.path
-                History.shared.update(it)
-            }
-            item = it
-            Toast.show("Saved")
-        } else {
-            let it = History.shared.add(image: img, scale: canvas.imageScale)
-            var it2 = it
-            if let u = Capture.shared.saveToDisk(img) { it2.savedPath = u.path; History.shared.update(it2) }
-            item = it2
-            Toast.show("Saved")
-        }
-        canvas.markClean()
-    }
-
-    func saveAs() {
-        guard let img = canvas.renderFinal() else { return }
-        let p = NSSavePanel()
-        p.allowedContentTypes = ImageFormat.allCases.map(\.utType)
-        p.nameFieldStringValue = FileNamer.name() + "." + Prefs.imageFormat.ext
-        p.directoryURL = Prefs.saveDirectory
-        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] r in
-            guard r == .OK, let u = p.url else { return }
-            let fmt = ImageFormat(rawValue: u.pathExtension.lowercased()) ?? (u.pathExtension.lowercased() == "jpeg" ? .jpg : .png)
-            try? ImageExport.write(img, to: u, format: fmt)
-            self?.canvas.markClean()
-        }
-        if let window = canvas.window {
-            p.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            finish(p.runModal())
-        }
-    }
-}
-
-@MainActor
-enum Annotator {
-    private(set) static var sessions: [EditorSession] = []
-
-    static func open(image: CGImage, item: CaptureItem?, fileURL: URL? = nil) {
-        let session = EditorSession(image: image, item: item, fileURL: fileURL)
-        sessions.append(session)
-        XCastHost.presentEditor(session.hosted)
-    }
-
-    static func closeAll() {
-        for session in sessions { XCastHost.dismissEditor(session.hosted) }
-    }
-
-    fileprivate static func sessionClosed(_ session: EditorSession) {
-        sessions.removeAll { $0 === session }
-    }
-
-    static func updateActivation() {}
-}
-
-struct EditorToolbar: View {
-    static let height: CGFloat = 52
-
-    @ObservedObject var model: EditorModel
-    let session: EditorSession
-    @State private var showColors = false
-    @State private var showWidth = false
-
-    var body: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach(Tool.allCases) { t in
-                    ToolButton(tool: t, isSelected: model.tool == t) { model.tool = t }
-                }
-            }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)))
-
-            HStack(spacing: 2) {
-                IconButton(help: "Color", action: { showColors.toggle() }) {
-                    Circle().fill(Color(nsColor: model.color)).frame(width: 18, height: 18)
-                        .overlay(Circle().stroke(Color.primary.opacity(0.3), lineWidth: 1))
-                }
-                .popover(isPresented: $showColors) { ColorPalette(model: model) }
-                IconButton(help: "Stroke & text size", action: { showWidth.toggle() }) {
-                    Image(systemName: "lineweight")
-                }
-                .popover(isPresented: $showWidth) { SizePopover(model: model) }
-            }
-
-            if model.cropPending {
-                Button("Reset") { model.canvas?.resetCrop() }
-                Button("Apply Crop") { model.canvas?.applyCrop() }.keyboardShortcut(.defaultAction)
-            }
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 2) {
-                IconButton(help: "Undo ⌘Z", action: { model.canvas?.undo() }) { Image(systemName: "arrow.uturn.backward") }
-                    .disabled(!model.canUndo)
-                IconButton(help: "Redo ⇧⌘Z", action: { model.canvas?.redo() }) { Image(systemName: "arrow.uturn.forward") }
-                    .disabled(!model.canRedo)
-            }
-
-            HStack(spacing: 8) {
-                EditorActionButton(title: "Copy", symbol: "doc.on.doc", style: .secondary, help: "Copy to clipboard ⌘C") { session.copyImage() }
-                EditorActionButton(title: "Save", symbol: "square.and.arrow.down", style: .primary, help: "Save ⌘S · Save As ⇧⌘S") { session.save() }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) { Divider().opacity(0.6) }
-    }
-}
-
-struct EditorActionButton: View {
-    enum Style { case primary, secondary }
-
-    let title: String
-    let symbol: String
-    let style: Style
-    let help: String
-    let action: () -> Void
-    @State private var hovering = false
-    @State private var pressed = false
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
-                Text(title).font(.system(size: 13, weight: .semibold))
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 30)
-            .foregroundStyle(style == .primary ? Color.white : Color.primary)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(style == .primary ? Color.white.opacity(0.18) : Color.primary.opacity(0.12), lineWidth: 1))
-            .shadow(color: style == .primary ? Color.accentColor.opacity(hovering ? 0.45 : 0.25) : .clear, radius: 5, y: 1)
-            .scaleEffect(pressed ? 0.97 : 1)
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(PressReportingStyle(pressed: $pressed))
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
-        .animation(.easeOut(duration: 0.08), value: pressed)
-        .opacity(isEnabled ? 1 : 0.5)
-        .help(help)
-    }
-
-    private var fill: Color {
-        switch style {
-        case .primary:
-            return Color.accentColor.opacity(pressed ? 0.8 : hovering ? 1 : 0.92)
-        case .secondary:
-            return Color.primary.opacity(pressed ? 0.16 : hovering ? 0.12 : 0.07)
-        }
-    }
-}
-
-private struct PressReportingStyle: ButtonStyle {
+struct PressReportingStyle: ButtonStyle {
     @Binding var pressed: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .onChange(of: configuration.isPressed) { _, value in pressed = value }
-    }
-}
-
-struct ToolButton: View {
-    let tool: Tool
-    let isSelected: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: tool.symbol)
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 28, height: 28)
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .background(RoundedRectangle(cornerRadius: 8)
-                    .fill(isSelected ? Color.accentColor : hovering ? Color.primary.opacity(0.08) : Color.clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(tool.title)
-    }
-}
-
-struct IconButton<Label: View>: View {
-    let help: String
-    var isActive = false
-    let action: () -> Void
-    @ViewBuilder let label: () -> Label
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            label()
-                .frame(width: 30, height: 30)
-                .foregroundStyle(isActive ? Color.accentColor : Color.primary)
-                .background(RoundedRectangle(cornerRadius: 8).fill(hovering ? Color.primary.opacity(0.08) : Color.clear))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(help)
-    }
-}
-
-struct ColorPalette: View {
-    @ObservedObject var model: EditorModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 5), spacing: 8) {
-                ForEach(0..<EditorModel.palette.count, id: \.self) { i in
-                    let c = EditorModel.palette[i]
-                    Circle().fill(Color(nsColor: c)).frame(width: 24, height: 24)
-                        .overlay(Circle().stroke(Color.primary.opacity(c == model.color ? 0.9 : 0.2), lineWidth: c == model.color ? 2.5 : 1))
-                        .onTapGesture { model.color = c }
-                }
-            }
-            ColorPicker("Custom", selection: Binding(get: { Color(nsColor: model.color) }, set: { model.color = NSColor($0) }))
-        }
-        .padding(14)
-    }
-}
-
-struct SizePopover: View {
-    @ObservedObject var model: EditorModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Stroke width: \(Int(model.lineWidth))").font(.caption)
-            Slider(value: $model.lineWidth, in: 1...30)
-            Text("Text / counter size: \(Int(model.fontSize))").font(.caption)
-            Slider(value: $model.fontSize, in: 10...120)
-        }
-        .padding(14)
-        .frame(width: 220)
     }
 }

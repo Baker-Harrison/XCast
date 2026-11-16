@@ -30,6 +30,25 @@ public enum MainThread {
         }
     }
 
+    @discardableResult
+    public static func after(_ delay: TimeInterval, _ action: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+        let box = MainAction(action)
+        return Task { @MainActor in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            box.run()
+        }
+    }
+
+    public static func next(_ action: @escaping @MainActor () -> Void) {
+        let box = MainAction(action)
+        Task { @MainActor in box.run() }
+    }
+
+    public nonisolated static func blockingOnMain<T: Sendable>(_ body: @MainActor () -> T) -> T {
+        DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
+    }
+
     public nonisolated static func fromMainRunLoop<T: Sendable>(_ body: @MainActor () -> T) -> T {
         MainActor.assumeIsolated(body)
     }

@@ -1,10 +1,7 @@
 import Foundation
 
-/// The result of matching a query against a candidate string.
 public struct FuzzyMatch: Equatable {
-    /// A score in `0...1`; higher is a better match.
     public let score: Double
-    /// Character offsets (in `Character` units) of the candidate that matched.
     public let matchedIndices: [Int]
 
     public init(score: Double, matchedIndices: [Int]) {
@@ -13,23 +10,12 @@ public struct FuzzyMatch: Equatable {
     }
 }
 
-/// A small, fast fuzzy matcher tuned for launcher-style searches.
-///
-/// Ranking, from best to worst:
-/// 1. exact match
-/// 2. prefix match ("saf" → "Safari")
-/// 3. substring starting at a word boundary ("code" → "Visual Studio Code")
-/// 4. any substring
-/// 5. subsequence, rewarding word starts and consecutive runs ("vsc" → "Visual Studio Code")
 public enum FuzzyMatcher {
 
-    /// A query lowercased and split once, so matching it against hundreds of candidates
-    /// doesn't redo that work for each one.
     public struct Query {
         let isEmpty: Bool
         let chars: [Character]
         let compact: [Character]
-        /// The same, as lowercase ASCII bytes, when the query is plain ASCII.
         let bytes: [UInt8]?
         let compactBytes: [UInt8]?
 
@@ -57,13 +43,11 @@ public enum FuzzyMatcher {
         if query.isEmpty { return FuzzyMatch(score: 0, matchedIndices: []) }
         guard !candidate.isEmpty else { return nil }
 
-        // Fast path: ASCII query and candidate, compared as bytes (one byte per Character).
         if let qb = query.bytes, let qc = query.compactBytes {
             let utf8 = candidate.utf8
             if utf8.allSatisfy({ $0 < 0x80 }) {
                 let original = Array(utf8)
                 let c = original.map(lowerASCII)
-                // Every match needs the query's letters in order; most candidates fail here.
                 guard !qc.isEmpty || qb.isEmpty, isSubsequence(qc, of: c) else { return nil }
                 return score(q: qb, compact: qc, c: c, starts: asciiWordStarts(original))
             }
@@ -95,7 +79,6 @@ public enum FuzzyMatcher {
             return FuzzyMatch(score: score, matchedIndices: indices)
         }
 
-        // Subsequence match, ignoring whitespace in the query.
         guard !compact.isEmpty else { return nil }
         guard let indices = subsequence(compact, in: c, wordStarts: starts, preferWordStarts: true)
                 ?? subsequence(compact, in: c, wordStarts: starts, preferWordStarts: false)
@@ -114,8 +97,6 @@ public enum FuzzyMatcher {
         return FuzzyMatch(score: min(score, 0.54), matchedIndices: indices)
     }
 
-    /// Best score among several candidate strings. The first candidate is the
-    /// primary one; the others (keywords, aliases) are slightly discounted.
     public static func bestScore(_ query: String, candidates: [String]) -> Double? {
         bestScore(Query(query), candidates: candidates)
     }
@@ -129,8 +110,6 @@ public enum FuzzyMatcher {
         }
         return best
     }
-
-    // MARK: - Helpers
 
     static func lower(_ ch: Character) -> Character {
         ch.lowercased().first ?? ch
@@ -146,7 +125,6 @@ public enum FuzzyMatcher {
         return j == q.count
     }
 
-    /// `wordStarts` for ASCII bytes, with the same rules.
     static func asciiWordStarts(_ b: [UInt8]) -> [Bool] {
         func isLower(_ x: UInt8) -> Bool { x >= 0x61 && x <= 0x7A }
         func isUpper(_ x: UInt8) -> Bool { x >= 0x41 && x <= 0x5A }
@@ -177,7 +155,7 @@ public enum FuzzyMatcher {
             if !(prev.isLetter || prev.isNumber) && (cur.isLetter || cur.isNumber) {
                 result[i] = true
             } else if prev.isLowercase && cur.isUppercase {
-                result[i] = true // camelCase boundary
+                result[i] = true
             } else if prev.isLetter && cur.isNumber {
                 result[i] = true
             }
@@ -210,7 +188,6 @@ public enum FuzzyMatcher {
         for qc in q {
             guard pos < c.count else { return nil }
             var chosen: Int?
-            // Continuing a run is always best.
             if let last = indices.last, last + 1 < c.count, c[last + 1] == qc, pos == last + 1 {
                 chosen = last + 1
             }

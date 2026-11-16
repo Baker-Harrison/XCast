@@ -2,7 +2,6 @@ import XCTest
 import AppKit
 @testable import SwitcherKit
 
-/// The keyboard tap's thread only sends keys to the main thread when they could matter.
 @MainActor
 final class TapGateTests: XCTestCase {
     private func gate() -> TapGate {
@@ -16,8 +15,8 @@ final class TapGateTests: XCTestCase {
 
     func testOrdinaryTypingStaysOffTheMainThread() {
         let g = gate()
-        XCTAssertFalse(g.needsMain(type: .keyDown, keyCode: 0, flags: []))           // "a"
-        XCTAssertFalse(g.needsMain(type: .keyDown, keyCode: KeyCode.tab, flags: [])) // plain Tab
+        XCTAssertFalse(g.needsMain(type: .keyDown, keyCode: 0, flags: []))
+        XCTAssertFalse(g.needsMain(type: .keyDown, keyCode: KeyCode.tab, flags: []))
         XCTAssertFalse(g.needsMain(type: .keyUp, keyCode: 0, flags: []))
         XCTAssertFalse(g.needsMain(type: .flagsChanged, keyCode: 58, flags: .maskAlternate))
     }

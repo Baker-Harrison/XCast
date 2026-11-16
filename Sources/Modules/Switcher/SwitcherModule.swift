@@ -26,7 +26,7 @@ public final class SwitcherModule: XCastModule {
         status = StatusController()
 
         prefs.changes
-            .receive(on: DispatchQueue.main)
+            .receive(on: RunLoop.main)
             .sink { [weak self] old, new in
                 self?.apply(old: old, new: new)
             }
@@ -105,7 +105,7 @@ public final class SwitcherModule: XCastModule {
         list.append(command("show", "Show Window Switcher", subtitle: shortcutHint, symbol: "rectangle.grid.2x2",
                             keywords: Self.keywords + ["thumbnails", "show"]) { [weak self] in
             guard let self, self.coreStarted else { XCastHost.openPermissions(); return nil }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            MainThread.after(0.15) {
                 Switcher.shared.showFromMenu()
             }
             return nil

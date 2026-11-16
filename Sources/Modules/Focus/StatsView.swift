@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A week of focus sessions and breaks, one row per day.
 struct StatsView: View {
     @EnvironmentObject private var model: FocusModel
     @State private var weekStart = WeekMath.monday(of: Date())
@@ -204,7 +203,7 @@ struct StatsView: View {
     private func portions(in days: [Date]) -> [Portion] {
         let calendar = Calendar.current
         guard let first = days.first, let lastDay = days.last,
-              let end = calendar.date(byAdding: .day, value: 1, to: lastDay) else { return [] }
+            let end = calendar.date(byAdding: .day, value: 1, to: lastDay) else { return [] }
         var result: [Portion] = []
         var all = model.sessions
         if let phase = model.phase, let started = model.startedAt, model.endMode != .syncHour {

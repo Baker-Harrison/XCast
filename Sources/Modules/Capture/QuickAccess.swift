@@ -115,7 +115,6 @@ final class QACardView: NSView, NSDraggingSource {
     private let imageLayer = CALayer()
     private let overlay = NSView()
     private var downPoint: NSPoint?
-    private var buttons: [NSView] = []
 
     init(frame: NSRect, card: QACard, item: CaptureItem) {
         self.card = card
@@ -170,7 +169,7 @@ final class QACardView: NSView, NSDraggingSource {
 
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     private func pill(_ title: String, _ sel: Selector) -> NSButton {
         let b = NSButton(title: title, target: self, action: sel)

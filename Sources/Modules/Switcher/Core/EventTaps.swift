@@ -24,9 +24,7 @@ private func keyboardTapCallback(proxy: CGEventTapProxy, type: CGEventType, even
     let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
     guard gate.needsMain(type: type, keyCode: keyCode, flags: event.flags) else { return Unmanaged.passUnretained(event) }
     let key = TapKey(type: type, keyCode: keyCode, flags: event.flags)
-    let consume = DispatchQueue.main.sync {
-        MainThread.fromMainRunLoop { Switcher.shared.handle(key) }
-    }
+    let consume = MainThread.blockingOnMain { Switcher.shared.handle(key) }
     gate.record(type: type, keyCode: keyCode, consumed: consume)
     return consume ? nil : Unmanaged.passUnretained(event)
 }
@@ -126,7 +124,7 @@ final class EventTaps {
             let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
             guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                               eventsOfInterest: CGEventMask(mask), callback: keyboardTapCallback, userInfo: nil),
-                  let src = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return false }
+                let src = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return false }
             keyboardTap = tap
             keyboardSource = src
             Self.gate.setKeyboardTap(tap)
@@ -189,7 +187,6 @@ final class EventTaps {
     }
 }
 
-/// Turns 3/4-finger trackpad swipes into switcher navigation.
 @MainActor
 final class GestureRecognizer {
     static let shared = GestureRecognizer()
@@ -222,7 +219,6 @@ final class GestureRecognizer {
         }
         delta /= CGFloat(active.count)
         startPositions = current
-        // Vertical: swipe down moves forward.
         if gesture.isVertical { delta = -delta }
         accumulated += delta
         if !triggered && abs(accumulated) > step {

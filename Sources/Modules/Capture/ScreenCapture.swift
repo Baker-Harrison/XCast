@@ -124,11 +124,11 @@ enum ScreenCapture {
         var out: [WindowInfo] = []
         for d in list {
             guard let layer = d[kCGWindowLayer as String] as? Int, layer >= 0, layer < topLevel,
-                  let ownerPID = d[kCGWindowOwnerPID as String] as? Int32,
-                  let num = d[kCGWindowNumber as String] as? UInt32,
+                let ownerPID = d[kCGWindowOwnerPID as String] as? Int32,
+                let num = d[kCGWindowNumber as String] as? UInt32,
                   ownerPID != pid || !chrome.contains(num),
-                  let bd = d[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bd),
+                let bd = d[kCGWindowBounds as String] as? NSDictionary,
+                let frame = CGRect(dictionaryRepresentation: bd),
                   frame.width > 40, frame.height > 30 else { continue }
             if let alpha = d[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
             if let sharing = d[kCGWindowSharingState as String] as? Int, sharing == 0 { continue }

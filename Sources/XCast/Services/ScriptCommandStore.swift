@@ -2,7 +2,6 @@ import AppKit
 import Combine
 import XCastCore
 
-/// Loads script commands from the scripts folder and runs them.
 @MainActor
 final class ScriptCommandStore: ObservableObject {
     @Published private(set) var commands: [ScriptCommand] = []
@@ -16,7 +15,6 @@ final class ScriptCommandStore: ObservableObject {
         URL(fileURLWithPath: (settings.scriptDirectoryPath as NSString).expandingTildeInPath, isDirectory: true)
     }
 
-    /// Creates the folder with a sample script the first time.
     func prepareDirectory() {
         let fm = FileManager.default
         guard !fm.fileExists(atPath: directory.path) else { return }
@@ -44,8 +42,8 @@ final class ScriptCommandStore: ObservableObject {
             if enumerator.level > 3 { enumerator.skipDescendants(); continue }
             guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
                   values.isRegularFile == true, (values.fileSize ?? 0) < 1_000_000,
-                  let contents = try? String(contentsOf: url, encoding: .utf8),
-                  let command = ScriptCommandParser.parse(contents: contents, path: url.path) else { continue }
+                let contents = try? String(contentsOf: url, encoding: .utf8),
+                let command = ScriptCommandParser.parse(contents: contents, path: url.path) else { continue }
             commands.append(command)
         }
         return commands.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }

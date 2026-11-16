@@ -23,7 +23,6 @@ final class CalendarStore: ObservableObject {
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
     }
 
-    /// Follows calendar changes while System Monitor is running.
     func start() {
         guard observer == nil else { return }
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
@@ -37,7 +36,7 @@ final class CalendarStore: ObservableObject {
 
     func requestAccess() {
         store.requestFullAccessToEvents { granted, _ in
-            DispatchQueue.main.async {
+            MainThread.next {
                 self.authorized = granted
                 self.reload()
             }
@@ -64,7 +63,7 @@ final class CalendarStore: ObservableObject {
 enum NSColorHex {
     static func hex(_ c: CGColor) -> String? {
         guard let rgb = c.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil),
-              let comps = rgb.components, comps.count >= 3 else { return nil }
+            let comps = rgb.components, comps.count >= 3 else { return nil }
         return String(format: "#%02X%02X%02X", Int(comps[0] * 255), Int(comps[1] * 255), Int(comps[2] * 255))
     }
 }

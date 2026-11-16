@@ -2,14 +2,6 @@ import AppKit
 import Combine
 import XCastKit
 
-/// Draws System Monitor's menu bar label with Core Graphics and hands it to XCast's menu bar
-/// item, which shows it whenever nothing more important (recording, timer, keep-awake) is running.
-///
-/// Why not SwiftUI: an NSHostingView in the status bar re-lays-out and re-renders on every
-/// sample, and AppKit then re-snapshots it for every menu bar replicant (one per display).
-/// Here we build a small value-type description of the label each tick and only redraw
-/// when it actually changed. Monochrome labels are template images, so AppKit tints them
-/// correctly on every display without us redrawing.
 @MainActor
 final class MenuBarRenderer {
     static let shared = MenuBarRenderer()
@@ -43,12 +35,8 @@ final class MenuBarRenderer {
     private var dirty = false
     private var screensAsleep = false
 
-    /// False when nobody can see the label: displays asleep, stats turned off, or XCast's menu bar
-    /// item showing something more important (or hidden). Sampling for the label pauses then.
     var isLabelVisible: Bool { attached && !screensAsleep && XCastHost.isMenuBarStatusVisible("monitor") }
 
-    /// True while the label is turned on, whether or not it's on screen right now.
-    var isAttached: Bool { attached }
     private var cancellables = Set<AnyCancellable>()
     private var clockTimer: Timer?
 
@@ -59,7 +47,7 @@ final class MenuBarRenderer {
             .map(\.menuBar)
             .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh(); self?.scheduleClock() } }
+            .sink { [weak self] _ in MainThread.next { self?.refresh(); self?.scheduleClock() } }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: XCastHost.menuBarVisibilityChanged)
             .sink { [weak self] _ in self?.visibilityChanged() }
@@ -73,12 +61,11 @@ final class MenuBarRenderer {
             .store(in: &cancellables)
         WeatherStore.shared.$current
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in DispatchQueue.main.async { self?.refresh() } }
+            .sink { [weak self] _ in MainThread.next { self?.refresh() } }
             .store(in: &cancellables)
         refresh()
     }
 
-    /// Called when the stats are turned off: stops the clock and every observer.
     func detach() {
         let wasAttached = attached
         cancellables.removeAll()
@@ -98,10 +85,8 @@ final class MenuBarRenderer {
         }
     }
 
-    /// Rebuilds the label description; redraws only if it changed and someone can see it.
     func refresh() {
         guard attached else { return }
-        // Until XCast has shown the label once, publish it so it can become the visible status.
         guard isLabelVisible || last == nil else { dirty = true; return }
         dirty = false
         let content = Self.content()
@@ -112,7 +97,6 @@ final class MenuBarRenderer {
                                                             importance: .info))
     }
 
-    /// The clock only needs to tick when it's in the menu bar, aligned to the minute (or second).
     private func scheduleClock() {
         clockTimer?.invalidate()
         clockTimer = nil
@@ -127,8 +111,6 @@ final class MenuBarRenderer {
             self?.refresh()
         }
     }
-
-    // MARK: - Content
 
     struct Readings: Sendable {
         var cpu: CPUSample
@@ -165,8 +147,6 @@ final class MenuBarRenderer {
         ))
     }
 
-    /// Menu-bar cells that come from the sampler. The clock and weather have their own timers,
-    /// so a sample whose cells match the previous one does not need a main-thread redraw.
     nonisolated static func sampleCells(config: Config, readings: Readings) -> [Cell] {
         render(config: config, readings: readings, includeIcon: false, includeClockAndWeather: false).cells
     }
@@ -223,8 +203,6 @@ final class MenuBarRenderer {
         return Content(cells: cells, style: mb.style)
     }
 
-    // MARK: - Drawing
-
     private static let captionFont = NSFont.systemFont(ofSize: 7, weight: .bold)
     private static let stackedValueFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
     private static let inlineValueFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -243,8 +221,6 @@ final class MenuBarRenderer {
         }
     }
 
-    /// Text widths and symbol images repeat every update (templates, captions, the icon), so
-    /// they are measured / loaded once. Only touched on the main thread; both stay tiny.
     private struct WidthKey: Hashable { let text: String; let font: NSFont }
     private static var widthCache: [WidthKey: CGFloat] = [:]
     private struct SymbolKey: Hashable { let name: String; let size: CGFloat; let multicolor: Bool }
@@ -270,7 +246,6 @@ final class MenuBarRenderer {
         return img
     }
 
-    /// Width of each cell, so the item doesn't jitter as numbers change.
     private static func cellWidth(_ cell: Cell, style: MenuBarStyle) -> CGFloat {
         switch cell {
         case .icon(let name):
@@ -302,7 +277,6 @@ final class MenuBarRenderer {
 
         let size = NSSize(width: total, height: height)
         func render(_ rect: NSRect) {
-            // Template images are drawn in black and tinted by AppKit per display.
             let palette = colored
                 ? Palette(primary: .labelColor, secondary: .secondaryLabelColor)
                 : Palette(primary: .black, secondary: NSColor.black.withAlphaComponent(0.55))
@@ -314,12 +288,9 @@ final class MenuBarRenderer {
         }
 
         if colored {
-            // Colors depend on the appearance of each display, so draw lazily per appearance.
             return NSImage(size: size, flipped: false) { rect in render(rect); return true }
         }
 
-        // Monochrome: rasterize once. AppKit draws (and re-snapshots) the status item several
-        // times per update; blitting a bitmap is far cheaper than re-laying-out text each time.
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ceil(size.width * scale)),
                                          pixelsHigh: Int(ceil(size.height * scale)), bitsPerSample: 8,

@@ -11,10 +11,8 @@ final class Application {
     let bundleId: String?
     var lastFocusOrder = 0
     var badge: String?
-    /// Focused window as reported by AX notifications (main thread). `focusKnown` is false until we've heard.
     var focusedWindowId: CGWindowID?
     var focusKnown = false
-    /// Last time `WindowManager.refreshForShow` re-read this app over AX (main thread).
     var lastAXRefresh: CFAbsoluteTime = 0
 
     let ax: AppAXChannel
@@ -30,16 +28,11 @@ final class Application {
         ax = AppAXChannel(pid: pid, element: axApp)
     }
 
-    /// Cached: NSRunningApplication re-fetches these from LaunchServices (a synchronous XPC round-trip)
-    /// on every run-loop turn. Kept current by WindowManager from workspace notifications.
     var isHidden: Bool
     var isRegular: Bool
     lazy var icon: NSImage = runningApp.icon ?? NSWorkspace.shared.icon(for: .application)
-    /// Rendered icon bitmaps by pixel size (main thread, see `ImageCache`).
     var iconCache: [Int: CGImage] = [:]
 
-    /// XPC services (e.g. Safari's per-tab "Web Content" processes) are reported as running apps but never
-    /// own switchable windows, and many don't answer AX requests at all (every call times out).
     static func isXPCService(_ app: NSRunningApplication) -> Bool {
         if let id = app.bundleIdentifier, id.hasPrefix("com.apple.WebKit.") { return true }
         for url in [app.bundleURL, app.executableURL] {
@@ -52,7 +45,6 @@ final class Application {
 
 @MainActor
 final class Window: Identifiable {
-    /// 0 for windowless-app placeholders.
     let windowId: CGWindowID
     let axElement: AXUIElement?
     let app: Application
@@ -63,13 +55,11 @@ final class Window: Identifiable {
     var frame: CGRect = .zero
     var spaceIds: [CGSSpaceID] = []
     var isTabbed = false
-    /// Window-server level; normal app windows are at layer 0.
     var layer: Int = 0
     var lastFocusOrder = 0
     var creationOrder = 0
     var thumbnail: CGImage?
     var thumbnailDate: Date?
-    /// The size cap the current thumbnail was captured for.
     var thumbnailMaxHeight: CGFloat = 0
 
     nonisolated var id: String { windowId == 0 ? "app-\(app.pid)" : "win-\(windowId)" }
@@ -89,7 +79,6 @@ final class Window: Identifiable {
 
     var isOnAllSpaces: Bool { spaceIds.count > 1 }
 
-    /// Hash of everything an item view displays (except the thumbnail, which updates in place).
     var renderHash: Int {
         var h = Hasher()
         h.combine(windowId)
@@ -124,14 +113,11 @@ final class Window: Identifiable {
         }
     }
 
-    // MARK: Actions
-
     func focus() {
         let app = self.app
         if app.isHidden { app.runningApp.unhide() }
         guard let ax = axElement, !isWindowless else {
             if let url = app.runningApp.bundleURL {
-                // Re-opening a running app sends it a reopen event, which most apps answer with a new window.
                 let cfg = NSWorkspace.OpenConfiguration()
                 cfg.activates = true
                 NSWorkspace.shared.openApplication(at: url, configuration: cfg)
@@ -169,7 +155,6 @@ final class Window: Identifiable {
         isMinimized = target
         DispatchQueue.global(qos: .userInteractive).async {
             if target && fullscreen {
-                // Can't minimize a fullscreen window directly: exit fullscreen first.
                 ax.set("AXFullScreen", kCFBooleanFalse)
                 Thread.sleep(forTimeInterval: 0.8)
             }
@@ -192,7 +177,6 @@ final class Window: Identifiable {
     }
 
     func quitApp() {
-        // Finder can't really be quit unless configured to; don't kill the desktop.
         if app.bundleId == "com.apple.finder" { return }
         app.runningApp.terminate()
     }

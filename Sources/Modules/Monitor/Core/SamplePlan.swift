@@ -1,7 +1,5 @@
 import Foundation
 
-/// What a sampling pass needs to read. Built from the menu bar configuration,
-/// enabled alerts, and which dropdown section (if any) is on screen.
 struct SamplePlan: Equatable, Sendable {
     var cpu = false
     var memory = false
@@ -14,15 +12,11 @@ struct SamplePlan: Equatable, Sendable {
     var battery: BatteryReader.Detail? = nil
     var processes = false
 
-    /// True when this pass has to read at least one source. Wi-Fi and the volume
-    /// list are details of network and disk, so they do not schedule a pass alone.
     var needsSample: Bool {
         cpu || memory || gpu || disk || network || sensors != nil || battery != nil || processes
     }
 }
 
-/// Inputs to the sampler planner. Kept separate from AppKit so the rules can be tested
-/// without a status item.
 struct SampleContext: Equatable, Sendable {
     var sampleEverything: Bool
     var labelVisible: Bool
@@ -31,7 +25,6 @@ struct SampleContext: Equatable, Sendable {
     var dropdownOpen: Bool
     var enabled: Set<ModuleKind>
     var expanded: Set<ModuleKind>
-    /// Disk-space and battery-level alerts are checked on this slower cadence.
     var slowDue: Bool
     var hasBattery: Bool
 
@@ -88,9 +81,6 @@ func makeSamplePlan(_ c: SampleContext) -> SamplePlan {
     return p
 }
 
-/// Alerts still have to run on the main thread when this sample contains one of their inputs.
-/// A menu-bar tick that only refreshed CPU and memory can stay off the main thread when those
-/// alerts are disabled.
 func alertsNeedPublish(plan: SamplePlan, alerts: AlertsConfig) -> Bool {
     (alerts.cpuEnabled && plan.cpu)
         || (alerts.memoryEnabled && plan.memory)
@@ -100,7 +90,6 @@ func alertsNeedPublish(plan: SamplePlan, alerts: AlertsConfig) -> Bool {
 }
 
 enum SamplerTiming: Sendable {
-    /// Menu-bar sampling never runs faster than twice a second, matching the previous clamp.
     static func interval(_ requested: Double) -> Double { max(0.5, requested) }
     static let launcherInterval: TimeInterval = 1
     static func interval(_ requested: Double, launcherViewing: Bool) -> Double {
@@ -108,9 +97,7 @@ enum SamplerTiming: Sendable {
         return launcherViewing ? min(base, launcherInterval) : base
     }
     static func tolerance(_ interval: Double) -> Double { interval * 0.25 }
-    /// Reopening the dropdown within this many seconds of its last sample skips the forced pass.
     static let reopenFreshness: TimeInterval = 1
     static let pingInterval: TimeInterval = 5
-    /// Gap between `nettop` runs. Each run already spans ~1 s, so back-to-back runs never idle.
     static let nettopInterval: TimeInterval = 4
 }

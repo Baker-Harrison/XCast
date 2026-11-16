@@ -16,8 +16,8 @@ enum SystemProbe {
         for ps in list {
             guard let desc = IOPSGetPowerSourceDescription(blob, ps as CFTypeRef)?.takeUnretainedValue() as? [String: Any],
                   desc["Type"] as? String == "InternalBattery",
-                  let cur = desc["Current Capacity"] as? Int,
-                  let max = desc["Max Capacity"] as? Int, max > 0 else { continue }
+                let cur = desc["Current Capacity"] as? Int,
+                let max = desc["Max Capacity"] as? Int, max > 0 else { continue }
             percent = cur * 100 / max
         }
         return Power(onAC: providing != "Battery Power", batteryPercent: percent)
@@ -67,7 +67,6 @@ enum SystemProbe {
         return names.sorted()
     }
 
-    /// Seconds since the last keyboard/mouse input.
     static func idleSeconds() -> TimeInterval {
         CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
     }
@@ -94,7 +93,6 @@ enum SystemProbe {
     }
 }
 
-/// Lazily evaluated snapshot used while checking trigger conditions.
 @MainActor
 final class ProbeContext {
     let now = Date()
@@ -106,7 +104,6 @@ final class ProbeContext {
     lazy var usbDevices = SystemProbe.usbDeviceNames()
 }
 
-/// Reading the Wi-Fi SSID requires Location Services authorization on modern macOS.
 @MainActor
 final class LocationPermission: NSObject, CLLocationManagerDelegate {
     static let shared = LocationPermission()

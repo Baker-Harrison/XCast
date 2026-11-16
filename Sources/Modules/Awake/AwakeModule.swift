@@ -3,8 +3,6 @@ import Combine
 import SwiftUI
 import XCastKit
 
-/// Keep Awake (formerly the standalone XAmphetamine app): blocks sleep for a
-/// while, while an app runs or a file downloads, or whenever trigger conditions hold.
 @MainActor
 public final class AwakeModule: XCastModule {
     public let id = "awake"
@@ -23,8 +21,6 @@ public final class AwakeModule: XCastModule {
 
     public init() {}
 
-    // MARK: Lifecycle
-
     public func start() {
         guard status == nil else { return }
         sessions.recoverClosedDisplayIfNeeded()
@@ -34,13 +30,12 @@ public final class AwakeModule: XCastModule {
         sessions.onChange = { [weak self] in self?.status?.refresh() }
 
         settings.$prefs
-            .receive(on: DispatchQueue.main)
+            .receive(on: RunLoop.main)
             .sink { [weak self] prefs in
                 Task { @MainActor in
                     guard let self else { return }
                     self.status?.refresh()
                     self.setHotKeyEnabled(prefs.hotkeyEnabled)
-                    // Trigger checks only run while triggers are on.
                     if prefs.triggersEnabled {
                         TriggerEngine.shared.startMonitoring()
                     } else if TriggerEngine.shared.isMonitoring {
@@ -64,7 +59,6 @@ public final class AwakeModule: XCastModule {
 
     public func stop() {
         guard status != nil else { return }
-        // Also restores normal lid-close sleep if a session had turned it off.
         sessions.end(reason: nil, notify: false)
         TriggerEngine.shared.stopMonitoring()
         cancellables.removeAll()
@@ -86,8 +80,6 @@ public final class AwakeModule: XCastModule {
             hotKey = nil
         }
     }
-
-    // MARK: Launcher
 
     public func commands() -> [ModuleCommand] {
         var list: [ModuleCommand] = []
@@ -160,7 +152,6 @@ public final class AwakeModule: XCastModule {
         return list
     }
 
-    /// "awake 2h", "caffeinate 45", "keep awake for 1.5 hours"…
     public func results(for query: String) -> [ModuleCommand] {
         guard let seconds = Self.parseDuration(query) else { return [] }
         let label = Fmt.duration(seconds)
@@ -175,9 +166,9 @@ public final class AwakeModule: XCastModule {
         let pattern = #"^(?:keep\s+)?(?:awake|caffeinate|amphetamine|coffee)\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)?$"#
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let numberRange = Range(match.range(at: 1), in: text),
-              let number = Double(text[numberRange]), number > 0 else { return nil }
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let numberRange = Range(match.range(at: 1), in: text),
+            let number = Double(text[numberRange]), number > 0 else { return nil }
         let unit = Range(match.range(at: 2), in: text).map { String(text[$0]) } ?? "m"
         let multiplier: Double = unit.hasPrefix("h") ? 3600 : unit.hasPrefix("s") ? 1 : 60
         let seconds = number * multiplier
@@ -227,8 +218,6 @@ public final class AwakeModule: XCastModule {
         ModuleCommand(id: id, title: title, subtitle: subtitle, symbol: symbol, color: color,
                       keywords: keywords, accessory: accessory, action: .run(run))
     }
-
-    // MARK: Menu and settings
 
     public func menuItems() -> [NSMenuItem] {
         guard let status else { return [] }

@@ -1,6 +1,5 @@
 import Foundation
 
-/// The result of evaluating something the user typed in the search bar.
 public struct Calculation: Equatable {
     public enum Kind: Equatable {
         case arithmetic
@@ -11,7 +10,6 @@ public struct Calculation: Equatable {
     public let value: Double
     public let kind: Kind
 
-    /// The answer formatted for display, e.g. `"42"`, `"3.2808 ft"`.
     public var formatted: String {
         switch kind {
         case .arithmetic:
@@ -21,12 +19,9 @@ public struct Calculation: Equatable {
         }
     }
 
-    /// The bare number, suitable for copying.
     public var plainValue: String { Calculator.format(value) }
 }
 
-/// Inline calculator: arithmetic expressions, functions, constants, percentages
-/// and unit conversions ("10 km to mi", "72 f in c").
 public enum Calculator {
 
     public static func evaluate(_ input: String) -> Calculation? {
@@ -40,9 +35,6 @@ public enum Calculator {
         return Calculation(input: trimmed, value: value, kind: .arithmetic)
     }
 
-    /// Evaluates an arithmetic expression. When `requireOperation` is true a bare
-    /// literal like `42` or `pi` is rejected so the calculator doesn't hijack
-    /// normal searches.
     public static func evaluateExpression(_ text: String, requireOperation: Bool = false) throws -> Double {
         let tokens = try Lexer.tokenize(text)
         guard !tokens.isEmpty else { throw CalculatorError.empty }
@@ -53,7 +45,6 @@ public enum Calculator {
         return value
     }
 
-    /// Formats a number with up to 10 decimal places, trimming trailing zeros.
     public static func format(_ value: Double) -> String {
         if value == 0 { return "0" }
         let magnitude = abs(value)
@@ -79,8 +70,6 @@ public enum CalculatorError: Error, Equatable {
     case notAnExpression
     case notFinite
 }
-
-// MARK: - Lexer
 
 enum Token: Equatable {
     case number(Double)
@@ -112,13 +101,11 @@ enum Lexer {
                         seenDot = true
                         literal.append(cj)
                     } else if cj == "_" {
-                        // allow 1_000_000
                     } else {
                         break
                     }
                     j += 1
                 }
-                // Scientific notation: 1e5, 2.5E-3
                 if j < chars.count, chars[j] == "e" || chars[j] == "E" {
                     var k = j + 1
                     var exponent = "e"
@@ -173,16 +160,6 @@ enum Lexer {
     }
 }
 
-// MARK: - Parser
-
-/// Recursive-descent parser.
-///
-///     expression := term (('+' | '-') term)*
-///     term       := unary (('*' | '/' | 'mod' | 'of' | implicit) unary)*
-///     unary      := ('-' | '+') unary | power
-///     power      := postfix ('^' unary)?
-///     postfix    := primary ('%' | '!')*
-///     primary    := number | constant | function '(' args ')' | '(' expression ')'
 final class Parser {
     private let tokens: [Token]
     private var pos = 0
@@ -208,7 +185,6 @@ final class Parser {
             sawOperation = true
             let start = pos
             var rhs = try parseTerm()
-            // "100 + 10%" means "100 + 10% of 100".
             if pos - start == 2, case .number = tokens[start], tokens[start + 1] == .op("%") {
                 rhs = value * rhs
             }
@@ -238,7 +214,6 @@ final class Parser {
                 let rhs = try parseUnary()
                 value *= rhs
             case .lparen, .ident:
-                // Implicit multiplication: 2pi, 3(4+1), 2 sqrt(9)
                 sawOperation = true
                 let rhs = try parseUnary()
                 value *= rhs
@@ -344,7 +319,6 @@ final class Parser {
         case "sqrt": return try one().squareRoot()
         case "cbrt": return cbrt(try one())
         case "abs": return abs(try one())
-        // Trigonometry works in degrees, which is what people usually mean in a launcher.
         case "sin": return sin(try one() * deg)
         case "cos": return cos(try one() * deg)
         case "tan": return tan(try one() * deg)

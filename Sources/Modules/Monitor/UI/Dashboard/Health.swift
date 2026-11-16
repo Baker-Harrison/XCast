@@ -1,7 +1,5 @@
 import Foundation
 
-/// Plain-language judgement of the current readings. Shared by the status line at the top
-/// of the dropdown and the colour of each row, so both always agree.
 @MainActor
 enum Health {
     struct Issue: Identifiable, Equatable {
@@ -34,7 +32,6 @@ enum Health {
         return .ok
     }
 
-    /// Celsius.
     static func temperature(_ c: Double?) -> RowStatus {
         guard let c else { return .ok }
         if c >= 95 { return .bad }
@@ -83,7 +80,6 @@ enum Health {
                 let s = battery(b)
                 if s != .ok { out.append(Issue(kind: k, status: s, text: "Battery low — \(Fmt.percent(b.percent)) left")) }
             case .network:
-                // Only after at least one real sample, so we don't flash a warning on open.
                 if m.network.download.values.count > 1 && m.network.sample.primary == nil {
                     out.append(Issue(kind: k, status: .warn, text: "No network connection"))
                 }

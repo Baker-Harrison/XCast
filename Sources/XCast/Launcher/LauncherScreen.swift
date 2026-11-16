@@ -2,24 +2,17 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// A page in the launcher's navigation stack. The root search is one; Clipboard
-/// History, Snippets, Emoji, File Search etc. are pushed on top of it.
 @MainActor
 protocol LauncherScreen: AnyObject {
     var title: String { get }
     var searchPlaceholder: String { get }
-    /// Show a detail pane on the right for the selected item.
     var showsDetailPane: Bool { get }
-    /// A list of rows, or a grid of previews.
     var layout: ResultLayout { get }
-    /// Text shown instead of a list (script output, etc.).
     var fullText: String? { get }
-    /// Shows a spinner in the search bar.
     var isLoading: Bool { get }
     var hostedEditor: HostedEditor? { get }
     var closesLauncherOnExit: Bool { get }
     var initialSelectionID: String? { get }
-    /// Called by async screens when their content changes.
     var onUpdate: (() -> Void)? { get set }
 
     func sections(for query: String) -> [ResultSection]
@@ -39,7 +32,6 @@ extension LauncherScreen {
     func didDisappear() {}
 }
 
-/// Asks for a single value (a query for a quick link, a script argument...).
 final class ArgumentScreen: LauncherScreen {
     let title: String
     let searchPlaceholder: String
@@ -79,7 +71,6 @@ final class ArgumentScreen: LauncherScreen {
     }
 }
 
-/// "Are you sure?" for destructive commands.
 final class ConfirmScreen: LauncherScreen {
     let title: String
     var searchPlaceholder: String { "Press ↵ to confirm, Esc to cancel" }
@@ -109,7 +100,6 @@ final class ConfirmScreen: LauncherScreen {
     }
 }
 
-/// Shows text, e.g. the output of a script command.
 final class TextOutputScreen: LauncherScreen {
     let title: String
     var searchPlaceholder: String { title }

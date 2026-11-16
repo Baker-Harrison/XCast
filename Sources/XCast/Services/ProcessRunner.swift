@@ -1,6 +1,5 @@
 import Foundation
 
-/// Runs external processes off the main thread.
 enum ProcessRunner {
     struct Output: Sendable {
         let status: Int32
@@ -27,7 +26,6 @@ enum ProcessRunner {
             environment["XCAST"] = "1"
             process.environment = environment
 
-            // stdout and stderr share one pipe so reading can't deadlock.
             let pipe = Pipe()
             process.standardOutput = pipe
             process.standardError = pipe
@@ -47,7 +45,6 @@ enum ProcessRunner {
         }
     }
 
-    /// Runs an AppleScript through `osascript`.
     static func appleScript(_ source: String, completion: @escaping @MainActor @Sendable (Output) -> Void = { _ in }) {
         run(["/usr/bin/osascript", "-e", source], completion: completion)
     }

@@ -1,3 +1,4 @@
+import XCastKit
 import AppKit
 import UniformTypeIdentifiers
 
@@ -65,17 +66,15 @@ enum K {
 }
 
 enum Prefs {
-    static var d: UserDefaults { .standard }
+    static var d: PreferenceStore { .standard }
 
-    /// Where the standalone app kept its settings (bundle id of the old app).
     static let legacyDomain = "com.xshot.app"
     private static let migratedKey = "capture.migratedLegacyDefaults"
 
-    /// Copies settings and shortcuts from the old app's defaults domain, once.
     static func migrateLegacyDefaults() {
         guard !d.bool(forKey: migratedKey) else { return }
         d.set(true, forKey: migratedKey)
-        guard let old = UserDefaults(suiteName: legacyDomain)?.dictionaryRepresentation() else { return }
+        guard let old = PreferenceStore.suite(named: legacyDomain)?.dictionaryRepresentation() else { return }
         let prefixed = Set(K.all)
         for (key, value) in old {
             if prefixed.contains("capture." + key) || key.hasPrefix("hotkey.") {
@@ -114,7 +113,7 @@ enum Prefs {
             K.recShowCursor: true,
             K.recWebcam: false,
             K.recCountdown: true,
-            K.recQuality: 1, // 0 low, 1 high, 2 max
+            K.recQuality: 1,
             K.gifFPS: 15,
             K.gifMaxWidth: 960,
             K.keepHistory: true,

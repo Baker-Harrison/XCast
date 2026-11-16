@@ -1,6 +1,5 @@
 import Foundation
 
-/// Values the alert rules read. The manager fills this from the live stores.
 struct AlertInput: Sendable {
     var cpuAveragePercent: Double
     var memoryUsagePercent: Double
@@ -32,7 +31,6 @@ struct AlertNotification: Equatable, Sendable {
     var body: String
 }
 
-/// Threshold notifications with the same hysteresis and cooldown as the menu bar app.
 enum AlertEngine: Sendable {
     static let cooldown: TimeInterval = 15 * 60
 

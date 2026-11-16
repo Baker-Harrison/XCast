@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Click to record. Records either a key (+ optional modifiers) or a modifier-only combination.
 final class RecorderView: NSView {
     enum Mode { case key, modifiersOnly }
     var mode: Mode = .key
@@ -34,7 +33,6 @@ final class RecorderView: NSView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        // Leaving the settings page mid-recording must hand the shortcuts back to the switcher.
         if newWindow == nil && recording { recording = false }
         super.viewWillMove(toWindow: newWindow)
     }
@@ -54,7 +52,6 @@ final class RecorderView: NSView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        // Capture ⌘-combos before menus do.
         if recording && event.type == .keyDown { keyDown(with: event); return true }
         return super.performKeyEquivalent(with: event)
     }

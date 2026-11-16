@@ -1,15 +1,15 @@
+import XCastKit
 import Foundation
 import Vision
 import CoreGraphics
 
 enum OCR {
     static func recognize(_ img: CGImage) async -> String {
-        let keepBreaks = UserDefaults.standard.bool(forKey: K.ocrKeepLineBreaks)
-        let detectQR = UserDefaults.standard.bool(forKey: K.ocrDetectQR)
+        let keepBreaks = PreferenceStore.standard.bool(forKey: K.ocrKeepLineBreaks)
+        let detectQR = PreferenceStore.standard.bool(forKey: K.ocrDetectQR)
         return await withCheckedContinuation { cont in
             DispatchQueue.global(qos: .userInitiated).async {
                 var source = img
-                // Upscale small captures for better recognition accuracy
                 if img.width < 800, let up = img.resized(to: CGSize(width: img.width * 2, height: img.height * 2)) { source = up }
                 let handler = VNImageRequestHandler(cgImage: source, options: [:])
                 let text = VNRecognizeTextRequest()
@@ -21,8 +21,6 @@ enum OCR {
                 if detectQR { requests.append(codes) }
                 try? handler.perform(requests)
 
-                // Top to bottom (a strict order: a tolerance inside a sort comparator isn't one, and
-                // gave lines in a scrambled order), then grouped into lines, each read left to right.
                 let obs = (text.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
                 var lines: [[VNRecognizedTextObservation]] = []
                 for o in obs {

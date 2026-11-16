@@ -3,10 +3,6 @@ import XCastKit
 import Combine
 import Security
 
-/// Synchronises commands and preferences through iCloud key-value storage.
-///
-/// This needs the iCloud key-value entitlement, which XCast isn't signed with. Without it, sync stays
-/// off, the store is never touched, and Settings explains why.
 @MainActor
 final class CloudSync: ObservableObject {
     static let shared = CloudSync()
@@ -16,7 +12,7 @@ final class CloudSync: ObservableObject {
     private var applying = false
 
     private static let enabledKey = Store.prefix + "preferencesSync"
-    @Published private(set) var enabled: Bool = UserDefaults.standard.bool(forKey: CloudSync.enabledKey)
+    @Published private(set) var enabled: Bool = PreferenceStore.standard.bool(forKey: CloudSync.enabledKey)
     @Published var lastSyncText: String?
 
     private let dataKeys = ["horizontalCommands", "verticalCommands"]
@@ -25,13 +21,11 @@ final class CloudSync: ObservableObject {
                               "highlightActivationAreas", "activationAreaAppearance", "activationAreaScale", "activationAreaEdgeWidth",
                               "activationAreaOutline", "targetAreaAppearance", "targetAreaOutline", "ignoredApps"]
 
-    /// Whether this build of XCast can reach iCloud key-value storage at all.
     static let isAvailable: Bool = {
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
         return SecTaskCopyValueForEntitlement(task, "com.apple.developer.ubiquity-kvstore-identifier" as CFString, nil) != nil
     }()
 
-    /// Sync is on only when the user turned it on and the entitlement is there.
     var isActive: Bool { enabled && CloudSync.isAvailable }
 
     var signedIn: Bool { FileManager.default.ubiquityIdentityToken != nil }
@@ -42,7 +36,7 @@ final class CloudSync: ObservableObject {
             let sync = CloudSync.shared
             if sync.isActive { sync.pull() }
         }
-        Store.shared.objectWillChange.debounce(for: .seconds(1), scheduler: DispatchQueue.main).sink { _ in
+        Store.shared.objectWillChange.debounce(for: .seconds(1), scheduler: RunLoop.main).sink { _ in
             Task { @MainActor in
                 let sync = CloudSync.shared
                 guard sync.isActive, !sync.applying else { return }
@@ -69,7 +63,7 @@ final class CloudSync: ObservableObject {
             alert.addButton(withTitle: "Cancel")
             NSApp.activate()
             if alert.runModal() == .alertFirstButtonReturn,
-               let url = URL(string: "x-apple.systempreferences:com.apple.preferences.AppleIDPrefPane?AppleAccount") {
+            let url = URL(string: "x-apple.systempreferences:com.apple.preferences.AppleIDPrefPane?AppleAccount") {
                 NSWorkspace.shared.open(url)
             }
             return
@@ -93,11 +87,11 @@ final class CloudSync: ObservableObject {
         }
     }
 
-    private func set(_ v: Bool) { enabled = v; UserDefaults.standard.set(v, forKey: CloudSync.enabledKey) }
+    private func set(_ v: Bool) { enabled = v; PreferenceStore.standard.set(v, forKey: CloudSync.enabledKey) }
 
     func push() {
         guard CloudSync.isAvailable else { return }
-        let d = UserDefaults.standard
+        let d = PreferenceStore.standard
         for k in dataKeys { if let v = d.data(forKey: Store.prefix + k) { kv.set(v, forKey: k) } }
         for k in scalarKeys { if let v = d.object(forKey: Store.prefix + k) { kv.set(v, forKey: k) } }
         kv.synchronize(); stamp()
@@ -106,7 +100,7 @@ final class CloudSync: ObservableObject {
     func pull() {
         guard CloudSync.isAvailable else { return }
         applying = true
-        let d = UserDefaults.standard
+        let d = PreferenceStore.standard
         for k in dataKeys { if let v = kv.data(forKey: k) { d.set(v, forKey: Store.prefix + k) } }
         for k in scalarKeys { if let v = kv.object(forKey: k) { d.set(v, forKey: Store.prefix + k) } }
         Store.shared.reloadFromDefaults()

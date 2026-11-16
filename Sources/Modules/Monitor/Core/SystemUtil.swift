@@ -41,7 +41,7 @@ enum IOKitUtil: Sendable {
     static func properties(_ entry: io_object_t) -> [String: Any]? {
         var props: Unmanaged<CFMutableDictionary>?
         guard IORegistryEntryCreateCFProperties(entry, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-              let dict = props?.takeRetainedValue() as? [String: Any] else { return nil }
+            let dict = props?.takeRetainedValue() as? [String: Any] else { return nil }
         return dict
     }
 }
@@ -54,7 +54,6 @@ extension Dictionary where Key == String, Value == Any {
 }
 
 enum Shell: Sendable {
-    /// Runs a command synchronously and returns stdout (nil on failure or timeout).
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 5) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)

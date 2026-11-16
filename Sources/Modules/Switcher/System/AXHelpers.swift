@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import XCastKit
 
 extension AXUIElement {
     func attribute<T>(_ name: String) -> T? {
@@ -10,10 +11,10 @@ extension AXUIElement {
 
     func axValue<T>(_ name: String, type: AXValueType, default d: T) -> T? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success, let v = value,
-              CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
+        guard AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success,
+            let v = CFCast.axValue(value) else { return nil }
         var out = d
-        let ok = withUnsafeMutableBytes(of: &out) { AXValueGetValue(v as! AXValue, type, $0.baseAddress!) }
+        let ok = withUnsafeMutableBytes(of: &out) { AXValueGetValue(v, type, $0.baseAddress!) }
         return ok ? out : nil
     }
 
@@ -27,9 +28,8 @@ extension AXUIElement {
     var windows: [AXUIElement] { attribute(kAXWindowsAttribute) ?? [] }
     var focusedWindow: AXUIElement? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(self, kAXFocusedWindowAttribute as CFString, &value) == .success, let v = value,
-              CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
-        return (v as! AXUIElement)
+        guard AXUIElementCopyAttributeValue(self, kAXFocusedWindowAttribute as CFString, &value) == .success else { return nil }
+        return CFCast.element(value)
     }
 
     var windowId: CGWindowID? {
@@ -52,9 +52,8 @@ extension AXUIElement {
 
     func button(_ attr: String) -> AXUIElement? {
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(self, attr as CFString, &value) == .success, let v = value,
-              CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
-        return (v as! AXUIElement)
+        guard AXUIElementCopyAttributeValue(self, attr as CFString, &value) == .success else { return nil }
+        return CFCast.element(value)
     }
 
     func isActualWindow(app: NSRunningApplication) -> Bool {

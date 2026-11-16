@@ -5,7 +5,6 @@ struct GraphSeries {
     var color: Color
 }
 
-/// Right-aligned area chart. `stacked` stacks series on top of each other.
 struct AreaGraph: View {
     var series: [GraphSeries]
     var maxValue: Double? = nil
@@ -70,7 +69,6 @@ struct AreaGraph: View {
     }
 }
 
-/// Two series mirrored around a center line (download up, upload down).
 struct MirrorGraph: View {
     var top: GraphSeries
     var bottom: GraphSeries
@@ -103,7 +101,6 @@ struct UsageBar: View {
     }
 }
 
-/// Horizontal multi-segment bar (memory breakdown).
 struct SegmentBar: View {
     var segments: [(Double, Color)]
     var height: CGFloat = 10
@@ -123,26 +120,6 @@ struct SegmentBar: View {
     }
 }
 
-struct RingGauge<Label: View>: View {
-    var fraction: Double
-    var color: Color
-    var lineWidth: CGFloat = 8
-    @ViewBuilder var label: () -> Label
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color.primary.opacity(0.1), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: CGFloat(min(1, max(0, fraction))))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            label()
-        }
-        .padding(lineWidth / 2)
-    }
-}
-
-/// Vertical bars, one per core.
 struct CoreBars: View {
     var values: [Double]
     var kinds: [CoreKind] = []

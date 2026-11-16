@@ -2,7 +2,6 @@ import Foundation
 import XCastKit
 import CMonitor
 
-/// Thin wrapper over the C SMC bridge. Not thread-safe: call from the sampler queue only.
 final class SMC {
 
     private var info: [String: (size: UInt32, type: String)] = [:]
@@ -66,7 +65,6 @@ final class SMC {
         case "si8 ": return Double(Int8(bitPattern: bytes[0]))
         case "si16": return Double(Int16(bitPattern: be16()))
         default:
-            // Fixed point: "spXY" signed / "fpXY" unsigned, Y (hex) = fraction bits.
             guard t.count == 4, size >= 2, let frac = Int(String(t[3]), radix: 16) else { return nil }
             if type.hasPrefix("sp") { return Double(Int16(bitPattern: be16())) / Double(1 << frac) }
             if type.hasPrefix("fp") { return Double(be16()) / Double(1 << frac) }

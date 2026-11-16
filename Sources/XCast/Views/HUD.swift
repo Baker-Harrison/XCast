@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// A small, self-dismissing message shown near the bottom of the screen
-/// after the launcher closes (e.g. "Copied to Clipboard").
 @MainActor
 final class HUD {
     private static var panel: NSPanel?
