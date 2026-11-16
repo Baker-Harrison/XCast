@@ -34,8 +34,6 @@ enum BreakBeep {
         return NSSound(data: data)
     }()
 
-    static var isReady: Bool { (sound?.duration ?? 0) > 0.5 }
-
     static func play() {
         sound?.stop()
         sound?.play()

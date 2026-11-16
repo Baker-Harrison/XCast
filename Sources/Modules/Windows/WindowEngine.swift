@@ -64,12 +64,12 @@ final class WindowEngine {
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
         var w: CFTypeRef?
         if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &w) == .success,
-           let window = CFCast.element(w) {
+        let window = CFCast.element(w) {
             return ManagedWindow(element: window, pid: app.processIdentifier)
         }
         var windows: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windows) == .success,
-              let first = (windows as? [AXUIElement])?.first else { return nil }
+            let first = (windows as? [AXUIElement])?.first else { return nil }
         return ManagedWindow(element: first, pid: app.processIdentifier)
     }
 
@@ -96,7 +96,7 @@ final class WindowEngine {
             if (role as? String) == kAXWindowRole as String { return ManagedWindow(element: cur, pid: pid) }
             var parent: CFTypeRef?
             guard AXUIElementCopyAttributeValue(cur, kAXParentAttribute as CFString, &parent) == .success,
-                  let next = CFCast.element(parent) else { return nil }
+                let next = CFCast.element(parent) else { return nil }
             cur = next
         }
         return nil
@@ -183,13 +183,11 @@ final class WindowEngine {
 
     func originalSize(for w: ManagedWindow) -> CGSize? { originalSizes[key(w)] }
     func canRestore(_ w: ManagedWindow) -> Bool { lastFrames[key(w)] != nil }
-    func lastAppliedFrame(for w: ManagedWindow) -> CGRect? { lastApplied[key(w)] }
     func isAtSnappedFrame(_ w: ManagedWindow, _ f: CGRect) -> Bool {
         guard let a = lastApplied[key(w)] else { return false }
         return Self.close(a, f)
     }
     func forget(_ w: ManagedWindow) { originalSizes[key(w)] = nil; lastFrames[key(w)] = nil; lastApplied[key(w)] = nil }
-    func noteOriginal(_ w: ManagedWindow, size: CGSize) { if originalSizes[key(w)] == nil { originalSizes[key(w)] = size } }
 
     private func restore(_ w: ManagedWindow) -> SnapFailure? {
         guard let f = lastFrames[key(w)] else { return .nothingToRestore }
@@ -232,7 +230,6 @@ final class WindowEngine {
         for k in floating { if let w = floatWindows[k] { AXUIElementPerformAction(w.element, kAXRaiseAction as CFString) } }
         if floating.isEmpty { stopFloating() }
     }
-    func isStayingOnTop(_ w: ManagedWindow) -> Bool { floating.contains(key(w)) }
 
     func stopFloating() {
         floatTimer?.invalidate(); floatTimer = nil

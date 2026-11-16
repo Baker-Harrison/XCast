@@ -214,9 +214,6 @@ struct Config: Codable, Equatable, Sendable {
 
     var enabledModules: [ModuleKind] { orderedModules.filter { isEnabled($0) } }
 
-    var sampledModules: Set<ModuleKind> {
-        Set(enabledModules).union(menuBar.metrics.map(\.module))
-    }
 }
 
 extension Config {
@@ -257,10 +254,10 @@ final class AppSettings: ObservableObject {
 
     private init() {
         if let data = PreferenceStore.standard.data(forKey: Self.key),
-           let decoded = try? JSONDecoder().decode(Config.self, from: data) {
+        let decoded = try? JSONDecoder().decode(Config.self, from: data) {
             config = decoded
         } else if let data = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacyKey),
-                  let decoded = try? JSONDecoder().decode(Config.self, from: data) {
+                let decoded = try? JSONDecoder().decode(Config.self, from: data) {
             config = decoded
             save()
         } else {

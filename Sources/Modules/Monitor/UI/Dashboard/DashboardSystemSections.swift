@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
- struct CPUSection: View {
+struct CPUSection: View {
     @ObservedObject var store = Monitor.shared.cpu
     @ObservedObject var sensors = Monitor.shared.sensors
     @ObservedObject var settings = AppSettings.shared
@@ -25,7 +25,7 @@ import AppKit
     }
 }
 
- struct GPUSection: View {
+struct GPUSection: View {
     @ObservedObject var store = Monitor.shared.gpu
     @ObservedObject var sensors = Monitor.shared.sensors
     @ObservedObject var settings = AppSettings.shared
@@ -44,7 +44,7 @@ import AppKit
     }
 }
 
- struct MemorySection: View {
+struct MemorySection: View {
     @ObservedObject var store = Monitor.shared.memory
 
     var body: some View {
@@ -85,7 +85,7 @@ import AppKit
     }
 }
 
- struct DiskSection: View {
+struct DiskSection: View {
     @ObservedObject var store = Monitor.shared.disk
     @ObservedObject var sensors = Monitor.shared.sensors
     @ObservedObject var settings = AppSettings.shared
@@ -139,7 +139,7 @@ import AppKit
     }
 }
 
- struct NetworkSection: View {
+struct NetworkSection: View {
     @ObservedObject var store = Monitor.shared.network
     @ObservedObject var settings = AppSettings.shared
 
@@ -206,7 +206,7 @@ import AppKit
     }
 }
 
- struct SensorsSection: View {
+struct SensorsSection: View {
     @ObservedObject var store = Monitor.shared.sensors
     @ObservedObject var settings = AppSettings.shared
 
@@ -254,7 +254,7 @@ import AppKit
     }
 }
 
- struct BatterySection: View {
+struct BatterySection: View {
     @ObservedObject var store = Monitor.shared.battery
     @ObservedObject var sensors = Monitor.shared.sensors
     @ObservedObject var settings = AppSettings.shared

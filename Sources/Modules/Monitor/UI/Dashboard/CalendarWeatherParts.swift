@@ -63,22 +63,3 @@ struct EventRow: View {
         return "\(day) · \(event.start.formatted(date: .omitted, time: .shortened)) – \(event.end.formatted(date: .omitted, time: .shortened))"
     }
 }
-
-struct TempRangeBar: View {
-    let low: Double, high: Double, min: Double, max: Double
-    var body: some View {
-        GeometryReader { g in
-            let span = Swift.max(max - min, 1)
-            let x0 = CGFloat((low - min) / span) * g.size.width
-            let x1 = CGFloat((high - min) / span) * g.size.width
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.1))
-                Capsule()
-                    .fill(LinearGradient(colors: [Palette.netIn, Palette.warn, Palette.netOut], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: Swift.max(4, x1 - x0))
-                    .offset(x: x0)
-            }
-        }
-        .frame(height: 4)
-    }
-}

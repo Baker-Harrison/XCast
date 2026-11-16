@@ -12,7 +12,6 @@ enum Theme {
     private static func g(_ v: CGFloat, _ a: CGFloat = 1) -> (CGFloat, CGFloat, CGFloat, CGFloat) { (v, v, v, a) }
 
     static let background = dyn(g(0.965), g(0.157))
-    static let lightBackground = dyn(g(0.98), g(0.196))
     static let listBackground = dyn(g(0.933), g(0.184))
     static let toolbar = dyn(g(0.98), g(0.129))
     static let border = dyn(g(0.894), g(0.282))
@@ -20,12 +19,7 @@ enum Theme {
     static let control = Color(nsColor: NSColor(srgbRed: 0.718, green: 0.718, blue: 0.718, alpha: 1))
     static let shortcutField = dyn(g(0.988), g(0.259))
     static let listItemHover = dyn(g(0, 0.06), g(1, 0.06))
-    static let sidebarIcon = dyn(g(0.941), g(0.914))
-    static let sidebarSelect = dyn(g(0.45), g(0.42))
-    static let areaBackground = dyn(g(0.894), g(0.22))
     static let areaDot = dyn(g(0.71), g(0.412))
-    static let areaDotSelect = dyn(g(0.965), g(0.184))
-    static let areaSegmentSelect = dyn(g(0.988), g(0.718))
     static let welcomeText = dyn(g(0.322), g(0.749))
     static let blue = Color(red: 0.173, green: 0.573, blue: 0.984)
     static let green = Color(red: 0.157, green: 0.784, blue: 0.251)

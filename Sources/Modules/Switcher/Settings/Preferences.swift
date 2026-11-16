@@ -299,7 +299,7 @@ final class Preferences: ObservableObject {
         if let data = PreferenceStore.standard.data(forKey: Self.key), let decoded = try? JSONDecoder().decode(Settings.self, from: data) {
             s = decoded
         } else if let data = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacyKey),
-                  var migrated = try? JSONDecoder().decode(Settings.self, from: data) {
+                var migrated = try? JSONDecoder().decode(Settings.self, from: data) {
             migrated.menubarIcon = .hidden
             s = migrated
             save()

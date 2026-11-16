@@ -8,8 +8,6 @@ extension CanvasView {
         window?.makeFirstResponder(self)
         let p = toImage(convert(e.locationInWindow, from: nil))
         lastPoint = p
-        let shiftConstrain = e.modifierFlags.contains(.shift)
-        _ = shiftConstrain
 
         if textField != nil { commitText(); return }
 

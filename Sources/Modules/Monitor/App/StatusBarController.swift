@@ -118,7 +118,6 @@ final class DashboardPresenter {
         Self.shared = self
     }
 
-    var hasStatusItem: Bool { labelShown }
     var isShown: Bool { panel.isShown }
 
     func setStatusItemVisible(_ visible: Bool) {
@@ -135,10 +134,6 @@ final class DashboardPresenter {
     func showDashboard(expanding kind: ModuleKind? = nil) {
         if let kind { DashboardState.shared.expanded.insert(kind) }
         panel.show()
-    }
-
-    func toggleDashboard() {
-        if isShown { closeAll() } else { showDashboard() }
     }
 
     func closeAll() {

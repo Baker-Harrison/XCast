@@ -67,7 +67,7 @@ final class LauncherWindowController: NSObject {
 
     var searchFieldHasSelection: Bool {
         guard let field = panel.contentView?.firstDescendant(ofType: SearchTextField.self),
-              let editor = field.currentEditor() else { return false }
+            let editor = field.currentEditor() else { return false }
         return editor.selectedRange.length > 0
     }
 

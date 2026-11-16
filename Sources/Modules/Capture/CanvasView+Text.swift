@@ -80,7 +80,7 @@ extension CanvasView {
             }
         default:
             if e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-               let t = Tool.allCases.first(where: { $0.shortcut == chars }) {
+            let t = Tool.allCases.first(where: { $0.shortcut == chars }) {
                 model.tool = t
             } else {
                 super.keyDown(with: e)

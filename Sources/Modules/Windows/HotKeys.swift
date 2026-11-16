@@ -40,7 +40,7 @@ final class HotKeyCenter: ObservableObject {
         guard let w = engine.focusedWindow(), let f = w.frame else { NSSound.beep(); return }
         let axis = WindowEngine.axis(of: engine.screen(containing: f))
         if let cmd = Store.shared.commands(axis).first(where: { $0.shortcutEnabled && $0.shortcut == sc }),
-           let failure = engine.perform(cmd, on: w), failure != .ignored {
+        let failure = engine.perform(cmd, on: w), failure != .ignored {
             NSSound.beep()
         }
     }

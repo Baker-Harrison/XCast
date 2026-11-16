@@ -148,7 +148,7 @@ public final class WindowsModule: XCastModule {
             return SnapFailure.noPermission.message
         }
         guard let app = XCastHost.previousApp(), app.bundleIdentifier != Bundle.main.bundleIdentifier,
-              let w = engine.focusedWindow(of: app) else { return SnapFailure.noWindow.message }
+            let w = engine.focusedWindow(of: app) else { return SnapFailure.noWindow.message }
         return engine.place(position, on: w)?.message
     }
 
@@ -158,7 +158,7 @@ public final class WindowsModule: XCastModule {
             return SnapFailure.noPermission.message
         }
         guard let app = XCastHost.previousApp(), app.bundleIdentifier != Bundle.main.bundleIdentifier,
-              let w = engine.focusedWindow(of: app), let f = w.frame else { return SnapFailure.noWindow.message }
+            let w = engine.focusedWindow(of: app), let f = w.frame else { return SnapFailure.noWindow.message }
         let axis = WindowEngine.axis(of: engine.screen(containing: f))
         guard let cmd = store.command(stableID, axis: axis) else {
             let other: Axis = axis == .horizontal ? .vertical : .horizontal

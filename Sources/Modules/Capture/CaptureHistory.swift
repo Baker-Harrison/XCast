@@ -55,7 +55,7 @@ final class History: ObservableObject {
 
     private func load() {
         guard let d = try? Data(contentsOf: indexURL),
-              let list = try? JSONDecoder().decode([CaptureItem].self, from: d) else { return }
+            let list = try? JSONDecoder().decode([CaptureItem].self, from: d) else { return }
         items = list.filter { FileManager.default.fileExists(atPath: url($0).path) }
     }
 
@@ -260,8 +260,6 @@ final class History: ObservableObject {
         try? FileManager.default.removeItem(at: thumbURL(item.id))
         objectWillChange.send()
     }
-
-    func purgeMemoryCaches() { thumbCache.removeAllObjects() }
 
     func image(_ item: CaptureItem) -> CGImage? {
         if let p = pending[item.id] { return p }

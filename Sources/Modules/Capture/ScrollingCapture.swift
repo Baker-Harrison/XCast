@@ -174,8 +174,6 @@ final class ScrollingCapture {
         return ctx.makeImage()
     }
 
-    func composeForBench() -> CGImage? { compose() }
-
     func finish() {
         let img = compose()
         teardown()
@@ -256,8 +254,8 @@ enum Stitcher {
     private static func directSignature(_ img: CGImage, cols: Int) -> Sig? {
         let w = img.width, h = img.height, bpr = img.bytesPerRow
         guard img.bitsPerPixel == 32, img.bitsPerComponent == 8, bpr >= w * 4, bpr < w * 4 + 256,
-              let cf = img.dataProvider?.data, CFDataGetLength(cf) == bpr * h,
-              let base = CFDataGetBytePtr(cf) else { return nil }
+            let cf = img.dataProvider?.data, CFDataGetLength(cf) == bpr * h,
+            let base = CFDataGetBytePtr(cf) else { return nil }
         var data = [UInt8](repeating: 0, count: cols * h)
         let xs = (0..<cols).map { (($0 * 2 + 1) * w / (cols * 2)) * 4 }
         data.withUnsafeMutableBufferPointer { out in

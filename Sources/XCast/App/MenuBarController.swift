@@ -72,7 +72,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "XCast")
         image?.isTemplate = top?.importance != .recording
         if top?.importance == .recording,
-           let tinted = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
+        let tinted = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
             tinted.isTemplate = false
             button.image = tinted
         } else {

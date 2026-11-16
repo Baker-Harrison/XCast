@@ -286,7 +286,7 @@ final class FileSearchScreen: LauncherScreen {
         let count = min(query.resultCount, 60)
         for index in 0..<count {
             if let item = query.result(at: index) as? NSMetadataItem,
-               let path = item.value(forAttribute: NSMetadataItemPathKey) as? String {
+            let path = item.value(forAttribute: NSMetadataItemPathKey) as? String {
                 paths.append(path)
             }
         }

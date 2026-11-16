@@ -26,6 +26,5 @@ The repository holds code, tests, build configuration and this file.
 ## After every change
 
 - Run `make check` first.
-
 - Run `make install` so the updated app is in /Applications and restarted, ready to test locally.
 - Commit and push new code to GitHub (`git push origin main`).

@@ -4,7 +4,7 @@ import SwiftUI
 import XCastKit
 
 @MainActor
- final class MenuController: NSObject, NSMenuDelegate {
+final class MenuController: NSObject, NSMenuDelegate {
     weak var module: MonitorModule?
 
     func makeItem(title: String, symbol: String) -> NSMenuItem {

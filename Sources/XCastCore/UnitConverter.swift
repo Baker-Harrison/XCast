@@ -81,8 +81,6 @@ public enum UnitConverter {
         }
     }
 
-    public static var knownUnitNames: [String] { Array(table.keys).sorted() }
-
     private static let table: [String: UnitDefinition] = {
         var t: [String: UnitDefinition] = [:]
         func add(_ category: Category, _ factor: Double, _ symbol: String, _ aliases: [String]) {

@@ -30,7 +30,6 @@ struct WiFiInfo: Equatable, Sendable {
     var security: String
     var phyMode: String
     var interfaceName: String
-    var signalQuality: Double { max(0, min(1, Double(rssi + 90) / 60)) }
 }
 
 struct NetworkSample: Equatable, Sendable {
@@ -134,7 +133,7 @@ final class NetworkReader {
         if let all = SCNetworkInterfaceCopyAll() as? [SCNetworkInterface] {
             for iface in all {
                 if let bsd = SCNetworkInterfaceGetBSDName(iface) as String?,
-                   let name = SCNetworkInterfaceGetLocalizedDisplayName(iface) as String? {
+                let name = SCNetworkInterfaceGetLocalizedDisplayName(iface) as String? {
                     map[bsd] = name
                 }
             }

@@ -54,13 +54,3 @@ enum CommandIcon {
         }
     }
 }
-
-struct CommandIconView: View {
-    let cmd: Command
-    var axis: Axis = .horizontal
-    var width: CGFloat = 22
-    var body: some View {
-        Image(nsImage: CommandIcon.image(for: cmd, axis: axis, size: NSSize(width: width, height: width * 0.62)))
-            .renderingMode(.template)
-    }
-}

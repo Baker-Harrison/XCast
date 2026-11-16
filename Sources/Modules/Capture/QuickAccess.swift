@@ -115,7 +115,6 @@ final class QACardView: NSView, NSDraggingSource {
     private let imageLayer = CALayer()
     private let overlay = NSView()
     private var downPoint: NSPoint?
-    private var buttons: [NSView] = []
 
     init(frame: NSRect, card: QACard, item: CaptureItem) {
         self.card = card

@@ -138,7 +138,7 @@ struct DashboardSection: View {
     }
 }
 
- func graph(_ series: [GraphSeries], max: Double? = 1, stacked: Bool = false, capacity: Int = 90) -> some View {
+func graph(_ series: [GraphSeries], max: Double? = 1, stacked: Bool = false, capacity: Int = 90) -> some View {
     AreaGraph(series: series, maxValue: max, capacity: capacity, stacked: stacked, showGrid: false)
         .frame(height: 30)
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.05)))

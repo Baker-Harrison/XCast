@@ -146,10 +146,10 @@ public final class FocusModule: XCastModule {
         let pattern = #"^(?:start\s+)?(focus|tomato|pomodoro|work|break|short\s+break|long\s+break)\s+(?:for\s+)?(\d{1,3})\s*(?:m|mins?|minutes?)?$"#
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let wordRange = Range(match.range(at: 1), in: text),
-              let numberRange = Range(match.range(at: 2), in: text),
-              let minutes = Int(text[numberRange]) else { return nil }
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let wordRange = Range(match.range(at: 1), in: text),
+            let numberRange = Range(match.range(at: 2), in: text),
+            let minutes = Int(text[numberRange]) else { return nil }
         let word = text[wordRange]
         let activity: Activity = word.hasPrefix("long") ? .longBreak : word.hasSuffix("break") ? .shortBreak : .tomato
         let limit = activity == .tomato ? 180 : 120
@@ -161,8 +161,8 @@ public final class FocusModule: XCastModule {
         let pattern = #"^(?:focus\s+|tomato\s+)?goal[:\s]\s*(.+)$"#
         let text = query.trimmingCharacters(in: .whitespaces)
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text) else { return nil }
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let range = Range(match.range(at: 1), in: text) else { return nil }
         let goal = text[range].trimmingCharacters(in: .whitespaces)
         return goal.isEmpty ? nil : goal
     }

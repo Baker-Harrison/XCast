@@ -25,7 +25,7 @@ public enum KeyNames {
     public static func character(for keyCode: Int, asciiLayout: Bool = false) -> String? {
         let source = asciiLayout ? TISCopyCurrentASCIICapableKeyboardLayoutInputSource() : TISCopyCurrentKeyboardLayoutInputSource()
         guard let source = source?.takeRetainedValue(),
-              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+            let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
         let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
         return data.withUnsafeBytes { raw -> String? in
             guard let layout = raw.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }

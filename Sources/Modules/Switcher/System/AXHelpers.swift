@@ -12,7 +12,7 @@ extension AXUIElement {
     func axValue<T>(_ name: String, type: AXValueType, default d: T) -> T? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(self, name as CFString, &value) == .success,
-              let v = CFCast.axValue(value) else { return nil }
+            let v = CFCast.axValue(value) else { return nil }
         var out = d
         let ok = withUnsafeMutableBytes(of: &out) { AXValueGetValue(v, type, $0.baseAddress!) }
         return ok ? out : nil

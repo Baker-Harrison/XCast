@@ -17,7 +17,6 @@ final class OverlayWindow: NSPanel {
 final class SnapOverlayView: NSView {
     var activationRects: [(rect: CGRect, active: Bool)] = [] { didSet { needsDisplay = true } }
     var targetRect: CGRect? { didSet { needsDisplay = true } }
-    var darkBackdrop = false
 
     override func draw(_ dirtyRect: NSRect) {
         let st = Store.shared

@@ -59,7 +59,7 @@ final class BatteryReader {
 
     static let hasBattery: Bool = {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return false }
+            let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return false }
         return list.contains { ps in
             let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any]
             return d?["Type"] as? String == "InternalBattery"
@@ -74,7 +74,7 @@ final class BatteryReader {
         s.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
 
         if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-           let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
+        let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
             for ps in list {
                 guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any],
                       d["Type"] as? String == "InternalBattery" else { continue }
@@ -137,7 +137,7 @@ final class BatteryReader {
         for cls in ["AppleDeviceManagementHIDEventService", "IOHIDDevice"] {
             IOKitUtil.forEach(matching: cls) { service in
                 guard let pct = (IOKitUtil.property(service, "BatteryPercent") as? NSNumber)?.intValue,
-                      let name = IOKitUtil.property(service, "Product") as? String,
+                    let name = IOKitUtil.property(service, "Product") as? String,
                       seen.insert(name).inserted else { return }
                 result.append(PeripheralBattery(name: name, percent: pct))
             }

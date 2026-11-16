@@ -150,8 +150,8 @@ public final class CaptureModule: XCastModule {
         let pattern = #"^(?:self[- ]?timer|timer|(?:screenshot|capture|screen ?shot)\s+in)\s+(\d{1,2})\s*(?:s|secs?|seconds?)?$"#
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let r = Range(match.range(at: 1), in: text), let n = Int(text[r]), (1...60).contains(n) else { return nil }
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let r = Range(match.range(at: 1), in: text), let n = Int(text[r]), (1...60).contains(n) else { return nil }
         return n
     }
 

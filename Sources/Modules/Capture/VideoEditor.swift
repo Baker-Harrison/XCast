@@ -109,7 +109,7 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
                 try FileManager.default.copyItem(at: src, to: dest)
                 item.savedPath = dest.path
                 if let track = try? await AVURLAsset(url: src).loadTracks(withMediaType: .video).first,
-                   let size = try? await track.load(.naturalSize) {
+                let size = try? await track.load(.naturalSize) {
                     item.width = Int(size.width)
                     item.height = Int(size.height)
                 }

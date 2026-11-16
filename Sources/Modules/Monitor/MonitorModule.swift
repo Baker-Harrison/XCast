@@ -210,7 +210,7 @@ public final class MonitorModule: XCastModule {
         ]
     }
 
-     func menuSummary() -> String? {
+    func menuSummary() -> String? {
         readings?.refreshIfStale()
         guard let readings else { return nil }
         var parts: [String] = []

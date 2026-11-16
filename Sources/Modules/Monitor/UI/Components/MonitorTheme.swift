@@ -45,7 +45,4 @@ enum Palette {
 }
 
 extension Font {
-    static let menuValue = Font.system(size: 12, weight: .medium).monospacedDigit()
-    static let menuSmall = Font.system(size: 9, weight: .semibold).monospacedDigit()
-    static let statBig = Font.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit()
 }

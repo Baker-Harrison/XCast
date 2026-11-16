@@ -178,7 +178,7 @@ enum Clipboard {
     static func image() -> CGImage? {
         if let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self],
                                                        options: [.urlReadingFileURLsOnly: true]) as? [URL],
-           let u = urls.first, let img = ImageExport.load(u) { return img }
+        let u = urls.first, let img = ImageExport.load(u) { return img }
         return NSImage(pasteboard: NSPasteboard.general)?.cg
     }
 }

@@ -215,7 +215,7 @@ final class WeatherStore: ObservableObject {
         var comps = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
         comps.queryItems = [.init(name: "name", value: query), .init(name: "count", value: "8"), .init(name: "language", value: "en")]
         guard let url = comps.url, let (data, _) = try? await URLSession.shared.data(from: url),
-              let r = try? JSONDecoder().decode(GeocodeResponse.self, from: data) else { return [] }
+            let r = try? JSONDecoder().decode(GeocodeResponse.self, from: data) else { return [] }
         return (r.results ?? []).map {
             WeatherLocation(name: $0.name, region: [$0.admin1, $0.country].compactMap { $0 }.joined(separator: ", "),
                             latitude: $0.latitude, longitude: $0.longitude)

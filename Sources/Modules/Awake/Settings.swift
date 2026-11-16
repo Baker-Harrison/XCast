@@ -1,12 +1,6 @@
 import XCastKit
 import Foundation
 
-enum LeftClickAction: String, Codable, CaseIterable, Identifiable {
-    case showMenu, toggleSession
-    var id: String { rawValue }
-    var label: String { self == .showMenu ? "Show menu" : "Start / end default session" }
-}
-
 enum IconStyle: String, Codable, CaseIterable, Identifiable {
     case bolt, cup, eye, sun, pill, flame
     var id: String { rawValue }
@@ -60,7 +54,6 @@ enum MenuBarIconMode: String, Codable, CaseIterable, Identifiable {
 struct Prefs: Codable, Equatable {
     var menuBarIcon = MenuBarIconMode.whileActive
     var defaultDurationMinutes = 0
-    var leftClickAction = LeftClickAction.showMenu
     var iconStyle = IconStyle.bolt
     var showRemainingTime = true
     var startSessionAtLaunch = false
@@ -100,13 +93,13 @@ final class Settings: ObservableObject {
     private static func load() -> Prefs {
         guard let stored = PreferenceStore.standard.data(forKey: key)
                 ?? PreferenceStore.suite(named: legacyDomain)?.data(forKey: legacyKey),
-              let storedDict = try? JSONSerialization.jsonObject(with: stored) as? [String: Any],
-              let defaultsData = try? JSONEncoder().encode(Prefs()),
-              var merged = try? JSONSerialization.jsonObject(with: defaultsData) as? [String: Any]
+            let storedDict = try? JSONSerialization.jsonObject(with: stored) as? [String: Any],
+            let defaultsData = try? JSONEncoder().encode(Prefs()),
+            var merged = try? JSONSerialization.jsonObject(with: defaultsData) as? [String: Any]
         else { return Prefs() }
         merged.merge(storedDict) { _, new in new }
         guard let data = try? JSONSerialization.data(withJSONObject: merged),
-              let prefs = try? JSONDecoder().decode(Prefs.self, from: data)
+            let prefs = try? JSONDecoder().decode(Prefs.self, from: data)
         else { return Prefs() }
         return prefs
     }

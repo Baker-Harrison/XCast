@@ -361,7 +361,7 @@ final class LauncherViewModel: ObservableObject {
         }
 
         if !flags.isEmpty, let item = selectedItem,
-           let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
+        let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
             perform(action, on: item)
             return true
         }

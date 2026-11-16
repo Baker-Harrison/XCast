@@ -124,7 +124,7 @@ final class EventTaps {
             let mask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
             guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                               eventsOfInterest: CGEventMask(mask), callback: keyboardTapCallback, userInfo: nil),
-                  let src = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return false }
+                let src = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return false }
             keyboardTap = tap
             keyboardSource = src
             Self.gate.setKeyboardTap(tap)

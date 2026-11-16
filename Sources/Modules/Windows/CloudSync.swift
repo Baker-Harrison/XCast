@@ -63,7 +63,7 @@ final class CloudSync: ObservableObject {
             alert.addButton(withTitle: "Cancel")
             NSApp.activate()
             if alert.runModal() == .alertFirstButtonReturn,
-               let url = URL(string: "x-apple.systempreferences:com.apple.preferences.AppleIDPrefPane?AppleAccount") {
+            let url = URL(string: "x-apple.systempreferences:com.apple.preferences.AppleIDPrefPane?AppleAccount") {
                 NSWorkspace.shared.open(url)
             }
             return

@@ -215,7 +215,7 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
             case .audio, .microphone:
                 guard s.started, !s.paused, sb.presentationTimeStamp >= s.resumeAt else { return }
                 guard let input = type == .audio ? s.audio : s.microphone, input.isReadyForMoreMediaData,
-                      let adj = Self.retimed(sb, offset: s.offset) else { return }
+                    let adj = Self.retimed(sb, offset: s.offset) else { return }
                 input.append(adj)
             @unknown default:
                 break
@@ -229,7 +229,7 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
 
     private static func isComplete(_ sb: CMSampleBuffer) -> Bool {
         guard let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-              let raw = arr.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return false }
+            let raw = arr.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return false }
         return status == .complete
     }
 
@@ -313,10 +313,10 @@ enum GIFMaker {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(pb),
-              let src = CGContext(data: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), bitsPerComponent: 8,
+            let src = CGContext(data: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), bitsPerComponent: 8,
                                   bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: sRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-              let full = src.makeImage() else { return nil }
+            let full = src.makeImage() else { return nil }
         guard width != full.width || height != full.height else { return full }
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB(),
                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }

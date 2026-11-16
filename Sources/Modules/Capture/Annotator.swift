@@ -265,7 +265,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         liveView.needsDisplay = true
     }
 
-     func drawLive(_ ctx: CGContext, origin: CGPoint) {
+    func drawLive(_ ctx: CGContext, origin: CGPoint) {
         guard let i = liveIndex else { return }
         let a = state.annotations[i]
         ctx.saveGState()
@@ -287,7 +287,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.restoreGState()
     }
 
-     func drawOverlay(_ ctx: CGContext) {
+    func drawOverlay(_ ctx: CGContext) {
         ctx.saveGState()
         ctx.translateBy(x: viewOffset.x, y: viewOffset.y)
         ctx.scaleBy(x: viewScale, y: viewScale)
@@ -373,7 +373,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     }
 }
 
- struct PressReportingStyle: ButtonStyle {
+struct PressReportingStyle: ButtonStyle {
     @Binding var pressed: Bool
 
     func makeBody(configuration: Configuration) -> some View {

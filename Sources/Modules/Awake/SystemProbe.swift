@@ -16,8 +16,8 @@ enum SystemProbe {
         for ps in list {
             guard let desc = IOPSGetPowerSourceDescription(blob, ps as CFTypeRef)?.takeUnretainedValue() as? [String: Any],
                   desc["Type"] as? String == "InternalBattery",
-                  let cur = desc["Current Capacity"] as? Int,
-                  let max = desc["Max Capacity"] as? Int, max > 0 else { continue }
+                let cur = desc["Current Capacity"] as? Int,
+                let max = desc["Max Capacity"] as? Int, max > 0 else { continue }
             percent = cur * 100 / max
         }
         return Power(onAC: providing != "Battery Power", batteryPercent: percent)

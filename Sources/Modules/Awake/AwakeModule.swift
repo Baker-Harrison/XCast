@@ -166,9 +166,9 @@ public final class AwakeModule: XCastModule {
         let pattern = #"^(?:keep\s+)?(?:awake|caffeinate|amphetamine|coffee)\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)?$"#
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let numberRange = Range(match.range(at: 1), in: text),
-              let number = Double(text[numberRange]), number > 0 else { return nil }
+            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+            let numberRange = Range(match.range(at: 1), in: text),
+            let number = Double(text[numberRange]), number > 0 else { return nil }
         let unit = Range(match.range(at: 2), in: text).map { String(text[$0]) } ?? "m"
         let multiplier: Double = unit.hasPrefix("h") ? 3600 : unit.hasPrefix("s") ? 1 : 60
         let seconds = number * multiplier

@@ -95,9 +95,9 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
     nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, sampleBuffer.isValid else { return }
         guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-              let rawStatus = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: rawStatus) == .complete,
-              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-              let surfaceRef = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
+            let rawStatus = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: rawStatus) == .complete,
+            let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+            let surfaceRef = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
         guard let wid = acceptedId.withLock({ $0 }) else { return }
         let surface = unsafeBitCast(surfaceRef, to: IOSurface.self)
         Task { @MainActor [weak self] in

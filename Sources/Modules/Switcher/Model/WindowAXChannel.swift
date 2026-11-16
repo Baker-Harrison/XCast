@@ -98,7 +98,7 @@ enum Badges {
         guard now - lastRefresh > 3 else { return }
         lastRefresh = now
         guard !Preferences.shared.s.hideAppBadges,
-              let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return }
+            let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return }
         queue.async {
             let axDock = AXUIElementCreateApplication(dock.processIdentifier)
             var labels: [String: String] = [:]

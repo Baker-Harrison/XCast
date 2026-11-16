@@ -3,7 +3,7 @@ import XCastKit
 import ApplicationServices
 import Synchronization
 
- func axCallback(_ observer: AXObserver, _ element: AXUIElement, _ notification: CFString, _ refcon: UnsafeMutableRawPointer?) {
+func axCallback(_ observer: AXObserver, _ element: AXUIElement, _ notification: CFString, _ refcon: UnsafeMutableRawPointer?) {
     let name = notification as String
     let pid = pid_t(Int(bitPattern: refcon))
     MainThread.fromMainRunLoop { WindowManager.shared.handle(notification: name, element: element, pid: pid) }
@@ -40,8 +40,6 @@ final class WindowManager {
         kAXUIElementDestroyedNotification, kAXTitleChangedNotification, kAXWindowMiniaturizedNotification,
         kAXWindowDeminiaturizedNotification,
     ]
-
-    var isStarted: Bool { started }
 
     func start() {
         guard !started else { return }

@@ -63,7 +63,7 @@ final class CalendarStore: ObservableObject {
 enum NSColorHex {
     static func hex(_ c: CGColor) -> String? {
         guard let rgb = c.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil),
-              let comps = rgb.components, comps.count >= 3 else { return nil }
+            let comps = rgb.components, comps.count >= 3 else { return nil }
         return String(format: "#%02X%02X%02X", Int(comps[0] * 255), Int(comps[1] * 255), Int(comps[2] * 255))
     }
 }

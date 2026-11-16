@@ -80,7 +80,7 @@ struct ResultGridView: View {
                 guard let id, let entryID = entryIDs[id], !viewModel.consumeMouseSelection() else { return }
                 let isFirst = viewModel.sections.first?.items.first?.id == id
                 if let width = scroller.scrollView?.contentView.bounds.width,
-                   let frame = GridMetrics.frame(of: id, in: viewModel.sections, columns: columns, width: width),
+                let frame = GridMetrics.frame(of: id, in: viewModel.sections, columns: columns, width: width),
                    scroller.reveal(frame, contentHeight: GridMetrics.contentHeight(of: viewModel.sections, columns: columns, width: width), margin: GridMetrics.spacing, toTop: isFirst, animated: true) { return }
                 withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(entryID) }
             }

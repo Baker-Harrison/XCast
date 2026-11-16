@@ -18,7 +18,7 @@ final class GPUReader {
         var best: GPUSample?
         IOKitUtil.forEach(matching: "IOAccelerator") { service in
             guard best == nil,
-                  let stats = IOKitUtil.property(service, "PerformanceStatistics") as? [String: Any] else { return }
+                let stats = IOKitUtil.property(service, "PerformanceStatistics") as? [String: Any] else { return }
             if name == "GPU", let model = IOKitUtil.property(service, "model") as? String { name = model }
             var s = GPUSample(name: name)
             let util = stats.double("Device Utilization %") ?? stats.double("GPU Activity(%)") ?? 0

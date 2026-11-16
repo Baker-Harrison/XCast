@@ -120,25 +120,6 @@ struct SegmentBar: View {
     }
 }
 
-struct RingGauge<Label: View>: View {
-    var fraction: Double
-    var color: Color
-    var lineWidth: CGFloat = 8
-    @ViewBuilder var label: () -> Label
-
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color.primary.opacity(0.1), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: CGFloat(min(1, max(0, fraction))))
-                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            label()
-        }
-        .padding(lineWidth / 2)
-    }
-}
-
 struct CoreBars: View {
     var values: [Double]
     var kinds: [CoreKind] = []

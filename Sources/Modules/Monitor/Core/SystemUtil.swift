@@ -41,7 +41,7 @@ enum IOKitUtil: Sendable {
     static func properties(_ entry: io_object_t) -> [String: Any]? {
         var props: Unmanaged<CFMutableDictionary>?
         guard IORegistryEntryCreateCFProperties(entry, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-              let dict = props?.takeRetainedValue() as? [String: Any] else { return nil }
+            let dict = props?.takeRetainedValue() as? [String: Any] else { return nil }
         return dict
     }
 }

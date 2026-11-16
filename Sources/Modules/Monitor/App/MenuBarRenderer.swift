@@ -37,7 +37,6 @@ final class MenuBarRenderer {
 
     var isLabelVisible: Bool { attached && !screensAsleep && XCastHost.isMenuBarStatusVisible("monitor") }
 
-    var isAttached: Bool { attached }
     private var cancellables = Set<AnyCancellable>()
     private var clockTimer: Timer?
 

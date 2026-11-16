@@ -115,8 +115,8 @@ public enum ScriptCommandParser: Sendable {
 
     static func parseArgument(_ value: String) -> ScriptCommand.Argument {
         if value.hasPrefix("{"),
-           let data = value.data(using: .utf8),
-           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+        let data = value.data(using: .utf8),
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
             let placeholder = json["placeholder"] as? String ?? "Argument"
             let optional = json["optional"] as? Bool ?? false
             let secure = (json["type"] as? String) == "password" || (json["secure"] as? Bool ?? false)

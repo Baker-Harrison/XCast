@@ -59,7 +59,7 @@ final class AppSettings: ObservableObject {
             Keys.fileSearchHome: true
         ])
         if let data = defaults.data(forKey: Keys.hotKey),
-           let combo = try? JSONDecoder().decode(HotKeyCombo.self, from: data) {
+        let combo = try? JSONDecoder().decode(HotKeyCombo.self, from: data) {
             launcherHotKey = combo
         } else {
             launcherHotKey = .defaultLauncher

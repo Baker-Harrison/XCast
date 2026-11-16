@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
- struct TimeSection: View {
+struct TimeSection: View {
     @ObservedObject var settings = AppSettings.shared
     @ObservedObject var calendar = CalendarStore.shared
     @State private var monthOffset = 0
@@ -48,7 +48,7 @@ import AppKit
     }
 }
 
- struct WeatherSection: View {
+struct WeatherSection: View {
     @ObservedObject var store = WeatherStore.shared
     @ObservedObject var settings = AppSettings.shared
 

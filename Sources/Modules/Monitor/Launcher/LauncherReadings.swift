@@ -80,8 +80,8 @@ final class LauncherReadings {
         Task { [weak self] in
             var ip: String?
             if let url = URL(string: "https://api.ipify.org"),
-               let (data, _) = try? await URLSession.shared.data(from: url),
-               let s = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            let (data, _) = try? await URLSession.shared.data(from: url),
+            let s = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
                !s.isEmpty, s.count < 64 {
                 ip = s
             }

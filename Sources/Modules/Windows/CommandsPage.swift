@@ -1,11 +1,11 @@
 import SwiftUI
 import XCastKit
 
- let cellPitch: CGFloat = 13
+let cellPitch: CGFloat = 13
 
- let cellSize: CGFloat = 11
+let cellSize: CGFloat = 11
 
- let targetBlue = Color(red: 0.2, green: 0.5, blue: 0.98)
+let targetBlue = Color(red: 0.2, green: 0.5, blue: 0.98)
 
 private let toggleBlue = Color(red: 0.2, green: 0.37, blue: 0.84)
 
@@ -115,7 +115,7 @@ struct BlueToggle: View {
     }
 }
 
- func reduced(_ n: Int, _ d: Int) -> String {
+func reduced(_ n: Int, _ d: Int) -> String {
     func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
     let g = max(gcd(n, d), 1)
     let (a, b) = (n / g, d / g)

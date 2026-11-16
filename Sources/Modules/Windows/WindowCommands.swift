@@ -33,14 +33,6 @@ extension HotKeyCombo {
 
     var pillText: String { displayString }
 
-    var cocoaModifiers: NSEvent.ModifierFlags {
-        var f: NSEvent.ModifierFlags = []
-        if carbonModifiers & UInt32(controlKey) != 0 { f.insert(.control) }
-        if carbonModifiers & UInt32(optionKey) != 0 { f.insert(.option) }
-        if carbonModifiers & UInt32(shiftKey) != 0 { f.insert(.shift) }
-        if carbonModifiers & UInt32(cmdKey) != 0 { f.insert(.command) }
-        return f
-    }
 }
 
 private struct LegacyShortcut: Decodable {
@@ -269,7 +261,7 @@ final class Store: ObservableObject {
         let p = Store.prefix
         func load(_ key: String, _ defs: [CommandDef]) -> [Command] {
             if let data = d.data(forKey: p + key),
-               let cmds = try? JSONDecoder().decode([Command].self, from: data) { return cmds }
+            let cmds = try? JSONDecoder().decode([Command].self, from: data) { return cmds }
             return defs.map(Command.init(def:))
         }
         horizontalCommands = load("horizontalCommands", DefaultCommands.horizontal)

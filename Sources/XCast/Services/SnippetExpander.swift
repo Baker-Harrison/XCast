@@ -52,7 +52,7 @@ final class SnippetExpander {
         }
         guard let characters = event.characters, !characters.isEmpty else { return }
         if let keyword = buffer.append(characters, keywords: snippets.keywords),
-           let snippet = snippets.snippet(forKeyword: keyword) {
+        let snippet = snippets.snippet(forKeyword: keyword) {
             expand(snippet, keyword: keyword)
         }
     }

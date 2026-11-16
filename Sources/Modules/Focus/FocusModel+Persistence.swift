@@ -9,7 +9,7 @@ extension FocusModel {
         var migrated = false
         var data = defaults.data(forKey: Self.settingsKey)
         if data == nil, defaults.isStandard,
-           let legacy = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacySettingsKey) {
+        let legacy = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacySettingsKey) {
             data = legacy
             migrated = true
         }
@@ -122,8 +122,8 @@ extension FocusModel {
 
     func restoreRunning() {
         guard endMode != .syncHour,
-              let data = defaults.data(forKey: Self.runningKey),
-              let blob = try? JSONDecoder().decode(RunningBlob.self, from: data) else { return }
+            let data = defaults.data(forKey: Self.runningKey),
+            let blob = try? JSONDecoder().decode(RunningBlob.self, from: data) else { return }
         phase = blob.phase
         endDate = blob.endDate
         planned = blob.planned
