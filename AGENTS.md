@@ -12,5 +12,10 @@ The repository holds code, tests, build configuration and this file.
 
 ## Working in the project
 
-- `swift build` builds, `swift test` runs every test, `make install` installs the app to /Applications.
+- `swift build` builds, `swift test` runs every test, `make install` quits the running app, installs the new build to /Applications and relaunches it.
 - Every target compiles in Swift 6 language mode; fix isolation errors with real isolation (`@MainActor`, `Sendable` types, actors), never by silencing the checker.
+
+## After every change
+
+- Run `make install` so the updated app is in /Applications and restarted, ready to test locally.
+- Commit and push new code to GitHub (`git push origin main`).
