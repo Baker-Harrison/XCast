@@ -806,15 +806,6 @@ final class EditorSession {
             finish(p.runModal())
         }
     }
-
-    func dragFileURL() -> URL? {
-        guard let img = canvas.renderFinal() else { return nil }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("XCastCaptureDrag", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let u = dir.appendingPathComponent(FileNamer.name()).appendingPathExtension(Prefs.imageFormat.ext)
-        try? ImageExport.write(img, to: u, format: Prefs.imageFormat)
-        return u
-    }
 }
 
 @MainActor
@@ -844,7 +835,6 @@ struct EditorToolbar: View {
     @ObservedObject var model: EditorModel
     let session: EditorSession
     @State private var showColors = false
-    @State private var showBG = false
     @State private var showWidth = false
 
     var body: some View {
@@ -881,28 +871,72 @@ struct EditorToolbar: View {
                     .disabled(!model.canUndo)
                 IconButton(help: "Redo ⇧⌘Z", action: { model.canvas?.redo() }) { Image(systemName: "arrow.uturn.forward") }
                     .disabled(!model.canRedo)
-                IconButton(help: "Background", isActive: model.bg.enabled, action: { showBG.toggle() }) {
-                    Image(systemName: model.bg.enabled ? "photo.artframe.circle.fill" : "photo.artframe")
-                }
-                .popover(isPresented: $showBG) { BackgroundPopover(model: model) }
-                Image(systemName: "hand.draw")
-                    .frame(width: 30, height: 30)
-                    .help("Drag the image into another app")
-                    .onDrag {
-                        if let u = session.dragFileURL() { return NSItemProvider(contentsOf: u) ?? NSItemProvider() }
-                        return NSItemProvider()
-                    }
-                IconButton(help: "Pin to screen ⌘P", action: { session.pin() }) { Image(systemName: "pin") }
             }
 
-            Button("Copy") { session.copyImage() }.help("⌘C")
-            Button("Save") { session.save() }.help("⌘S · Save As ⇧⌘S")
-                .buttonStyle(.borderedProminent)
+            HStack(spacing: 8) {
+                EditorActionButton(title: "Copy", symbol: "doc.on.doc", style: .secondary, help: "Copy to clipboard ⌘C") { session.copyImage() }
+                EditorActionButton(title: "Save", symbol: "square.and.arrow.down", style: .primary, help: "Save ⌘S · Save As ⇧⌘S") { session.save() }
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+    }
+}
+
+struct EditorActionButton: View {
+    enum Style { case primary, secondary }
+
+    let title: String
+    let symbol: String
+    let style: Style
+    let help: String
+    let action: () -> Void
+    @State private var hovering = false
+    @State private var pressed = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .semibold))
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 30)
+            .foregroundStyle(style == .primary ? Color.white : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(style == .primary ? Color.white.opacity(0.18) : Color.primary.opacity(0.12), lineWidth: 1))
+            .shadow(color: style == .primary ? Color.accentColor.opacity(hovering ? 0.45 : 0.25) : .clear, radius: 5, y: 1)
+            .scaleEffect(pressed ? 0.97 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(PressReportingStyle(pressed: $pressed))
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: hovering)
+        .animation(.easeOut(duration: 0.08), value: pressed)
+        .opacity(isEnabled ? 1 : 0.5)
+        .help(help)
+    }
+
+    private var fill: Color {
+        switch style {
+        case .primary:
+            return Color.accentColor.opacity(pressed ? 0.8 : hovering ? 1 : 0.92)
+        case .secondary:
+            return Color.primary.opacity(pressed ? 0.16 : hovering ? 0.12 : 0.07)
+        }
+    }
+}
+
+private struct PressReportingStyle: ButtonStyle {
+    @Binding var pressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, value in pressed = value }
     }
 }
 
@@ -978,52 +1012,5 @@ struct SizePopover: View {
         }
         .padding(14)
         .frame(width: 220)
-    }
-}
-
-struct BackgroundPopover: View {
-    @ObservedObject var model: EditorModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Toggle("Background", isOn: $model.bg.enabled).toggleStyle(.switch).font(.headline)
-            Group {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(34), spacing: 8), count: 6), spacing: 8) {
-                    ForEach(0..<BackgroundSettings.gradients.count, id: \.self) { i in
-                        let g = BackgroundSettings.gradients[i]
-                        swatch(.gradient(i)) {
-                            LinearGradient(colors: [Color(nsColor: g.0), Color(nsColor: g.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        }
-                    }
-                    ForEach(0..<BackgroundSettings.solids.count, id: \.self) { i in
-                        swatch(.solid(i)) { Color(nsColor: BackgroundSettings.solids[i]) }
-                    }
-                    swatch(.wallpaper) {
-                        ZStack { Color.gray.opacity(0.3); Image(systemName: "photo").font(.system(size: 13)) }
-                    }
-                    swatch(.transparent) {
-                        ZStack { Color.white; Image(systemName: "square.dashed").foregroundStyle(.gray) }
-                    }
-                }
-                HStack { Text("Padding").frame(width: 70, alignment: .leading); Slider(value: $model.bg.padding, in: 0...300) }
-                HStack { Text("Corners").frame(width: 70, alignment: .leading); Slider(value: $model.bg.cornerRadius, in: 0...60) }
-                Toggle("Shadow", isOn: $model.bg.shadow)
-                Picker("Aspect ratio", selection: $model.bg.aspect) {
-                    ForEach(BGAspect.allCases) { Text($0.rawValue).tag($0) }
-                }
-            }
-            .disabled(!model.bg.enabled)
-            .opacity(model.bg.enabled ? 1 : 0.5)
-        }
-        .padding(14)
-        .frame(width: 300)
-    }
-
-    @ViewBuilder
-    func swatch<V: View>(_ f: BGFill, @ViewBuilder _ content: () -> V) -> some View {
-        content()
-            .frame(width: 34, height: 34)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(model.bg.fill == f ? Color.accentColor : Color.primary.opacity(0.15), lineWidth: model.bg.fill == f ? 3 : 1))
-            .onTapGesture { model.bg.fill = f; model.bg.enabled = true }
     }
 }
