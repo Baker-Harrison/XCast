@@ -5,6 +5,11 @@ import SwiftUI
 import XCastCore
 import XCastKit
 
+@MainActor
+final class SelectionState: ObservableObject {
+    @Published var id: String?
+}
+
 /// State and behaviour of the launcher UI: the screen stack, the query,
 /// the selection, the action panel and keyboard handling.
 @MainActor
@@ -15,7 +20,11 @@ final class LauncherViewModel: ObservableObject {
         }
     }
     @Published private(set) var sections: [ResultSection] = []
-    @Published var selectedID: String?
+    let selection = SelectionState()
+    var selectedID: String? {
+        get { selection.id }
+        set { if selection.id != newValue { selection.id = newValue } }
+    }
     @Published private(set) var isActionPanelOpen = false
     /// Quick Look: a large preview of the selected item's file over the results.
     @Published private(set) var isPreviewOpen = false
@@ -27,7 +36,10 @@ final class LauncherViewModel: ObservableObject {
     weak var controller: LauncherWindowController?
     let environment: AppEnvironment
 
-    private var items: [ResultItem] = []
+    private var items: [ResultItem] = [] {
+        didSet { itemsByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
+    }
+    private var itemsByID: [String: ResultItem] = [:]
     private var savedQueries: [String] = []
     private var savedSelections: [String?] = []
     private var toastWorkItem: DispatchWorkItem?
@@ -48,7 +60,7 @@ final class LauncherViewModel: ObservableObject {
     var currentScreen: LauncherScreen { stack[stack.count - 1] }
     var isAtRoot: Bool { stack.count == 1 }
     var isEditing: Bool { currentScreen.hostedEditor != nil }
-    var selectedItem: ResultItem? { items.first { $0.id == selectedID } ?? items.first }
+    var selectedItem: ResultItem? { selectedID.flatMap { itemsByID[$0] } ?? items.first }
     var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
     var previousApp: NSRunningApplication? { controller?.previousApp }
 
@@ -183,7 +195,6 @@ final class LauncherViewModel: ObservableObject {
         if resetSelection || !items.contains(where: { $0.id == selectedID }) {
             selectedID = items.first?.id
         }
-        objectWillChange.send()
     }
 
     func select(_ item: ResultItem) {
