@@ -438,7 +438,6 @@ struct ScriptSettingsView: View {
                 .font(.headline)
             Text("Any script in this folder with an `@xcast.title` comment becomes a command. Existing `@raycast.*` script commands work as-is.")
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 TextField("Folder", text: $settings.scriptDirectoryPath)
                     .textFieldStyle(.roundedBorder)
