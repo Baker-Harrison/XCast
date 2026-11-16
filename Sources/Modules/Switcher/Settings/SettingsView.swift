@@ -272,7 +272,6 @@ struct ExceptionsTab: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Hide some apps from the switcher, or let them keep the shortcuts (useful for VMs and remote desktops). Bundle IDs ending in * match as prefixes.")
                 .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             Table($prefs.s.exceptions, selection: $selection) {
                 TableColumn("Bundle ID") { $rule in TextField("e.g. com.example.app", text: $rule.bundleId) }
                     .width(min: 160, ideal: 220)
