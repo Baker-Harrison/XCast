@@ -1,8 +1,5 @@
 import Foundation
 
-/// A named URL (or file path / app URL scheme), optionally with a `{query}`
-/// placeholder. Typing `<keyword> <text>` in the root search runs it directly,
-/// e.g. `gh swiftui` → GitHub search for "swiftui".
 public struct QuickLink: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: UUID
     public var name: String
@@ -18,7 +15,6 @@ public struct QuickLink: Codable, Identifiable, Equatable, Hashable, Sendable {
 
     public var needsQuery: Bool { urlTemplate.contains("{query}") }
 
-    /// Builds the URL, percent-encoding the query.
     public func url(for query: String = "") -> URL? {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&+=?#/;")
@@ -30,7 +26,6 @@ public struct QuickLink: Codable, Identifiable, Equatable, Hashable, Sendable {
         return URL(string: expanded)
     }
 
-    /// If `input` starts with this link's keyword followed by a space, returns the rest.
     public func argument(fromInput input: String) -> String? {
         guard !keyword.isEmpty else { return nil }
         let prefix = keyword.lowercased() + " "
@@ -51,7 +46,6 @@ public struct QuickLink: Codable, Identifiable, Equatable, Hashable, Sendable {
     ]
 }
 
-/// Heuristics for recognising URLs typed into the search bar.
 public enum URLDetector {
     public static func url(from input: String) -> URL? {
         let text = input.trimmingCharacters(in: .whitespaces)
@@ -65,7 +59,6 @@ public enum URLDetector {
         if lowered.hasPrefix("localhost:") {
             return URL(string: "http://" + text)
         }
-        // domain.tld[/path]
         let hostPart = text.split(separator: "/", maxSplits: 1).first.map(String.init) ?? text
         let labels = hostPart.split(separator: ".", omittingEmptySubsequences: false)
         guard labels.count >= 2, let tld = labels.last,

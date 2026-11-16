@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import XCastKit
 
-/// Keep Awake's page in XCast Settings.
 struct AwakeSettingsView: View {
     var body: some View {
         SettingsTabs([
@@ -16,8 +15,6 @@ struct AwakeSettingsView: View {
         .environmentObject(SessionManager.shared)
     }
 }
-
-// MARK: - General
 
 struct GeneralTab: View {
     @EnvironmentObject var settings: Settings
@@ -58,8 +55,6 @@ struct GeneralTab: View {
         .formStyle(.grouped)
     }
 }
-
-// MARK: - Sessions
 
 struct SessionsTab: View {
     @EnvironmentObject var settings: Settings
@@ -118,8 +113,6 @@ struct OptionsEditor: View {
         }
     }
 }
-
-// MARK: - Triggers
 
 struct TriggersTab: View {
     @EnvironmentObject var settings: Settings
@@ -331,8 +324,6 @@ struct ConditionRow: View {
     }
 }
 
-// MARK: - Drive Alive
-
 struct DriveAliveTab: View {
     @EnvironmentObject var settings: Settings
     @State private var volumes: [URL] = SystemProbe.externalVolumes()
@@ -370,8 +361,6 @@ struct DriveAliveTab: View {
         .disabled(false)
     }
 }
-
-// MARK: - Stats
 
 struct StatsTab: View {
     @EnvironmentObject var settings: Settings

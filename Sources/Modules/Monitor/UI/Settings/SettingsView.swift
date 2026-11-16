@@ -1,7 +1,6 @@
 import SwiftUI
 import XCastKit
 
-/// System Monitor's page in XCast Settings.
 struct MonitorSettingsView: View {
     var body: some View {
         SettingsTabs([
@@ -72,7 +71,6 @@ struct GeneralSettings: View {
     }
 }
 
-/// Options of individual dashboard sections.
 struct DetailSettings: View {
     @ObservedObject var settings = AppSettings.shared
 
@@ -155,7 +153,6 @@ struct TimeWeatherSettings: View {
     }
 }
 
-/// Live preview of the actual Core Graphics menu bar label.
 struct MenuBarPreview: View {
     @ObservedObject var settings = AppSettings.shared
     var body: some View {

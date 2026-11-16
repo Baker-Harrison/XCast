@@ -7,7 +7,7 @@ final class DurationParsingTests: XCTestCase {
 
     func testUnits() {
         XCTAssertEqual(parse("awake 2h"), 7200)
-        XCTAssertEqual(parse("awake 90"), 5400)          // minutes by default
+        XCTAssertEqual(parse("awake 90"), 5400)
         XCTAssertEqual(parse("awake 45 min"), 2700)
         XCTAssertEqual(parse("caffeinate 30s"), 30)
         XCTAssertEqual(parse("Keep Awake for 1.5 hours"), 5400)
@@ -18,7 +18,7 @@ final class DurationParsingTests: XCTestCase {
         XCTAssertNil(parse("awake"))
         XCTAssertNil(parse("awake 0"))
         XCTAssertNil(parse("awake 2 days"))
-        XCTAssertNil(parse("awake 200h"))                 // over a week
+        XCTAssertNil(parse("awake 200h"))
         XCTAssertNil(parse("2h"))
         XCTAssertNil(parse("awakeness 2h"))
     }

@@ -1,8 +1,6 @@
 import Foundation
 
-/// Enables/disables the built-in macOS screenshot shortcuts so Capture can own ⌘⇧3/4/5.
 enum SystemShortcuts {
-    // id: (ascii, keyCode, modifiers) — ⌘⇧3 save screen, ⌘⇧4 save area, ⌘⇧5 screenshot toolbar
     private static let entries: [(Int, Int, Int, Int)] = [
         (28, 51, 20, 1_179_648),
         (30, 52, 21, 1_179_648),

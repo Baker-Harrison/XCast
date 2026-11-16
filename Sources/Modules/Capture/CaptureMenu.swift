@@ -1,7 +1,6 @@
 import AppKit
 import XCastKit
 
-/// Capture's submenu in XCast's menu bar menu (the standalone app's status menu, minus Quit).
 @MainActor
 final class CaptureMenu: NSObject, NSMenuDelegate {
     func makeEmbeddedMenuItem() -> NSMenuItem {
@@ -72,8 +71,6 @@ final class CaptureMenu: NSObject, NSMenuDelegate {
     }
 }
 
-/// Shows a running recording in XCast's menu bar item: red, with the elapsed time.
-/// Stopping it is the first item in XCast's menu.
 @MainActor
 final class RecordingStatus: NSObject {
     private var timer: Timer?

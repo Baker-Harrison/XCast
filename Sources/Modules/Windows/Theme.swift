@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 
-/// Named colors read from the original app's asset catalog (light / dark).
 enum Theme {
     private static func dyn(_ light: (CGFloat, CGFloat, CGFloat, CGFloat), _ dark: (CGFloat, CGFloat, CGFloat, CGFloat)) -> Color {
         Color(nsColor: NSColor(name: nil) { a in

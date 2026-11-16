@@ -6,8 +6,6 @@ public struct EmojiEntry: Equatable, Hashable, Identifiable, Sendable {
     public var id: String { character }
 }
 
-/// All emoji the system knows about, derived from Unicode scalar properties,
-/// so no data file needs to be bundled.
 public enum EmojiCatalog {
 
     public static let all: [EmojiEntry] = build()
@@ -32,13 +30,13 @@ public enum EmojiCatalog {
 
     private static func build() -> [EmojiEntry] {
         let ranges: [ClosedRange<UInt32>] = [
-            0x1F600...0x1F64F, // emoticons
-            0x1F910...0x1F9FF, // supplemental symbols & pictographs
-            0x1F300...0x1F5FF, // misc symbols & pictographs
-            0x1F680...0x1F6FF, // transport & map
-            0x1FA70...0x1FAFF, // symbols & pictographs extended-A
-            0x2600...0x26FF,   // misc symbols
-            0x2700...0x27BF    // dingbats
+            0x1F600...0x1F64F,
+            0x1F910...0x1F9FF,
+            0x1F300...0x1F5FF,
+            0x1F680...0x1F6FF,
+            0x1FA70...0x1FAFF,
+            0x2600...0x26FF,
+            0x2700...0x27BF
         ]
         var result: [EmojiEntry] = []
         var seen = Set<String>()
@@ -47,7 +45,6 @@ public enum EmojiCatalog {
                 guard let scalar = Unicode.Scalar(value) else { continue }
                 let props = scalar.properties
                 guard props.isEmoji, let rawName = props.name else { continue }
-                // Skip skin tone modifiers and regional indicators.
                 if props.isEmojiModifier { continue }
                 var character = String(Character(scalar))
                 if !props.isEmojiPresentation {

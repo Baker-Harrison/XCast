@@ -1,7 +1,5 @@
 import Foundation
 
-/// Converts between common units: "10 km to mi", "5'10\" in cm" is not supported,
-/// but "180 cm in ft", "72 f to c", "3 cups in ml", "1.5 gb to mib" are.
 public enum UnitConverter {
 
     public enum Category: String, CaseIterable, Sendable {
@@ -11,11 +9,9 @@ public enum UnitConverter {
     struct UnitDefinition: Sendable {
         let symbol: String
         let category: Category
-        /// Multiplier to the category's base unit (unused for temperature).
         let factor: Double
     }
 
-    /// Converts phrases of the form `<number> <unit> (to|in|as|=|->) <unit>`.
     public static func convert(_ input: String) -> Calculation? {
         let text = input.lowercased().trimmingCharacters(in: .whitespaces)
         guard let (lhs, rhs) = split(text) else { return nil }
@@ -85,7 +81,6 @@ public enum UnitConverter {
         }
     }
 
-    /// All units the converter knows, for documentation and tests.
     public static var knownUnitNames: [String] { Array(table.keys).sorted() }
 
     private static let table: [String: UnitDefinition] = {
@@ -96,7 +91,6 @@ public enum UnitConverter {
             for alias in aliases { t[alias] = def }
         }
 
-        // Length (base: metre)
         add(.length, 1e-9, "nm", ["nanometer", "nanometers", "nanometre", "nanometres"])
         add(.length, 1e-6, "µm", ["um", "micrometer", "micrometers", "micron", "microns"])
         add(.length, 0.001, "mm", ["millimeter", "millimeters", "millimetre", "millimetres"])
@@ -109,7 +103,6 @@ public enum UnitConverter {
         add(.length, 1609.344, "mi", ["mile", "miles"])
         add(.length, 1852, "nmi", ["nautical mile", "nautical miles"])
 
-        // Mass (base: kilogram)
         add(.mass, 1e-6, "mg", ["milligram", "milligrams"])
         add(.mass, 0.001, "g", ["gram", "grams", "gr"])
         add(.mass, 1, "kg", ["kilogram", "kilograms", "kilo", "kilos", "kgs"])
@@ -118,7 +111,6 @@ public enum UnitConverter {
         add(.mass, 0.45359237, "lb", ["lbs", "pound", "pounds"])
         add(.mass, 6.35029318, "st", ["stone", "stones"])
 
-        // Volume (base: litre)
         add(.volume, 0.001, "ml", ["milliliter", "milliliters", "millilitre", "millilitres"])
         add(.volume, 0.01, "cl", ["centiliter", "centiliters", "centilitre", "centilitres"])
         add(.volume, 0.1, "dl", ["deciliter", "deciliters", "decilitre", "decilitres"])
@@ -132,7 +124,6 @@ public enum UnitConverter {
         add(.volume, 0.946352946, "qt", ["quart", "quarts"])
         add(.volume, 3.785411784, "gal", ["gallon", "gallons"])
 
-        // Time (base: second)
         add(.time, 0.001, "ms", ["millisecond", "milliseconds"])
         add(.time, 1, "s", ["sec", "secs", "second", "seconds"])
         add(.time, 60, "min", ["mins", "minute", "minutes"])
@@ -142,7 +133,6 @@ public enum UnitConverter {
         add(.time, 2629800, "mo", ["month", "months"])
         add(.time, 31557600, "yr", ["y", "year", "years"])
 
-        // Digital storage (base: byte)
         add(.data, 0.125, "bit", ["bits"])
         add(.data, 1, "B", ["byte", "bytes"])
         add(.data, 1e3, "KB", ["kilobyte", "kilobytes"])
@@ -155,14 +145,12 @@ public enum UnitConverter {
         add(.data, 1_073_741_824, "GiB", ["gibibyte", "gibibytes"])
         add(.data, 1_099_511_627_776, "TiB", ["tebibyte", "tebibytes"])
 
-        // Speed (base: metres per second)
         add(.speed, 1, "m/s", ["mps", "meters per second", "metres per second"])
         add(.speed, 1000.0 / 3600.0, "km/h", ["kmh", "kph", "kmph", "kilometers per hour", "kilometres per hour"])
         add(.speed, 0.44704, "mph", ["miles per hour"])
         add(.speed, 1852.0 / 3600.0, "kn", ["knot", "knots", "kt"])
         add(.speed, 0.3048, "ft/s", ["fps", "feet per second"])
 
-        // Area (base: square metre)
         add(.area, 1e-6, "mm2", ["square millimeter", "square millimeters", "sq mm"])
         add(.area, 1e-4, "cm2", ["square centimeter", "square centimeters", "sq cm"])
         add(.area, 1, "m2", ["sqm", "sq m", "square meter", "square meters", "square metre", "square metres"])
@@ -174,7 +162,6 @@ public enum UnitConverter {
         add(.area, 4046.8564224, "ac", ["acre", "acres"])
         add(.area, 10000, "ha", ["hectare", "hectares"])
 
-        // Temperature (handled specially)
         add(.temperature, 1, "°C", ["c", "celsius", "degc", "deg c", "centigrade"])
         add(.temperature, 1, "°F", ["f", "fahrenheit", "degf", "deg f"])
         add(.temperature, 1, "K", ["kelvin", "kelvins"])

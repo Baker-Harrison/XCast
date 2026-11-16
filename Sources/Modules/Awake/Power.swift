@@ -1,7 +1,7 @@
+import XCastKit
 import AppKit
 import IOKit.pwr_mgt
 
-/// RAII wrapper around an IOKit power-management assertion.
 final class PowerAssertion {
     private var id: IOPMAssertionID = 0
 
@@ -17,7 +17,6 @@ final class PowerAssertion {
     static let preventDisplaySleep = "PreventUserIdleDisplaySleep"
     static let preventSystemSleep = "PreventUserIdleSystemSleep"
 
-    /// Tells the system the user is active (resets idle timers, wakes the display).
     static func declareUserActivity() {
         var activityID: IOPMAssertionID = 0
         IOPMAssertionDeclareUserActivity("XCast Keep Awake activity" as CFString, kIOPMUserActiveLocal, &activityID)
@@ -25,14 +24,12 @@ final class PowerAssertion {
     }
 }
 
-/// Closed-display ("clamshell") mode without an external display requires
-/// `pmset disablesleep`, which needs administrator rights.
 enum ClosedDisplay {
     private static let engagedKey = "awake.closedDisplayEngaged"
 
     static var isEngaged: Bool {
-        get { UserDefaults.standard.bool(forKey: engagedKey) }
-        set { UserDefaults.standard.set(newValue, forKey: engagedKey) }
+        get { PreferenceStore.standard.bool(forKey: engagedKey) }
+        set { PreferenceStore.standard.set(newValue, forKey: engagedKey) }
     }
 
     @discardableResult

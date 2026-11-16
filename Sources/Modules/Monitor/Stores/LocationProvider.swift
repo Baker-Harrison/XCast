@@ -1,8 +1,6 @@
 import Foundation
 import CoreLocation
 
-/// One-shot location lookups for weather.
-/// State is only touched on the main thread (requests hop there first), hence @unchecked.
 @MainActor
 final class LocationProvider: NSObject, @preconcurrency CLLocationManagerDelegate {
     static let shared = LocationProvider()

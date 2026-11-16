@@ -1,6 +1,5 @@
 import AppKit
 
-/// Hides desktop icons by covering them with a window showing the wallpaper.
 @MainActor
 final class DesktopIcons {
     static let shared = DesktopIcons()
@@ -23,8 +22,6 @@ final class DesktopIcons {
             w.ignoresMouseEvents = true
             w.hasShadow = false
             w.isReleasedWhenClosed = false
-            // Decode the wallpaper directly at screen resolution (wallpapers are often 6K+) and let the GPU
-            // aspect-fill it via layer contents, instead of a full decode plus a re-rendered copy.
             let v = NSView(frame: NSRect(origin: .zero, size: s.frame.size))
             v.wantsLayer = true
             v.layer?.contentsGravity = .resizeAspectFill
@@ -60,7 +57,6 @@ final class DesktopIcons {
         ] as CFDictionary)
     }
 
-    /// Used when "hide desktop icons while capturing" is on.
     func hideTemporarilyIfNeeded() async -> Bool {
         guard Prefs.hideIconsWhileCapturing, !hidden else { return false }
         hide()

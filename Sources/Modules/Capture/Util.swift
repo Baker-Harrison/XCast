@@ -20,7 +20,6 @@ extension NSScreen {
     }
     static var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
 
-    /// Local rect (top-left origin, relative to this screen) -> CG global (top-left origin of primary)
     func cgGlobalRect(fromLocal r: CGRect) -> CGRect {
         let topY = NSScreen.primaryHeight - frame.maxY
         return CGRect(x: frame.minX + r.minX, y: topY + r.minY, width: r.width, height: r.height)
@@ -29,7 +28,6 @@ extension NSScreen {
         let topY = NSScreen.primaryHeight - frame.maxY
         return CGRect(x: r.minX - frame.minX, y: r.minY - topY, width: r.width, height: r.height)
     }
-    /// Local rect (top-left origin) -> Cocoa global rect (bottom-left origin)
     func cocoaRect(fromLocal r: CGRect) -> CGRect {
         CGRect(x: frame.minX + r.minX, y: frame.maxY - r.maxY, width: r.width, height: r.height)
     }
@@ -75,7 +73,6 @@ extension NSImage {
     }
 }
 
-/// Draw an image into a context whose coordinate system is flipped (top-left origin).
 func drawFlipped(_ ctx: CGContext, _ img: CGImage, in rect: CGRect) {
     ctx.saveGState()
     ctx.translateBy(x: rect.minX, y: rect.maxY)
@@ -99,8 +96,6 @@ enum ImageExport {
         return data as Data
     }
 
-    /// Streams the encoded image straight to disk (no full in-memory copy of the file), via a temp file
-    /// in the same directory that is then atomically renamed into place.
     static func write(_ img: CGImage, to url: URL, format: ImageFormat, quality: Double = Prefs.jpgQuality) throws {
         let tmp = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).tmp")
         guard let dest = CGImageDestinationCreateWithURL(tmp as CFURL, format.utType.identifier as CFString, 1, nil) else {
@@ -129,7 +124,6 @@ enum ImageExport {
 enum FileNamer {
     static func name(prefix: String = Prefs.filePrefix, suffix: String = "") -> String {
         let f = DateFormatter()
-        // Fixed Gregorian digits whatever the user's calendar or locale, so names sort by date.
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
@@ -148,7 +142,6 @@ enum FileNamer {
 
 @MainActor
 enum Clipboard {
-    /// Image data is promised, not encoded: PNG/TIFF are only produced if something actually pastes.
     static func copy(_ img: CGImage) {
         let pb = NSPasteboard.general
         pb.clearContents()
@@ -163,7 +156,6 @@ enum Clipboard {
     private static var activeProvider: ImagePasteProvider?
     private static var providerChangeCount = 0
 
-    /// Called at quit so a promised clipboard image survives the app exiting.
     static func resolvePromises() {
         let pb = NSPasteboard.general
         guard let p = activeProvider, pb.changeCount == providerChangeCount else { return }
@@ -184,7 +176,6 @@ enum Clipboard {
         pb.setString(s, forType: .string)
     }
     static func image() -> CGImage? {
-        // Local files only: a copied web link must never be downloaded on the main thread.
         if let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self],
                                                        options: [.urlReadingFileURLsOnly: true]) as? [URL],
            let u = urls.first, let img = ImageExport.load(u) { return img }
@@ -194,7 +185,6 @@ enum Clipboard {
 
 @MainActor
 enum Sound {
-    /// Loaded once and reused (previously re-read from disk on every capture).
     private static let shutter: NSSound? = {
         let paths = [
             "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif",
@@ -227,9 +217,6 @@ final class ImagePasteProvider: NSObject, NSPasteboardItemDataProvider {
     }
 }
 
-// MARK: - HUD toast
-
-/// Confirmations use XCast's HUD so Capture looks like the rest of the app.
 @MainActor
 enum Toast {
     static func show(_ text: String, symbol: String = "checkmark.circle.fill", duration: Double = 1.6) {
@@ -237,11 +224,8 @@ enum Toast {
     }
 }
 
-// MARK: - Countdown
-
 @MainActor
 enum Countdown {
-    /// Shows a big countdown number. Returns false if cancelled with Esc.
     static func run(seconds: Int, on screen: NSScreen = NSScreen.under()) async -> Bool {
         let size: CGFloat = 160
         let rect = NSRect(x: screen.frame.midX - size / 2, y: screen.frame.midY - size / 2, width: size, height: size)
@@ -292,10 +276,6 @@ enum Countdown {
     }
 }
 
-/// Lets XCast set the cursor (the selection crosshair) while another app stays in front. The
-/// selection overlay doesn't activate XCast, so the app being captured keeps its menus, hover
-/// states and active look; without this, macOS would keep showing that app's arrow cursor.
-/// Long-standing window-server connection property, used by screenshot and window tools.
 @_silgen_name("_CGSDefaultConnection") private func _CGSDefaultConnection() -> Int32
 @_silgen_name("CGSSetConnectionProperty")
 private func CGSSetConnectionProperty(_ cid: Int32, _ target: Int32, _ key: CFString, _ value: CFTypeRef) -> Int32
@@ -307,7 +287,6 @@ enum BackgroundCursor {
     }
 }
 
-/// Windows of our own app that should still appear in screen captures (desktop icon cover, click/keystroke overlays, webcam).
 @MainActor
 enum CaptureVisibleWindows {
     static var ids: Set<CGWindowID> = []

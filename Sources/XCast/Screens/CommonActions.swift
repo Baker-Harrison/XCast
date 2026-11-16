@@ -2,7 +2,6 @@ import AppKit
 import UniformTypeIdentifiers
 import XCastCore
 
-/// Reusable actions.
 @MainActor
 enum CommonActions {
     static func copy(_ text: String, title: String = "Copy to Clipboard", shortcut: KeyShortcut? = .commandShift("c")) -> ItemAction {

@@ -85,8 +85,8 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
 
     private var askedKey: String { "permissions.asked.\(rawValue)" }
     private var asked: Bool {
-        get { UserDefaults.standard.bool(forKey: askedKey) }
-        nonmutating set { UserDefaults.standard.set(newValue, forKey: askedKey) }
+        get { PreferenceStore.standard.bool(forKey: askedKey) }
+        nonmutating set { PreferenceStore.standard.set(newValue, forKey: askedKey) }
     }
 
     public var needsRelaunchAfterGranting: Bool { self == .screenRecording }

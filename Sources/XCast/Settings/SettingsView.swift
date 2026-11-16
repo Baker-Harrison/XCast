@@ -52,7 +52,6 @@ final class SettingsState: ObservableObject {
     @Published var tab: SettingsTab? = .general
 }
 
-/// Hosts the settings window.
 @MainActor
 final class SettingsWindowController {
     private var window: NSWindow?
@@ -74,8 +73,6 @@ final class SettingsWindowController {
                                     registry: environment.modules,
                                     state: state)
             let hosting = NSHostingController(rootView: root)
-            // The window sizes itself; letting SwiftUI drive the window size from its content
-            // makes grouped Forms re-lay out in a loop.
             hosting.sizingOptions = []
             let window = NSWindow(contentViewController: hosting)
             window.title = "XCast Settings"
@@ -162,7 +159,6 @@ struct SettingsView: View {
     }
 }
 
-/// A sidebar row with a small coloured icon, like System Settings.
 struct SidebarLabel: View {
     let title: String
     let symbol: String
@@ -185,8 +181,6 @@ struct SidebarLabel: View {
         }
     }
 }
-
-// MARK: - General
 
 struct GeneralSettingsView: View {
     @ObservedObject var settings: AppSettings
@@ -246,7 +240,6 @@ struct GeneralSettingsView: View {
     }
 }
 
-/// Click, then press a key combination.
 struct HotKeyRecorder: View {
     @Binding var combo: HotKeyCombo
     @State private var isRecording = false
@@ -275,7 +268,7 @@ struct HotKeyRecorder: View {
     private func start() {
         isRecording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { // Escape cancels
+            if event.keyCode == 53 {
                 stop()
                 return nil
             }
@@ -294,8 +287,6 @@ struct HotKeyRecorder: View {
         monitor = nil
     }
 }
-
-// MARK: - Snippets
 
 struct SnippetSettingsView: View {
     @ObservedObject var store: SnippetStore
@@ -365,8 +356,6 @@ struct SnippetEditor: View {
     }
 }
 
-// MARK: - Quick Links
-
 struct QuickLinkSettingsView: View {
     @ObservedObject var store: QuickLinkStore
     @State private var selection: UUID?
@@ -426,8 +415,6 @@ struct QuickLinkEditor: View {
     }
 }
 
-// MARK: - Scripts
-
 struct ScriptSettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var scripts: ScriptCommandStore
@@ -479,9 +466,6 @@ struct ScriptSettingsView: View {
     }
 }
 
-// MARK: - Modules
-
-/// A module's page: what it is, an on/off switch, then its own settings.
 struct ModulePageView: View {
     let module: XCastModule
     @ObservedObject var registry: ModuleRegistry
@@ -514,9 +498,6 @@ struct ModulePageView: View {
     }
 }
 
-// MARK: - Permissions
-
-/// Every permission XCast and its enabled modules use, in one place.
 struct PermissionsSettingsView: View {
     @ObservedObject var registry: ModuleRegistry
     @State private var tick = 0
@@ -553,8 +534,6 @@ struct PermissionsSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        // Permissions change in System Settings, so re-check when XCast comes back to the front,
-        // plus a slow tick while this page is open.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in tick &+= 1 }
         .onReceive(Timer.publish(every: 3, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in tick &+= 1 }
     }
@@ -628,8 +607,6 @@ private struct PermissionRow: View {
     }
 }
 
-// MARK: - About
-
 struct AboutView: View {
     @ObservedObject var registry: ModuleRegistry
 
@@ -675,8 +652,6 @@ struct AboutView: View {
         }
     }
 }
-
-// MARK: - Shared
 
 struct ListButtons: View {
     let add: () -> Void

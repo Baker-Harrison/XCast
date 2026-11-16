@@ -3,7 +3,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import XCastKit
 
-/// Focus Timer's page in XCast Settings.
 struct FocusSettingsView: View {
     @ObservedObject var model: FocusModel
 
@@ -16,8 +15,6 @@ struct FocusSettingsView: View {
         .environmentObject(model)
     }
 }
-
-// MARK: - Timer
 
 private struct TimerTab: View {
     @EnvironmentObject var model: FocusModel
@@ -61,8 +58,6 @@ private struct TimerTab: View {
     }
 }
 
-// MARK: - Display
-
 private struct DisplayTab: View {
     @EnvironmentObject var model: FocusModel
 
@@ -97,8 +92,6 @@ private struct DisplayTab: View {
         .formStyle(.grouped)
     }
 }
-
-// MARK: - Blocking
 
 private struct BlockingTab: View {
     @EnvironmentObject var model: FocusModel

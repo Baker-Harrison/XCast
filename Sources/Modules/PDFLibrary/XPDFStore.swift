@@ -1,7 +1,5 @@
 import AppKit
 
-/// Reads XPDF's library and Study Sets from its sandbox container. Read-only:
-/// XPDF owns these files. Results are cached until the files change.
 @MainActor
 final class XPDFStore {
     struct PDF: Identifiable {
@@ -45,8 +43,6 @@ final class XPDFStore {
             StudySet(id: set.id, name: set.name, paths: set.workspace.files.compactMap { paths[$0] })
         }
     }
-
-    // MARK: Files (the subset of XPDF's formats XCast needs)
 
     struct Library: Decodable {
         struct Entry: Decodable {

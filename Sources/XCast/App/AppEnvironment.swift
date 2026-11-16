@@ -1,7 +1,6 @@
 import AppKit
 import XCastCore
 
-/// Shared services, created once at launch.
 @MainActor
 final class AppEnvironment {
     static let shared = AppEnvironment()
@@ -16,7 +15,6 @@ final class AppEnvironment {
     let modules: ModuleRegistry
     private(set) var snippetExpander: SnippetExpander?
 
-    /// Set by the app delegate; lets commands open settings or toggle the launcher.
     var openSettings: (SettingsTab?) -> Void = { _ in }
 
     private init() {

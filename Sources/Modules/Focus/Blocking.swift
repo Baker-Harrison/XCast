@@ -1,13 +1,10 @@
 import Foundation
 import Synchronization
 
-/// Points blocked sites at this Mac in /etc/hosts during focus sessions.
-/// Editing /etc/hosts needs an administrator password, which macOS asks for.
 enum WebsiteBlocker {
     private static let queue = DispatchQueue(label: "com.xcast.focus.hosts")
     private static let generation = Mutex(0)
 
-    /// Applies off the main thread; `completion` runs on the main thread for the latest call only.
     static func apply(sites: [String], enabled: Bool, completion: (@MainActor @Sendable (Bool, String?) -> Void)? = nil) {
         queue.async {
             let token = generation.withLock { value in

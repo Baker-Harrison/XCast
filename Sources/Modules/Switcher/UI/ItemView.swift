@@ -1,6 +1,5 @@
 import AppKit
 
-/// Metrics for one layout pass, derived from style + size + screen.
 struct LayoutMetrics {
     var style: SwitcherStyle
     var thumbHeight: CGFloat = 0
@@ -9,11 +8,11 @@ struct LayoutMetrics {
     var fontSize: CGFloat = 13
     var padding: CGFloat = 8
     var spacing: CGFloat = 6
-    var rowWidth: CGFloat = 0 // titles style
+    var rowWidth: CGFloat = 0
 
     static func make(style: SwitcherStyle, size: SwitcherSize, screen: NSRect) -> LayoutMetrics {
         var m = LayoutMetrics(style: style)
-        let idx = CGFloat(size == .auto ? 1 : size.rawValue) // 0 small, 1 medium, 2 large
+        let idx = CGFloat(size == .auto ? 1 : size.rawValue)
         switch style {
         case .thumbnails:
             m.thumbHeight = screen.height * [0.11, 0.15, 0.21][Int(idx)]
@@ -50,13 +49,10 @@ struct LayoutMetrics {
     }
 }
 
-/// Pre-rendered bitmaps for icons and SF Symbols, so item views show them as layer contents
-/// instead of re-rasterizing an NSImage into a backing store every time the switcher opens.
 @MainActor
 enum ImageCache {
     private static var symbols: [String: CGImage] = [:]
 
-    /// A tinted symbol at `pointSize`, rendered for `scale`. Returns the image and its size in points.
     static func symbol(_ name: String, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor, scale: CGFloat) -> (CGImage, NSSize)? {
         let key = "\(name)|\(pointSize)|\(weight.rawValue)|\(color.hash)|\(scale)"
         if let img = symbols[key] { return (img, NSSize(width: CGFloat(img.width) / scale, height: CGFloat(img.height) / scale)) }
@@ -75,7 +71,6 @@ enum ImageCache {
         return (cg, size)
     }
 
-    /// The app's icon rendered at `points` × `scale` (a few sizes are cached per app).
     static func icon(for app: Application, points: CGFloat, scale: CGFloat) -> CGImage? {
         let px = Int((points * scale).rounded(.up))
         if let img = app.iconCache[px] { return img }
@@ -87,7 +82,6 @@ enum ImageCache {
     }
 }
 
-/// A view that shows a CGImage as its layer contents (no drawing, no backing store of its own).
 final class LayerImageView: NSView {
     init(frame: NSRect, image: CGImage?, gravity: CALayerContentsGravity = .resizeAspect) {
         super.init(frame: frame)
@@ -96,7 +90,7 @@ final class LayerImageView: NSView {
         layer?.contents = image
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {}
@@ -134,7 +128,7 @@ final class ItemView: NSView {
         build()
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
 
@@ -223,8 +217,6 @@ final class ItemView: NSView {
         titleField.isHidden = !(prefs.appIconsShowTitles || isSelected)
     }
 
-    /// Status pill (minimized / hidden / fullscreen / Space), laid out by hand: no stack view or
-    /// constraints, which would pull the whole panel into Auto Layout on every rebuild.
     private func addStatusIcons(anchor: NSPoint) {
         var symbols: [(String?, String)] = []
         if !prefs.hideStatusIcons {
@@ -295,7 +287,6 @@ final class ItemView: NSView {
         addSubview(container)
     }
 
-    /// The close / minimize / fullscreen circles are only created the first time the item is hovered.
     private func addHoverControls(origin: NSPoint) {
         let specs: [(NSColor, String, WindowAction, String)] = [
             (.systemRed, "xmark", .close, "Close window"),
@@ -321,7 +312,6 @@ final class ItemView: NSView {
         controls.forEach { $0.isHidden = !isHovered }
     }
 
-    // Selection/hover highlight is drawn by the layer itself (no bitmap backing store per item).
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
@@ -356,7 +346,7 @@ final class CircleButton: NSView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
 
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
         color.setFill()

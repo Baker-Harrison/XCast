@@ -10,8 +10,8 @@ struct MemorySample: Equatable, Sendable {
     var free: UInt64 = 0
     var swapUsed: UInt64 = 0
     var swapTotal: UInt64 = 0
-    var pressureLevel: Int = 1           // 1 normal, 2 warning, 4 critical
-    var pressure: Double = 0             // 0...1
+    var pressureLevel: Int = 1
+    var pressure: Double = 0
     var pageIns: UInt64 = 0
     var pageOuts: UInt64 = 0
     var swapIns: UInt64 = 0

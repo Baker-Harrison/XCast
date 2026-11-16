@@ -2,7 +2,6 @@ import AppKit
 import Combine
 import XCastCore
 
-/// Persisted list of snippets.
 @MainActor
 final class SnippetStore: ObservableObject {
     @Published var snippets: [Snippet] {
@@ -33,7 +32,6 @@ final class SnippetStore: ObservableObject {
     }
 }
 
-/// Persisted list of quick links / web searches.
 @MainActor
 final class QuickLinkStore: ObservableObject {
     @Published var links: [QuickLink] {
@@ -57,11 +55,9 @@ final class QuickLinkStore: ObservableObject {
         links.removeAll { $0.id == id }
     }
 
-    /// Links that take a query, in user order – used for "Search the web" fallbacks.
     var searchLinks: [QuickLink] { links.filter(\.needsQuery) }
 }
 
-/// Usage tracking for ranking results.
 @MainActor
 final class FrecencyRecorder {
     private(set) var store: FrecencyStore

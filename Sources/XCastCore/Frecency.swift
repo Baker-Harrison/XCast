@@ -1,7 +1,5 @@
 import Foundation
 
-/// Tracks how often and how recently items were used, so the launcher can
-/// rank frequently used apps and commands higher ("frecency").
 public struct FrecencyStore: Codable, Equatable, Sendable {
     public struct Entry: Codable, Equatable, Sendable {
         public var count: Int
@@ -26,8 +24,6 @@ public struct FrecencyStore: Codable, Equatable, Sendable {
         entries[id] = nil
     }
 
-    /// A score in `0...1`. Usage count grows logarithmically, and decays
-    /// with a half-life of about a week since last use.
     public func score(for id: String, now: Date = Date()) -> Double {
         guard let entry = entries[id] else { return 0 }
         let days = max(0, now.timeIntervalSince(entry.lastUsed) / 86_400)
@@ -36,7 +32,6 @@ public struct FrecencyStore: Codable, Equatable, Sendable {
         return frequency * (0.35 + 0.65 * recency)
     }
 
-    /// IDs ordered by score, best first.
     public func topIDs(limit: Int, now: Date = Date()) -> [String] {
         var scored: [(id: String, score: Double)] = []
         for id in entries.keys {

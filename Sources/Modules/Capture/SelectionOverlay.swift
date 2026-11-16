@@ -16,7 +16,7 @@ enum SelectionPurpose: Sendable {
 }
 
 enum SelectionResult {
-    case area(screen: NSScreen, rect: CGRect) // screen-local, top-left origin, points
+    case area(screen: NSScreen, rect: CGRect)
     case window(info: WindowInfo, screen: NSScreen)
     case fullscreen(screen: NSScreen)
 
@@ -29,7 +29,7 @@ enum SelectionResult {
 
 struct SelectionOutcome {
     let result: SelectionResult
-    let snapshot: CGImage? // frozen image of the screen involved
+    let snapshot: CGImage?
 }
 
 @MainActor
@@ -47,7 +47,6 @@ final class SelectionController {
     private var continuation: CheckedContinuation<Void, Never>?
     private var outcome: SelectionOutcome?
 
-    // state
     var activeScreen: NSScreen?
     var dragStart: CGPoint?
     var selection: CGRect?
@@ -58,8 +57,6 @@ final class SelectionController {
     var lastDrag: CGPoint?
     var shiftHeld = false
     var optionHeld = false
-    /// Modifiers already down when the overlay opened (the ⇧ of ⇧⌘4). They only count once
-    /// released and pressed again, so a lingering ⇧ can't turn the selection into a square.
     private var staleFlags: NSEvent.ModifierFlags = []
 
     init(purpose: SelectionPurpose, startInWindowMode: Bool) {
@@ -73,9 +70,7 @@ final class SelectionController {
         if active != nil { return nil }
         let c = SelectionController(purpose: purpose, startInWindowMode: windowMode)
         active = c
-        // The window-server query the capture needs runs while the user is still selecting.
         ScreenCapture.prefetchShareable()
-        // Snapshots are only needed to freeze the screen or feed the magnifier; all displays at once.
         if Prefs.freezeScreen || Prefs.showMagnifier {
             let ids = NSScreen.screens.map(\.displayID)
             let captures = ids.map { id in Task { (id, try? await ScreenCapture.captureDisplay(id, showCursor: false)) } }
@@ -99,8 +94,6 @@ final class SelectionController {
             windows.append(w)
             w.orderFrontRegardless()
         }
-        // The overlay is a non-activating panel: the app being captured keeps focus, so its
-        // menus, hover states and active-window look are still there when the image is taken.
         let keyWin = windows.first { NSMouseInRect(mouseLoc, $0.frame, false) } ?? windows.first
         keyWin?.makeKeyAndOrderFront(nil)
         keyWin?.makeFirstResponder(keyWin?.contentView)
@@ -129,8 +122,6 @@ final class SelectionController {
         continuation = nil
         done?.resume()
     }
-
-    // MARK: events (points are screen-local, top-left origin)
 
     func mouseMoved(_ p: CGPoint, screen: NSScreen) {
         mouse = p
@@ -217,10 +208,10 @@ final class SelectionController {
 
     func keyDown(_ e: NSEvent) {
         switch Int(e.keyCode) {
-        case 53: finish(nil) // esc
-        case 36, 76: // return
+        case 53: finish(nil)
+        case 36, 76:
             finish(.fullscreen(screen: mouseScreen ?? NSScreen.under()))
-        case 49: // space
+        case 49:
             if dragStart != nil, selection != nil {
                 spaceHeld = true
             } else if allowWindow {
@@ -238,7 +229,7 @@ final class SelectionController {
 
     func flagsChanged(_ e: NSEvent) {
         let flags = e.modifierFlags
-        staleFlags.formIntersection(flags) // a released modifier is fresh from now on
+        staleFlags.formIntersection(flags)
         shiftHeld = flags.contains(.shift) && !staleFlags.contains(.shift)
         optionHeld = flags.contains(.option) && !staleFlags.contains(.option)
     }
@@ -268,18 +259,15 @@ final class SelectionWindow: NSPanel {
     }
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
-    /// Keeps AppKit from nudging the overlay below the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Layer-based overlay: mouse movement only updates layer properties, so no CPU drawing happens per event.
 final class SelectionView: NSView {
     let screen: NSScreen
     unowned let c: SelectionController
 
     private let snapLayer = CALayer()
     private let selLayer = CALayer()
-    /// Dims everything outside the selection, so what will be captured is shown as it is.
     private let dimLayer = CAShapeLayer()
     private let windowLayer = CALayer()
     private let hLine = CALayer()
@@ -297,7 +285,6 @@ final class SelectionView: NSView {
         wantsLayer = true
         let root = layer!
         let scale = screen.backingScaleFactor
-        // Practically invisible, but keeps the window hit-testable everywhere (GPU-composited, not drawn).
         root.backgroundColor = NSColor.black.withAlphaComponent(0.004).cgColor
         for l in [snapLayer, windowLayer, dimLayer, selLayer, hLine, vLine, magLayer, label] { root.addSublayer(l) }
         dimLayer.fillRule = .evenOdd
@@ -318,7 +305,6 @@ final class SelectionView: NSView {
         selLayer.shadowOffset = .zero
         for l in [hLine, vLine] { l.backgroundColor = NSColor.white.withAlphaComponent(0.6).cgColor }
         label.setup(scale: scale)
-        // magnifier
         magLayer.bounds = CGRect(x: 0, y: 0, width: 128, height: 128)
         magLayer.cornerRadius = 14
         magLayer.masksToBounds = true
@@ -344,7 +330,7 @@ final class SelectionView: NSView {
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect, .cursorUpdate], owner: self))
         update()
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
@@ -356,7 +342,6 @@ final class SelectionView: NSView {
     private func pt(_ e: NSEvent) -> CGPoint { convert(e.locationInWindow, from: nil) }
     override func mouseMoved(with e: NSEvent) { c.mouseMoved(pt(e), screen: screen) }
     override func mouseDown(with e: NSEvent) { window?.makeKey(); c.flagsChanged(e); c.mouseDown(pt(e), screen: screen) }
-    // Modifiers come from the event itself, so a ⇧ still held from ⇧⌘4 can't stick.
     override func mouseDragged(with e: NSEvent) { c.flagsChanged(e); c.mouseDragged(pt(e), screen: screen) }
     override func mouseUp(with e: NSEvent) { c.mouseUp(pt(e), screen: screen) }
     override func rightMouseDown(with event: NSEvent) { c.finish(nil) }
@@ -364,7 +349,6 @@ final class SelectionView: NSView {
     override func keyUp(with e: NSEvent) { c.keyUp(e) }
     override func flagsChanged(with e: NSEvent) { c.flagsChanged(e) }
 
-    /// Layer frames use the flipped (top-left) coordinate space of this view.
     func update() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -437,8 +421,6 @@ final class SelectionView: NSView {
     }
 }
 
-/// Two right-aligned lines of digits built from pre-rendered glyph images: updating the numbers only swaps
-/// layer contents, so nothing is rasterized per mouse event.
 final class DigitLabel: CALayer {
     @MainActor private static var glyphCache: [CGFloat: [CGImage]] = [:]
     private var glyphs: [CGImage] = []

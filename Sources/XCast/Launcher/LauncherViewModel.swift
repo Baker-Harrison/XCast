@@ -51,14 +51,12 @@ final class LauncherViewModel: ObservableObject {
         reload(resetSelection: true)
     }
 
-
     var currentScreen: LauncherScreen { stack[stack.count - 1] }
     var isAtRoot: Bool { stack.count == 1 }
     var isEditing: Bool { currentScreen.hostedEditor != nil }
     var selectedItem: ResultItem? { selectedID.flatMap { itemsByID[$0] } ?? items.first }
     var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
     var previousApp: NSRunningApplication? { controller?.previousApp }
-
 
     func prepareForShow() {
         popToRoot()
@@ -78,7 +76,6 @@ final class LauncherViewModel: ObservableObject {
         popToRoot()
         if !query.isEmpty { query = "" }
     }
-
 
     func push(_ screen: LauncherScreen) {
         closeActionPanel()
@@ -174,7 +171,6 @@ final class LauncherViewModel: ObservableObject {
         if query != value { query = value }
     }
 
-
     private func startLiveUpdates() {
         liveTimer?.invalidate()
         liveTimer = MainThread.repeating(every: 1, tolerance: 0.2) { [weak self] in
@@ -209,7 +205,6 @@ final class LauncherViewModel: ObservableObject {
     func select(_ item: ResultItem) {
         selectedID = item.id
     }
-
 
     private(set) var selectionByMouse = false
     private var lastHoverLocation: NSPoint?
@@ -292,7 +287,6 @@ final class LauncherViewModel: ObservableObject {
         selectedID = sections[next].items.first?.id
     }
 
-
     func run(_ item: ResultItem, actionIndex: Int = 0) {
         guard actionIndex < item.actions.count else { return }
         perform(item.actions[actionIndex], on: item)
@@ -304,7 +298,6 @@ final class LauncherViewModel: ObservableObject {
         if isAtRoot { environment.frecency.record(item.id) }
         action.handler(self)
     }
-
 
     func togglePreview() {
         if isPreviewOpen { closePreview() } else if selectedItem?.filePath != nil { isPreviewOpen = true }
@@ -332,7 +325,6 @@ final class LauncherViewModel: ObservableObject {
         guard let item = selectedItem, actionPanelIndex < item.actions.count else { return }
         perform(item.actions[actionPanelIndex], on: item)
     }
-
 
     func close() {
         controller?.hide()
@@ -373,7 +365,6 @@ final class LauncherViewModel: ObservableObject {
         close()
         environment.openSettings(tab)
     }
-
 
     func handleKeyDown(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)

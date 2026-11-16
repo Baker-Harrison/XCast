@@ -1,8 +1,6 @@
 import SwiftUI
 import AppKit
 
-// Calendar / weather building blocks used by the Time and Weather sections.
-
 struct MonthGrid: View {
     @Binding var offset: Int
     let today: Date

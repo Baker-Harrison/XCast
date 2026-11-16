@@ -17,7 +17,6 @@ enum FocusColor {
     }
 }
 
-/// ~/Library/Application Support/XCast/Focus Timer, filled once from the standalone app's folder.
 enum FocusStorage {
     static let directory: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -48,7 +47,6 @@ extension HotkeyPreset {
     }
 }
 
-/// The menu bar clock face: a template image normally, a filled disk once a session runs over.
 @MainActor
 enum MenuBarArtwork {
     private static let normal = render(overtime: false)
@@ -100,7 +98,6 @@ enum MenuBarArtwork {
         return image
     }
 
-    /// Three bars for the menu button in the timer window's title bar.
     static func headerMenuImage() -> NSImage {
         let image = NSImage(size: NSSize(width: 20, height: 14), flipped: false) { _ in
             NSColor(white: 0.153, alpha: 1).setFill()
@@ -114,7 +111,6 @@ enum MenuBarArtwork {
     }
 }
 
-/// The timer window. Handles the standalone app's menu shortcuts (⌘T, ⌘B, ⌘P…) while it is key.
 final class FocusWindow: NSWindow {
     var keyHandler: ((NSEvent) -> Bool)?
 

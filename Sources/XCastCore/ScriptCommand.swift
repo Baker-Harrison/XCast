@@ -1,27 +1,10 @@
 import Foundation
 
-/// A user script exposed as a launcher command.
-///
-/// Scripts describe themselves with metadata comments, for example:
-///
-///     #!/bin/bash
-///     # @xcast.schemaVersion 1
-///     # @xcast.title Say Hello
-///     # @xcast.mode fullOutput
-///     # @xcast.icon 👋
-///     # @xcast.packageName Examples
-///     # @xcast.argument1 { "type": "text", "placeholder": "Name" }
-///
-/// `@raycast.*` keys are accepted too, so existing script commands work unchanged.
 public struct ScriptCommand: Equatable, Identifiable, Hashable, Sendable {
     public enum Mode: String, Equatable, Hashable, Sendable {
-        /// Output is shown in a full view inside the launcher.
         case fullOutput
-        /// The last line of output is shown in a toast/HUD.
         case compact
-        /// The launcher closes; the last line is shown in a HUD.
         case silent
-        /// Treated like `compact`.
         case inline
     }
 
@@ -46,7 +29,6 @@ public struct ScriptCommand: Equatable, Identifiable, Hashable, Sendable {
     public var arguments: [Argument]
     public var needsConfirmation: Bool
     public var currentDirectoryPath: String?
-    /// Interpreter from the shebang line, e.g. `["/usr/bin/env", "python3"]`.
     public var interpreter: [String]?
 
     public var id: String { path }
@@ -69,7 +51,6 @@ public struct ScriptCommand: Equatable, Identifiable, Hashable, Sendable {
 
 public enum ScriptCommandParser: Sendable {
 
-    /// Parses script metadata. Returns `nil` if the file has no title.
     public static func parse(contents: String, path: String) -> ScriptCommand? {
         var fields: [String: String] = [:]
         var argumentFields: [(Int, String)] = []
@@ -84,7 +65,6 @@ public enum ScriptCommandParser: Sendable {
                 continue
             }
             guard let range = line.range(of: "@xcast.") ?? line.range(of: "@raycast.") else { continue }
-            // Must be inside a comment.
             let before = line[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
             guard ["#", "//", "--", ";", "%", "'"].contains(where: { before.hasPrefix($0) }) else { continue }
 
@@ -145,7 +125,6 @@ public enum ScriptCommandParser: Sendable {
         return ScriptCommand.Argument(placeholder: value.isEmpty ? "Argument" : value)
     }
 
-    /// The command line used to execute a script.
     public static func commandLine(for command: ScriptCommand, isExecutable: Bool, arguments: [String]) -> [String] {
         if isExecutable {
             return [command.path] + arguments
@@ -156,7 +135,6 @@ public enum ScriptCommandParser: Sendable {
         return ["/bin/bash", command.path] + arguments
     }
 
-    /// Last non-empty line of output, used for compact/silent modes.
     public static func lastLine(of output: String) -> String? {
         output
             .split(whereSeparator: \.isNewline)
@@ -164,7 +142,6 @@ public enum ScriptCommandParser: Sendable {
             .last { !$0.isEmpty }
     }
 
-    /// A sample script written to the scripts folder on first launch.
     public static let sampleScript = """
     #!/bin/bash
 

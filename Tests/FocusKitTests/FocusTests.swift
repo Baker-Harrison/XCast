@@ -1,3 +1,4 @@
+import XCastKit
 import XCTest
 @testable import FocusKit
 
@@ -81,15 +82,15 @@ final class LauncherParsingTests: XCTestCase {
 
 @MainActor
 final class FocusModelTests: XCTestCase {
-    private var defaults: UserDefaults!
+    private var defaults: PreferenceStore!
     private let suite = "focus.tests.\(UUID().uuidString)"
 
     override func setUp() async throws {
-        defaults = UserDefaults(suiteName: suite)
+        defaults = PreferenceStore.isolated(named: suite)
     }
 
     override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
+        defaults.reset()
     }
 
     func testStartPauseStopAndPersistence() {
@@ -102,7 +103,6 @@ final class FocusModelTests: XCTestCase {
         XCTAssertTrue(model.isPaused)
         XCTAssertEqual(model.headerTitle, "Paused")
 
-        // A second model reads the running session back.
         let restored = FocusModel(defaults: defaults, sessionsURL: nil)
         XCTAssertEqual(restored.phase, .tomato)
         XCTAssertTrue(restored.isPaused)

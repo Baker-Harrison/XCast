@@ -3,7 +3,6 @@ import Carbon.HIToolbox
 import Combine
 import XCastKit
 
-/// A rectangle on the virtual grid: 24x12 on landscape displays, 12x24 on portrait ones.
 struct GridRect: Codable, Hashable {
     var x: Int, y: Int, w: Int, h: Int
     init(_ x: Int, _ y: Int, _ w: Int, _ h: Int) { self.x = x; self.y = y; self.w = w; self.h = h }
@@ -12,7 +11,6 @@ struct GridRect: Codable, Hashable {
 enum CommandKind: String, Codable { case custom, special, divider }
 enum SpecialType: String, Codable { case nextDisplay, previousDisplay, center, restore, stayOnTop }
 
-/// Static definition used to seed the command list.
 struct CommandDef {
     var kind: CommandKind
     var name: String
@@ -26,7 +24,6 @@ struct CommandDef {
     var inMenu: Bool
 }
 
-/// Shortcuts are XCast hotkey combos (Carbon key code + Carbon modifier mask).
 typealias Shortcut = HotKeyCombo
 
 extension HotKeyCombo {
@@ -34,7 +31,6 @@ extension HotKeyCombo {
         self.init(keyCode: UInt32(keyCode), carbonModifiers: UInt32(modifiers))
     }
 
-    /// Shown in menus and the shortcut field, in XCast's notation (⌃⌥←).
     var pillText: String { displayString }
 
     var cocoaModifiers: NSEvent.ModifierFlags {
@@ -47,7 +43,6 @@ extension HotKeyCombo {
     }
 }
 
-/// How the standalone app stored a shortcut: {"keyCode": 123, "modifiers": 6144}.
 private struct LegacyShortcut: Decodable {
     var keyCode: Int
     var modifiers: Int
@@ -55,7 +50,6 @@ private struct LegacyShortcut: Decodable {
 
 struct Command: Codable, Identifiable, Equatable {
     var id = UUID()
-    /// The default command this came from ("left", "nextDisplay"…); nil for commands the user made.
     var key: String?
     var kind: CommandKind
     var name: String
@@ -68,7 +62,6 @@ struct Command: Codable, Identifiable, Equatable {
     var inMenuBar: Bool
     var activationOff: Bool?
 
-    /// Same for a command's landscape and portrait versions, and across launches.
     var stableID: String { key ?? id.uuidString }
 
     var displayName: String {
@@ -99,7 +92,6 @@ struct Command: Codable, Identifiable, Equatable {
         target = []; activation = []; inGreenButtonMenu = true; inMenuBar = true; activationOff = nil
     }
 
-    /// Reads both this module's format and the standalone app's (no key, shortcut as keyCode/modifiers).
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -154,20 +146,16 @@ struct Command: Codable, Identifiable, Equatable {
 
 enum Axis { case horizontal, vertical }
 
-/// Feature flags from the original (Stay On Top ships disabled and is hidden everywhere).
 enum Features { static let stayOnTop = false }
 
 extension Command {
     var isHiddenFeature: Bool { special == .stayOnTop && !Features.stayOnTop }
 }
 
-/// Grid geometry, independent of any screen so it can be tested.
 enum Grid {
     static func size(_ axis: Axis) -> (cols: Int, rows: Int) { axis == .horizontal ? (24, 12) : (12, 24) }
     static func axis(of frame: CGRect) -> Axis { frame.height > frame.width ? .vertical : .horizontal }
 
-    /// The rectangle (AppKit coordinates) covered by grid segments on a visible frame, with optional margins:
-    /// half the margin on edges shared with other windows, the full margin on screen edges (none when fitting tightly).
     static func layout(_ segments: [GridRect], in vis: CGRect, axis: Axis, padding: CGFloat?, fitTightly: Bool) -> CGRect {
         let (cols, rows) = size(axis)
         let cw = vis.width / CGFloat(cols), rh = vis.height / CGFloat(rows)
@@ -190,7 +178,6 @@ enum Grid {
     }
 }
 
-/// Turns painted grid cells into rectangles and back (activation-area editor).
 enum GridEditor {
     static func key(_ c: Int, _ r: Int) -> Int { r * 100 + c }
     static func cells(_ segs: [GridRect]) -> Set<Int> {
@@ -198,7 +185,6 @@ enum GridEditor {
         for g in segs { for r in g.y..<(g.y + g.h) { for c in g.x..<(g.x + g.w) { s.insert(key(c, r)) } } }
         return s
     }
-    /// Merge cells into rectangles: horizontal runs per row, then identical stacked runs.
     static func segments(from on: Set<Int>, cols: Int, rows: Int) -> [GridRect] {
         var runs: [GridRect] = []
         for r in 0..<rows {
@@ -218,23 +204,18 @@ enum GridEditor {
     }
 }
 
-// MARK: - Preferences
-
 enum GreenButtonAppearance: String, CaseIterable { case standard = "Standard", compact = "Compact", horizontal = "Horizontal" }
 enum GreenButtonModifier: String, CaseIterable { case control = "Control", command = "Command" }
 enum AreaAppearance: String, CaseIterable { case automatic = "Automatic", custom = "Custom" }
 enum TargetAppearance: String, CaseIterable { case automatic = "Automatic", light = "Light", dark = "Dark", inverse = "Inverse", custom = "Custom" }
 
-/// Commands and preferences, in UserDefaults under "windows.".
 @MainActor
 final class Store: ObservableObject {
     static let shared = Store()
 
     nonisolated static let prefix = "windows."
-    /// Where the standalone app kept its settings.
     nonisolated static let legacyDomain = "dev.local.magnetclone"
     nonisolated static let migratedKey = "windows.migratedLegacyDefaults"
-    /// Keys carried over from the standalone app (login item and menu bar icon settings belong to XCast now).
     nonisolated static let legacyKeys = [
         "horizontalCommands", "verticalCommands", "snapWindows", "restoreToOriginalSize",
         "showGreenButtonMenu", "greenButtonDelay", "greenButtonAppearance", "greenButtonModifier",
@@ -243,8 +224,7 @@ final class Store: ObservableObject {
         "targetAreaAppearance", "targetAreaOutline", "ignoredApps", "preferencesSync",
     ]
 
-    /// Copies the standalone app's settings once, without overwriting anything already set here.
-    nonisolated static func migrateLegacyDefaults(from old: UserDefaults?, to d: UserDefaults) {
+    nonisolated static func migrateLegacyDefaults(from old: PreferenceStore?, to d: PreferenceStore) {
         guard !d.bool(forKey: migratedKey) else { return }
         d.set(true, forKey: migratedKey)
         guard let old else { return }
@@ -253,7 +233,7 @@ final class Store: ObservableObject {
         }
     }
 
-    private let d = UserDefaults.standard
+    private let d = PreferenceStore.standard
     private func put(_ v: Any, _ k: String) { d.set(v, forKey: Store.prefix + k) }
 
     @Published var horizontalCommands: [Command] { didSet { save(horizontalCommands, "horizontalCommands") } }
@@ -281,12 +261,11 @@ final class Store: ObservableObject {
 
     @Published var ignoredApps: [String] { didSet { put(ignoredApps, "ignoredApps") } }
 
-    /// True while the shortcut field is listening, so global shortcuts don't fire instead.
     @Published var recordingShortcut = false
 
     private init() {
-        let d = UserDefaults.standard
-        Store.migrateLegacyDefaults(from: UserDefaults(suiteName: Store.legacyDomain), to: d)
+        let d = PreferenceStore.standard
+        Store.migrateLegacyDefaults(from: PreferenceStore.suite(named: Store.legacyDomain), to: d)
         let p = Store.prefix
         func load(_ key: String, _ defs: [CommandDef]) -> [Command] {
             if let data = d.data(forKey: p + key),
@@ -322,7 +301,6 @@ final class Store: ObservableObject {
         if let data = try? JSONEncoder().encode(cmds) { put(data, key) }
     }
 
-    /// Re-reads everything from UserDefaults (used after an iCloud pull).
     func reloadFromDefaults() {
         let fresh = Store()
         horizontalCommands = fresh.horizontalCommands; verticalCommands = fresh.verticalCommands
@@ -338,12 +316,10 @@ final class Store: ObservableObject {
 
     func commands(_ axis: Axis) -> [Command] { axis == .horizontal ? horizontalCommands : verticalCommands }
 
-    /// The command with this stable id in one orientation's list.
     func command(_ stableID: String, axis: Axis) -> Command? {
         commands(axis).first { $0.kind != .divider && $0.stableID == stableID }
     }
 
-    /// Changes a command in both orientations' lists (they share stable ids).
     func update(_ stableID: String, _ change: (inout Command) -> Void) {
         for i in horizontalCommands.indices where horizontalCommands[i].kind != .divider && horizontalCommands[i].stableID == stableID {
             change(&horizontalCommands[i])

@@ -6,7 +6,6 @@ private struct HeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// The dropdown: a status line, then one uniform row per category. Click a row for details.
 struct Dashboard: View {
     static let width: CGFloat = 340
 
@@ -40,7 +39,6 @@ struct Dashboard: View {
     }
 }
 
-/// Status line + every enabled row (the scrollable body of the dropdown).
 struct DashboardSections: View {
     let kinds: [ModuleKind]
     var body: some View {
@@ -67,7 +65,6 @@ struct DashboardSections: View {
     }
 }
 
-/// "Everything looks normal", or one plain sentence per problem.
 private struct StatusLine: View {
     let kinds: [ModuleKind]
     @ObservedObject var cpu = Monitor.shared.cpu
@@ -147,8 +144,6 @@ private func graph(_ series: [GraphSeries], max: Double? = 1, stacked: Bool = fa
         .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.05)))
 }
 
-// MARK: - CPU
-
 private struct CPUSection: View {
     @ObservedObject var store = Monitor.shared.cpu
     @ObservedObject var sensors = Monitor.shared.sensors
@@ -173,8 +168,6 @@ private struct CPUSection: View {
     }
 }
 
-// MARK: - GPU
-
 private struct GPUSection: View {
     @ObservedObject var store = Monitor.shared.gpu
     @ObservedObject var sensors = Monitor.shared.sensors
@@ -193,8 +186,6 @@ private struct GPUSection: View {
         }
     }
 }
-
-// MARK: - Memory
 
 private struct MemorySection: View {
     @ObservedObject var store = Monitor.shared.memory
@@ -236,8 +227,6 @@ private struct MemorySection: View {
         return "\(n)"
     }
 }
-
-// MARK: - Disks
 
 private struct DiskSection: View {
     @ObservedObject var store = Monitor.shared.disk
@@ -292,8 +281,6 @@ private struct DiskSection: View {
         Monitor.shared.invalidateVolumes()
     }
 }
-
-// MARK: - Network
 
 private struct NetworkSection: View {
     @ObservedObject var store = Monitor.shared.network
@@ -362,8 +349,6 @@ private struct NetworkSection: View {
     }
 }
 
-// MARK: - Temperature (sensors)
-
 private struct SensorsSection: View {
     @ObservedObject var store = Monitor.shared.sensors
     @ObservedObject var settings = AppSettings.shared
@@ -412,8 +397,6 @@ private struct SensorsSection: View {
     }
 }
 
-// MARK: - Battery
-
 private struct BatterySection: View {
     @ObservedObject var store = Monitor.shared.battery
     @ObservedObject var sensors = Monitor.shared.sensors
@@ -449,16 +432,12 @@ private struct BatterySection: View {
     }
 }
 
-// MARK: - Time
-
 private struct TimeSection: View {
     @ObservedObject var settings = AppSettings.shared
     @ObservedObject var calendar = CalendarStore.shared
     @State private var monthOffset = 0
 
     var body: some View {
-        // The row and the world clocks show minutes, not seconds, so a 1 Hz timeline
-        // only woke the dropdown. `.everyMinute` still rolls over on the minute.
         TimelineView(.everyMinute) { ctx in
             let now = ctx.date
             MetricRow(kind: .time, middle: now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
@@ -499,8 +478,6 @@ private struct TimeSection: View {
         return f.string(from: d)
     }
 }
-
-// MARK: - Weather
 
 private struct WeatherSection: View {
     @ObservedObject var store = WeatherStore.shared

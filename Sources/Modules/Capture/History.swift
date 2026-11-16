@@ -24,9 +24,7 @@ final class History: ObservableObject {
     @Published private(set) var items: [CaptureItem] = []
     let dir: URL
     let thumbDir: URL
-    /// Small decoded thumbnails only; bounded so long sessions can't grow memory.
     private let thumbCache = NSCache<NSUUID, NSImage>()
-    /// Images whose files are still being encoded on `io`; served from memory until written.
     private var pending: [UUID: CGImage] = [:]
     private let io = DispatchQueue(label: "xcast.capture.history.io", qos: .userInitiated)
     nonisolated static let thumbMaxPixels = 480
@@ -48,7 +46,6 @@ final class History: ObservableObject {
 
     private var indexURL: URL { dir.appendingPathComponent("index.json") }
 
-    /// Copies the standalone app's history once (the old folder is left alone).
     private static func migrateLegacyFolder(from old: URL, to new: URL) {
         let fm = FileManager.default
         guard !fm.fileExists(atPath: new.path), fm.fileExists(atPath: old.path) else { return }
@@ -72,10 +69,8 @@ final class History: ObservableObject {
     func url(_ item: CaptureItem) -> URL { dir.appendingPathComponent(item.file) }
     private func thumbURL(_ id: UUID) -> URL { thumbDir.appendingPathComponent(id.uuidString + ".jpg") }
 
-    /// Blocks until queued file writes have landed (only matters within ~100 ms of a capture).
     func flushWrites() { io.sync {} }
 
-    /// Best file to share for an item (user-saved copy if present).
     func shareURL(_ item: CaptureItem) -> URL {
         flushWrites()
         if let s = item.savedURL, FileManager.default.fileExists(atPath: s.path) { return s }
@@ -84,8 +79,6 @@ final class History: ObservableObject {
 
     func item(id: UUID) -> CaptureItem? { items.first { $0.id == id } }
 
-    /// Adds an image. Encoding happens once, off the main thread, in `format`; if `saveTo` is given the
-    /// encoded file is cloned there (APFS clone: no second encode, no extra disk space).
     @discardableResult
     func add(image: CGImage, scale: CGFloat, format: ImageFormat = .png, saveTo: URL? = nil,
              onSaved: (@MainActor @Sendable (Bool) -> Void)? = nil) -> CaptureItem {
@@ -189,9 +182,6 @@ final class History: ObservableObject {
         return image.resized(to: CGSize(width: max(1, (CGFloat(image.width) * s).rounded()), height: max(1, (CGFloat(image.height) * s).rounded())))
     }
 
-    /// Small thumbnail from memory or the thumbnail file. When neither exists yet it's generated in the
-    /// background (never on the main thread: a recording's first frame can take a while) and
-    /// `objectWillChange` fires once it's ready, so views showing it update.
     func thumbnail(_ item: CaptureItem) -> NSImage? {
         if let t = thumbCache.object(forKey: item.id as NSUUID) { return t }
         if let t = ImageExport.load(thumbURL(item.id)) {
@@ -207,7 +197,6 @@ final class History: ObservableObject {
     private var generating = Set<UUID>()
 
     private func requestThumbnail(_ item: CaptureItem) {
-        // A capture still being encoded gets its thumbnail from `add` when the encode finishes.
         guard pending[item.id] == nil, generating.insert(item.id).inserted else { return }
         let id = item.id, kind = item.kind, source = url(item), tURL = thumbURL(item.id)
         DispatchQueue.global(qos: .utility).async {
@@ -250,7 +239,6 @@ final class History: ObservableObject {
         }
     }
 
-    /// A video's first frame, waited for on the calling (background) thread.
     nonisolated private static func firstFrame(_ gen: AVAssetImageGenerator) -> CGImage? {
         let box = FrameBox()
         let done = DispatchSemaphore(value: 0)
@@ -262,13 +250,11 @@ final class History: ObservableObject {
         return box.image
     }
 
-    /// Delivers the thumbnail now if available, otherwise as soon as it has been made.
     func thumbnail(_ item: CaptureItem, ready: @escaping (NSImage?) -> Void) {
         if let t = thumbnail(item) { ready(t); return }
         thumbWaiters[item.id, default: []].append(ready)
     }
 
-    /// Forgets an item's thumbnail after its file changed, so the next one is made from the new file.
     func invalidateThumbnail(_ item: CaptureItem) {
         thumbCache.removeObject(forKey: item.id as NSUUID)
         try? FileManager.default.removeItem(at: thumbURL(item.id))
@@ -282,8 +268,6 @@ final class History: ObservableObject {
         return ImageExport.load(url(item))
     }
 }
-
-// MARK: - History window
 
 @MainActor
 final class HistoryWindow {

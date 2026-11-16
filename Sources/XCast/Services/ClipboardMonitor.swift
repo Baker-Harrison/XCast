@@ -3,7 +3,6 @@ import Combine
 import XCastCore
 import XCastKit
 
-/// Watches the general pasteboard and records copied text.
 @MainActor
 final class ClipboardMonitor: ObservableObject {
     @Published private(set) var history: ClipboardHistory
@@ -15,8 +14,6 @@ final class ClipboardMonitor: ObservableObject {
     private var lastChangeCount = NSPasteboard.general.changeCount
     private var cancellables = Set<AnyCancellable>()
 
-    /// Pasteboard types that password managers and other apps use to mark
-    /// content that must not be recorded (see nspasteboard.org).
     private static let ignoredTypes: Set<String> = [
         "org.nspasteboard.ConcealedType",
         "org.nspasteboard.TransientType",
@@ -43,9 +40,6 @@ final class ClipboardMonitor: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        // macOS has no clipboard-change notification, so this polls; once a second with a
-        // generous tolerance lets the system batch the wake-up with others. The launcher also
-        // checks right before it opens, so history is never visibly behind.
         timer = MainThread.repeating(every: 1, tolerance: 0.5) { [weak self] in self?.poll() }
     }
 

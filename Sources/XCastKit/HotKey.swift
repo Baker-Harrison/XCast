@@ -1,12 +1,10 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// A key combination stored in Carbon terms (virtual key code + Carbon modifier mask).
 public struct HotKeyCombo: Codable, Equatable, Sendable {
     public var keyCode: UInt32
     public var carbonModifiers: UInt32
 
-    /// ⌥Space, the default launcher shortcut.
     public static let defaultLauncher = HotKeyCombo(keyCode: UInt32(kVK_Space), carbonModifiers: UInt32(optionKey))
 
     public init(keyCode: UInt32, carbonModifiers: UInt32) {
@@ -16,7 +14,6 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
 
     public init?(event: NSEvent) {
         let mods = HotKeyCombo.carbonModifiers(from: event.modifierFlags)
-        // Require at least one of ⌘ ⌥ ⌃ (shift alone is not enough), except for function keys.
         let isFunctionKey = HotKeyCombo.functionKeyCodes.contains(Int(event.keyCode))
         guard isFunctionKey || mods & UInt32(cmdKey | optionKey | controlKey) != 0 else { return nil }
         self.init(keyCode: UInt32(event.keyCode), carbonModifiers: mods)
@@ -71,10 +68,6 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
     ]
 }
 
-/// A system-wide hotkey registered through Carbon. Doesn't need Accessibility permission.
-///
-/// Every hotkey in XCast and its modules goes through this one Carbon event handler.
-/// A second handler would swallow the first one's key presses.
 @MainActor
 public final class HotKey {
     private static var handlers: [UInt32: @MainActor () -> Void] = [:]
@@ -89,7 +82,7 @@ public final class HotKey {
         id = HotKey.nextID
         HotKey.nextID += 1
 
-        let hotKeyID = EventHotKeyID(signature: OSType(0x5843_4153) /* 'XCAS' */, id: id)
+        let hotKeyID = EventHotKeyID(signature: OSType(0x5843_4153) , id: id)
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(combo.keyCode, combo.carbonModifiers, hotKeyID,
                                          GetApplicationEventTarget(), 0, &ref)

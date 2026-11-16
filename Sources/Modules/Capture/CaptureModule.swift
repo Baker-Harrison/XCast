@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// Capture (formerly the standalone XShot app): screenshots, screen and GIF recording,
-/// annotation, pinning, scrolling capture, OCR and a capture history.
 @MainActor
 public final class CaptureModule: XCastModule {
     public let id = "capture"
@@ -17,8 +15,6 @@ public final class CaptureModule: XCastModule {
     private var recordingStatus: RecordingStatus?
 
     public init() {}
-
-    // MARK: Lifecycle
 
     public func start() {
         guard !started else { return }
@@ -44,7 +40,6 @@ public final class CaptureModule: XCastModule {
         HotkeyManager.shared.isActive = false
         HotkeyManager.shared.unregisterAll()
         HotkeyManager.shared.handler = nil
-        // Give ⌘⇧3/4/5 back to macOS while Capture isn't running.
         if Prefs.useSystemShortcuts { SystemShortcuts.apply(takeOver: false) }
 
         RecordingFlow.shared.onStateChange = nil
@@ -66,8 +61,6 @@ public final class CaptureModule: XCastModule {
         recordingStatus = nil
         menu = nil
     }
-
-    // MARK: Launcher
 
     public func commands() -> [ModuleCommand] {
         let base = ["screenshot", "capture", "xshot", "cleanshot", "screen shot", "snap", "grab"]
@@ -144,7 +137,6 @@ public final class CaptureModule: XCastModule {
         return list
     }
 
-    /// "timer 10", "self-timer 3s", "screenshot in 5 seconds"
     public func results(for query: String) -> [ModuleCommand] {
         guard let seconds = Self.parseTimer(query) else { return [] }
         return [ModuleCommand(id: "timer-\(seconds)", title: "Capture Area in \(seconds) Seconds", subtitle: "Self-Timer",
@@ -175,8 +167,6 @@ public final class CaptureModule: XCastModule {
         return nil
     }
 
-    // MARK: Search Captures
-
     private func searchCommand() -> ModuleCommand {
         let count = History.shared.items.count
         return ModuleCommand(id: "search", title: "Search Captures", subtitle: count == 1 ? "1 capture" : "\(count) captures",
@@ -187,7 +177,6 @@ public final class CaptureModule: XCastModule {
         })
     }
 
-    /// Every capture as a grid tile, newest first, grouped by day.
     private func historyCommands() -> [ModuleCommand] {
         let history = History.shared
         let now = Date()
@@ -248,7 +237,6 @@ public final class CaptureModule: XCastModule {
             extras.append(ModuleAction("Move to Trash", symbol: "trash", isDestructive: true, keepsLauncherOpen: true,
                                        shortcut: .commandDelete, showsOnHover: true) {
                 guard let it = History.shared.item(id: id) else { return nil }
-                // The saved copy goes to the Trash (recoverable); XCast's own copy is removed.
                 if let saved = it.savedURL, FileManager.default.fileExists(atPath: saved.path) {
                     try? FileManager.default.trashItem(at: saved, resultingItemURL: nil)
                 }
@@ -272,7 +260,6 @@ public final class CaptureModule: XCastModule {
         return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
-    /// Today, Yesterday, Previous 7 Days, then month by month.
     nonisolated static func sectionTitle(_ date: Date, now: Date, cal: Calendar) -> String {
         if cal.isDate(date, inSameDayAs: now) { return "Today" }
         let startOfToday = cal.startOfDay(for: now)
@@ -281,7 +268,6 @@ public final class CaptureModule: XCastModule {
         return date.formatted(.dateTime.month(.wide).year())
     }
 
-    /// The time for today and yesterday, the weekday this week, the date before that.
     nonisolated static func tileTime(_ date: Date, now: Date, cal: Calendar) -> String {
         let time = date.formatted(date: .omitted, time: .shortened)
         let startOfToday = cal.startOfDay(for: now)
@@ -332,8 +318,6 @@ public final class CaptureModule: XCastModule {
 
     static func dateText(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
 
-    // MARK: Menu, settings, permissions
-
     public func menuItems() -> [NSMenuItem] {
         guard let menu else { return [] }
         var items: [NSMenuItem] = []
@@ -361,7 +345,6 @@ public final class CaptureModule: XCastModule {
     }
 }
 
-/// Runs a capture action from a shortcut, a menu or the launcher.
 @MainActor
 enum CaptureActions {
     static func perform(_ a: HotkeyAction) {
@@ -383,8 +366,6 @@ enum CaptureActions {
         }
     }
 
-    /// The launcher has just been ordered out; wait until it is gone from the screen
-    /// so it never shows up in a screenshot or selection overlay.
     static func performFromLauncher(_ a: HotkeyAction) {
         afterLauncher { perform(a) }
     }

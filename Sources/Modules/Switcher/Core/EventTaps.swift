@@ -189,7 +189,6 @@ final class EventTaps {
     }
 }
 
-/// Turns 3/4-finger trackpad swipes into switcher navigation.
 @MainActor
 final class GestureRecognizer {
     static let shared = GestureRecognizer()
@@ -222,7 +221,6 @@ final class GestureRecognizer {
         }
         delta /= CGFloat(active.count)
         startPositions = current
-        // Vertical: swipe down moves forward.
         if gesture.isVertical { delta = -delta }
         accumulated += delta
         if !triggered && abs(accumulated) > step {

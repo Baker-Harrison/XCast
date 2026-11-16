@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// Connects XCast to XPDF, which stays its own app: recent PDFs and Study Sets
-/// become launcher results, opened in XPDF exactly where you left off.
 @MainActor
 public final class PDFLibraryModule: XCastModule {
     public let id = "pdfs"
@@ -13,11 +11,8 @@ public final class PDFLibraryModule: XCastModule {
     public let color = Color.brown
 
     private let store = XPDFStore()
-    private var defaults: UserDefaults { .standard }
+    private var defaults: PreferenceStore { .standard }
     private var showInSearch: Bool { defaults.object(forKey: "pdfs.showInSearch") as? Bool ?? true }
-    /// XPDF's data sits in its sandbox container, and macOS asks before another app reads it.
-    /// Nothing is read until the user opens Recent PDFs or Study Sets themselves, so that
-    /// question only ever comes up in context.
     fileprivate var hasAccessed: Bool {
         get { defaults.bool(forKey: "pdfs.accessed") }
         set { defaults.set(newValue, forKey: "pdfs.accessed") }
@@ -27,8 +22,6 @@ public final class PDFLibraryModule: XCastModule {
 
     public func start() {}
     public func stop() {}
-
-    // MARK: Launcher
 
     public func commands() -> [ModuleCommand] {
         guard store.appURL != nil else { return [] }
@@ -62,7 +55,6 @@ public final class PDFLibraryModule: XCastModule {
         return list
     }
 
-    /// Typing part of a PDF or Study Set name finds it from the main search.
     public func results(for query: String) -> [ModuleCommand] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard showInSearch, hasAccessed, q.count >= 3, store.appURL != nil else { return [] }
@@ -115,8 +107,6 @@ public final class PDFLibraryModule: XCastModule {
         NSWorkspace.shared.open(urls, withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
         return nil
     }
-
-    // MARK: Menu and settings
 
     public func menuItems() -> [NSMenuItem] {
         guard store.appURL != nil else { return [] }
@@ -199,7 +189,7 @@ struct PDFLibrarySettingsView: View {
                         Text("Not installed").foregroundStyle(.secondary)
                     }
                 }
-                if UserDefaults.standard.bool(forKey: "pdfs.accessed") {
+                if PreferenceStore.standard.bool(forKey: "pdfs.accessed") {
                     LabeledContent("Recent PDFs", value: "\(store.recents().count)")
                     LabeledContent("Study Sets", value: "\(store.studySets().count)")
                 }

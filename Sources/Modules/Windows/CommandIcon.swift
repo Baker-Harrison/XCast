@@ -1,13 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Miniature screen with the command's target area filled, as shown in menus and lists.
 enum CommandIcon {
     static func image(for cmd: Command, axis: Axis = .horizontal, size: NSSize = NSSize(width: 18, height: 12)) -> NSImage {
         let sz = axis == .horizontal ? size : NSSize(width: size.height, height: size.width)
         let img = NSImage(size: sz, flipped: true) { rect in
             let (cols, rows) = Grid.size(axis)
-            // Template image: faint filled body, solid target area (drawn via alpha, tinted by the menu).
             NSColor.black.withAlphaComponent(0.38).setFill()
             NSBezierPath(roundedRect: rect, xRadius: 2.5, yRadius: 2.5).fill()
             NSColor.black.setFill()
@@ -34,7 +32,6 @@ enum CommandIcon {
         return img
     }
 
-    /// Light-on-grey miniature used in the dark green button popover.
     static func popoverImage(for cmd: Command, axis: Axis, enabled: Bool = true) -> NSImage {
         let size = axis == .horizontal ? NSSize(width: 20, height: 12) : NSSize(width: 12, height: 20)
         return NSImage(size: size, flipped: true) { rect in

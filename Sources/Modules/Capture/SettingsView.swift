@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import XCastKit
 
-/// Capture's page in XCast Settings.
 struct CaptureSettingsView: View {
     var body: some View {
         SettingsTabs([

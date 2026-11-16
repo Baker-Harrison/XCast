@@ -3,8 +3,6 @@ import XCastKit
 import SwiftUI
 import XCastCore
 
-// MARK: - Clipboard History
-
 final class ClipboardScreen: LauncherScreen {
     let title = "Clipboard History"
     let searchPlaceholder = "Search clipboard history…"
@@ -84,8 +82,6 @@ final class ClipboardScreen: LauncherScreen {
     }
 }
 
-// MARK: - Snippets
-
 final class SnippetsScreen: LauncherScreen {
     let title = "Snippets"
     let searchPlaceholder = "Search snippets…"
@@ -149,8 +145,6 @@ final class SnippetsScreen: LauncherScreen {
     }
 }
 
-// MARK: - Quick Links
-
 final class QuickLinksScreen: LauncherScreen {
     let title = "Quick Links"
     let searchPlaceholder = "Search quick links…"
@@ -192,8 +186,6 @@ final class QuickLinksScreen: LauncherScreen {
     }
 }
 
-// MARK: - Emoji
-
 final class EmojiScreen: LauncherScreen {
     let title = "Emoji & Symbols"
     let searchPlaceholder = "Search emoji…"
@@ -213,9 +205,6 @@ final class EmojiScreen: LauncherScreen {
     }
 }
 
-// MARK: - File Search
-
-/// Searches files by name with Spotlight (NSMetadataQuery).
 final class FileSearchScreen: LauncherScreen {
     let title = "Search Files"
     let searchPlaceholder = "Search files by name…"

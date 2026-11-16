@@ -3,9 +3,6 @@ import Combine
 import SwiftUI
 import XCastKit
 
-/// System Monitor (formerly the standalone Statline app): live system stats in XCast's menu bar
-/// item, a dashboard with details for every section, threshold notifications, and launcher
-/// cards for each reading.
 @MainActor
 public final class MonitorModule: XCastModule {
     public let id = "monitor"
@@ -22,8 +19,6 @@ public final class MonitorModule: XCastModule {
     private var settings: AppSettings { .shared }
 
     public init() {}
-
-    // MARK: Lifecycle
 
     public func start() {
         guard presenter == nil else { return }
@@ -63,8 +58,6 @@ public final class MonitorModule: XCastModule {
         menuController.module = nil
     }
 
-    // MARK: Actions
-
     func showDashboard(expanding kind: ModuleKind? = nil) {
         presenter?.showDashboard(expanding: kind)
     }
@@ -74,8 +67,6 @@ public final class MonitorModule: XCastModule {
     func setStatusItemVisible(_ visible: Bool) {
         settings.config.statusItem = visible
     }
-
-    // MARK: Launcher
 
     static let keywords = ["statline", "istat", "istat menus", "system monitor", "stats", "activity", "performance"]
 
@@ -99,7 +90,6 @@ public final class MonitorModule: XCastModule {
         return list
     }
 
-    /// Plain words for a reading ("ram", "temp", "my ip", "wifi") put its card at the top.
     public func results(for query: String) -> [ModuleCommand] {
         let ids = Self.metricIDs(for: query)
         guard !ids.isEmpty else { return [] }
@@ -122,7 +112,6 @@ public final class MonitorModule: XCastModule {
                 "router", "ip addr"]),
     ]
 
-    /// Exact words or phrases, or the start of a single word once three letters are typed ("bat", "weat").
     nonisolated static func metricIDs(for query: String) -> [String] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             .replacingOccurrences(of: "?", with: "")
@@ -184,8 +173,6 @@ public final class MonitorModule: XCastModule {
                 section: heading, detailView: { AnyView(MonitorDetail(kind: kind)) })
         }
     }
-
-    // MARK: Metric cards
 
     private var unit: TempUnit { settings.config.tempUnit }
     private var bits: Bool { settings.config.network.useBits }
@@ -414,8 +401,6 @@ public final class MonitorModule: XCastModule {
         }
     }
 
-    // MARK: Processes
-
     private func processesCommand(byMemory: Bool) -> ModuleCommand {
         let title = byMemory ? "Top Processes by Memory" : "Top Processes"
         return ModuleCommand(id: byMemory ? "processes-memory" : "processes", title: title,
@@ -485,8 +470,6 @@ public final class MonitorModule: XCastModule {
                       keywords: keywords, action: .run(run))
     }
 
-    // MARK: Menu and settings
-
     public func menuItems() -> [NSMenuItem] {
         guard presenter != nil else { return [] }
         return [menuController.makeItem(title: name, symbol: symbol)]
@@ -505,7 +488,6 @@ public final class MonitorModule: XCastModule {
         ]
     }
 
-    /// Readings summary for XCast's menu, from whatever was measured last.
     fileprivate func menuSummary() -> String? {
         readings?.refreshIfStale()
         guard let readings else { return nil }
@@ -517,7 +499,6 @@ public final class MonitorModule: XCastModule {
     }
 }
 
-/// The "System Monitor" submenu in XCast's menu. Rebuilt each time it opens.
 @MainActor
 private final class MenuController: NSObject, NSMenuDelegate {
     weak var module: MonitorModule?

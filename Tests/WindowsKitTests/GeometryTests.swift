@@ -2,7 +2,6 @@ import XCTest
 import XCastKit
 @testable import WindowsKit
 
-/// The standalone app's --selftest geometry and table checks, without needing a real screen.
 @MainActor
 final class GeometryTests: XCTestCase {
     private let vis = CGRect(x: 0, y: 25, width: 1728, height: 1059)
@@ -82,15 +81,14 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(cmds[0].shortcut, HotKeyCombo(keyCode: 123, carbonModifiers: 6144))
         XCTAssertEqual(cmds[1].key, "restore")
         XCTAssertNil(cmds[1].shortcut)
-        // And our own format round-trips.
         let back = try JSONDecoder().decode([Command].self, from: JSONEncoder().encode(cmds))
         XCTAssertEqual(back, cmds)
     }
 
     func testLegacyDefaultsMigrateOnce() {
         let oldName = "windowskit.test.old.\(UUID().uuidString)", newName = "windowskit.test.new.\(UUID().uuidString)"
-        let old = UserDefaults(suiteName: oldName)!, new = UserDefaults(suiteName: newName)!
-        defer { old.removePersistentDomain(forName: oldName); new.removePersistentDomain(forName: newName) }
+        let old = PreferenceStore.isolated(named: oldName), new = PreferenceStore.isolated(named: newName)
+        defer { old.reset(); new.reset() }
         old.set(false, forKey: "snapWindows")
         old.set(["com.apple.Terminal"], forKey: "ignoredApps")
         old.set(true, forKey: "launchAtLogin")

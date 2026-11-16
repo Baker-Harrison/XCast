@@ -16,7 +16,6 @@ enum Palette {
     static let warn = Color(red: 1.0, green: 0.75, blue: 0.20)
     static let bad = Color(red: 1.0, green: 0.33, blue: 0.33)
 
-    /// Green → yellow → red for a 0...1 load fraction.
     static func load(_ f: Double) -> Color {
         if f < 0.6 { return good }
         if f < 0.85 { return warn }

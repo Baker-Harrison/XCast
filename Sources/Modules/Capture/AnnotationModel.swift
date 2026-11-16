@@ -145,8 +145,6 @@ func distance(_ p: CGPoint, segA a: CGPoint, segB b: CGPoint) -> CGFloat {
     return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
-// MARK: - Background tool
-
 enum BGFill: Hashable, Sendable {
     case gradient(Int), solid(Int), wallpaper, transparent
 }
@@ -190,7 +188,6 @@ struct BackgroundSettings: Equatable, Sendable {
 enum BackgroundRenderer {
     @MainActor static var wallpaperCache: CGImage?
 
-    /// Document rect in image coordinates for a given content rect.
     static func documentRect(content: CGRect, bg: BackgroundSettings) -> CGRect {
         guard bg.enabled else { return content }
         var r = content.insetBy(dx: -bg.padding, dy: -bg.padding)
@@ -217,7 +214,6 @@ enum BackgroundRenderer {
         return wallpaperCache
     }
 
-    /// Draws the background into `doc` (flipped context, image coordinates).
     static func drawBackground(_ ctx: CGContext, doc: CGRect, bg: BackgroundSettings, wallpaper: CGImage?) {
         switch bg.fill {
         case .transparent: break
@@ -247,7 +243,6 @@ enum BackgroundRenderer {
         }
     }
 
-    /// Applies background to a finished image (used for auto-background on window captures).
     @MainActor
     static func apply(_ bg: BackgroundSettings, to img: CGImage) -> CGImage? {
         let content = CGRect(origin: .zero, size: img.size)
@@ -262,12 +257,8 @@ enum BackgroundRenderer {
     }
 }
 
-// MARK: - Document renderer
-
 final class AnnotationRenderer {
     let base: CGImage
-    /// When available, the pixels live in one IOSurface shared by the GPU layer and CPU rendering
-    /// (unified memory), instead of a CPU bitmap plus Core Animation's own copy.
     let surface: IOSurface?
     private var blurred: CGImage?
     private var pixelated: CGImage?
@@ -299,7 +290,6 @@ final class AnnotationRenderer {
         ctx.clear(CGRect(x: 0, y: 0, width: w, height: h))
         ctx.draw(src, in: CGRect(x: 0, y: 0, width: w, height: h))
         surf.unlock(options: [], seed: nil)
-        // A CGImage that reads the surface's memory directly (no copy); the provider keeps the surface alive.
         let box = Unmanaged.passRetained(surf)
         guard let provider = CGDataProvider(dataInfo: box.toOpaque(), data: base, size: bpr * h, releaseData: { info, _, _ in
             if let info { Unmanaged<IOSurface>.fromOpaque(info).release() }
@@ -314,9 +304,6 @@ final class AnnotationRenderer {
 
     var imageRect: CGRect { CGRect(origin: .zero, size: base.size) }
 
-    /// Low-resolution filtered copies of the base image. Pixelate = block-averaged image drawn with nearest
-    /// neighbour; blur = 1/8-scale image box-blurred 3x (≈ gaussian) drawn with smooth upscaling.
-    /// Both are ~1/64 of the full image's memory and need no CoreImage/Metal context.
     func filtered(_ tool: Tool) -> CGImage? {
         if tool == .blur, let b = blurred { return b }
         if tool == .pixelate, let p = pixelated { return p }
@@ -347,12 +334,11 @@ final class AnnotationRenderer {
                 vImageBoxConvolve_ARGB8888(&dst, &src, nil, 0, 0, k, k, nil, vImage_Flags(kvImageEdgeExtend))
             }
         }
-        memcpy(data, tmpData, ctx.bytesPerRow * sh) // 3 passes end in dst
+        memcpy(data, tmpData, ctx.bytesPerRow * sh)
         blurred = ctx.makeImage()
         return blurred
     }
 
-    /// Renders the whole document (export path). Requires a flipped NSGraphicsContext to be current (for text).
     @MainActor
     func render(_ ctx: CGContext, annotations: [Annotation], content: CGRect, bg: BackgroundSettings, skipIndex: Int? = nil) {
         let doc = BackgroundRenderer.documentRect(content: content, bg: bg)
@@ -380,7 +366,6 @@ final class AnnotationRenderer {
         ctx.restoreGState()
     }
 
-    /// Everything above the base image: blur/pixelate patches, spotlight dimming, shapes and text.
     @MainActor
     func renderOverlay(_ ctx: CGContext, annotations: [Annotation], doc: CGRect, skip: Set<Int>) {
         for (i, a) in annotations.enumerated() where (a.tool == .blur || a.tool == .pixelate) && !skip.contains(i) {
@@ -406,7 +391,6 @@ final class AnnotationRenderer {
         }
     }
 
-    /// Draws a single annotation including blur/pixelate patches (used by the live drag layer).
     @MainActor
     func drawSingle(_ a: Annotation, _ ctx: CGContext) {
         if a.tool == .blur || a.tool == .pixelate {

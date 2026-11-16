@@ -3,8 +3,6 @@ import XCastKit
 import Combine
 import Foundation
 
-/// What the timer is counting. The raw values are stored in sessions.json, so they keep
-/// their original names ("tomato" is a focus session).
 enum Activity: String, Codable, CaseIterable {
     case tomato
     case shortBreak
@@ -122,8 +120,6 @@ struct SyncSlice: Equatable {
 }
 
 enum SyncSchedule {
-    /// Splits each clock hour into work, break, work, break… from minute 0.
-    /// A 25/5 pair lands on :00–:25, :25–:30, :30–:55, :55–:00.
     static func slice(at date: Date, workMinutes: Int, breakMinutes: Int, calendar: Calendar = .current) -> SyncSlice {
         let work = max(1, workMinutes)
         let brk = max(0, breakMinutes)
@@ -155,11 +151,9 @@ enum SyncSchedule {
     }
 }
 
-/// The block XCast adds to /etc/hosts during focus sessions.
 enum HostsFile {
     static let begin = "# XCAST-FOCUS-BEGIN"
     static let end = "# XCAST-FOCUS-END"
-    /// Markers the standalone app used. Stripped too, so an old block never lingers.
     static let legacyBegin = "# TOMATO2-BEGIN"
     static let legacyEnd = "# TOMATO2-END"
 
@@ -262,7 +256,6 @@ struct Prompt: Equatable {
     var primary: String
 }
 
-/// Stored settings. Field names match the standalone app's, so its settings decode as-is.
 struct SettingsBlob: Codable {
     var tomatoMinutes: Int
     var shortBreakMinutes: Int
@@ -284,7 +277,6 @@ struct SettingsBlob: Codable {
     var nextIsBreak: Bool
     var floaterOriginX: Double?
     var floaterOriginY: Double?
-    /// New in XCast: whether the module keeps its own menu bar item.
     var showStatusItem: Bool?
 }
 
@@ -306,11 +298,9 @@ final class FocusModel: ObservableObject {
     @Published var planned: TimeInterval = 25 * 60
     @Published var startedAt: Date?
     @Published var pausedRemaining: TimeInterval? { didSet { updateTimer() } }
-    /// Not @Published: ticks only invalidate views when something visible needs the new time.
     var now: Date = Date()
     var wantsTicks: (() -> Bool)?
     var wantsFullRefresh: (() -> Bool)?
-    /// Per-second pulse for the views that show the live time, so the rest of the UI isn't invalidated.
     let ticker = PassthroughSubject<Void, Never>()
     private var lastOvertime = false
     @Published var goal: String = "" { didSet { goalChanged() } }
@@ -332,7 +322,6 @@ final class FocusModel: ObservableObject {
     @Published var blockingEnabled = false { didSet { blockingChanged() } }
     @Published var blockedSites: [String] = [] { didSet { blockingChanged() } }
     @Published var blockedApps: [BlockedApp] = [] { didSet { changedSettings() } }
-    // ⌃⌥T belongs to Window Snapping (Right Two Thirds) in XCast.
     @Published var hotkey: HotkeyPreset = .controlCommandT { didSet { changedSettings() } }
     @Published var appearance: AppearanceMode = .system { didSet { changedSettings() } }
     @Published var sessions: [Session] = []
@@ -345,7 +334,6 @@ final class FocusModel: ObservableObject {
     private var counted = false
     private var announced = false
     private var ready = false
-    /// True between activate() and deactivate(): only then does the clock tick and blocking apply.
     private(set) var active = false
     private var timer: Timer?
     private var timerPhase: Double = -1
@@ -355,16 +343,14 @@ final class FocusModel: ObservableObject {
     var floaterX: Double?
     var floaterY: Double?
 
-    private let defaults: UserDefaults
+    private let defaults: PreferenceStore
     private let sessionsURL: URL?
     static let settingsKey = "focus.settings"
     static let runningKey = "focus.running"
-    /// Where the standalone app kept its settings.
     static let legacyDomain = "local.harrison.Tomato2"
     static let legacySettingsKey = "Tomato2.Settings"
 
-    /// Loads settings, history and any running session. Has no side effects until `activate()`.
-    init(defaults: UserDefaults = .standard, sessionsURL: URL? = FocusStorage.sessionsURL) {
+    init(defaults: PreferenceStore = .standard, sessionsURL: URL? = FocusStorage.sessionsURL) {
         self.defaults = defaults
         self.sessionsURL = sessionsURL
         let migrated = loadSettings()
@@ -373,8 +359,6 @@ final class FocusModel: ObservableObject {
         ready = true
         if migrated { saveSettings() }
     }
-
-    // MARK: Lifecycle
 
     func activate() {
         guard !active else { return }
@@ -392,7 +376,6 @@ final class FocusModel: ObservableObject {
         refreshBlocking()
     }
 
-    /// Saves everything, stops the clock and takes the website block out of /etc/hosts.
     func deactivate() {
         defer { flushWrites() }
         guard active else { return }
@@ -407,8 +390,6 @@ final class FocusModel: ObservableObject {
             WebsiteBlocker.applyBlocking(sites: blockedSites, enabled: false)
         }
     }
-
-    // MARK: Display
 
     var upcoming: Activity {
         guard nextIsBreak else { return .tomato }
@@ -502,8 +483,6 @@ final class FocusModel: ObservableObject {
         }
     }
 
-    // MARK: Actions
-
     func pressTop() {
         guard controlsEnabled else { return }
         if phase == .tomato {
@@ -532,7 +511,6 @@ final class FocusModel: ObservableObject {
         start(activity, minutes: minutes(for: activity))
     }
 
-    /// Starts a session of any length (from the launcher: "focus 50", "break 10").
     func start(_ activity: Activity, minutes: Int) {
         guard endMode != .syncHour else { return }
         if phase != nil { closeOpenSession(completed: counted) }
@@ -611,17 +589,12 @@ final class FocusModel: ObservableObject {
         return false
     }
 
-    // MARK: Timer
-
-    /// The clock only needs to run while a countdown is visible. Otherwise XCast stays idle.
     private var needsTimer: Bool {
         guard ready, active else { return false }
         if endMode == .syncHour { return true }
         return phase != nil && pausedRemaining == nil && endDate != nil
     }
 
-    /// Ticks once a second, aligned to the instant the displayed second changes
-    /// (relative to `endDate`), with a little tolerance so wakeups can coalesce.
     private func updateTimer() {
         guard needsTimer, let endDate else {
             timer?.invalidate()
@@ -827,7 +800,6 @@ final class FocusModel: ObservableObject {
         refreshBlocking()
     }
 
-    /// A focus session ending gets the system ping; a break ending gets three short beeps.
     func chime(for activity: Activity = .tomato) {
         guard playSound else { return }
         if activity.isBreak {
@@ -836,8 +808,6 @@ final class FocusModel: ObservableObject {
             NSSound(named: "Ping")?.play()
         }
     }
-
-    // MARK: Blocking
 
     func refreshBlocking() {
         guard active else { return }
@@ -859,19 +829,16 @@ final class FocusModel: ObservableObject {
         refreshBlocking()
     }
 
-    // MARK: Persistence
-
     private func changedSettings() {
         guard ready else { return }
         saveSettings()
     }
 
-    /// Returns true when the settings came from the standalone app and should be saved under XCast's keys.
     private func loadSettings() -> Bool {
         var migrated = false
         var data = defaults.data(forKey: Self.settingsKey)
-        if data == nil, defaults === UserDefaults.standard,
-           let legacy = UserDefaults(suiteName: Self.legacyDomain)?.data(forKey: Self.legacySettingsKey) {
+        if data == nil, defaults.isStandard,
+           let legacy = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacySettingsKey) {
             data = legacy
             migrated = true
         }
@@ -889,7 +856,6 @@ final class FocusModel: ObservableObject {
         blockingEnabled = blob.blockingEnabled
         blockedSites = blob.blockedSites
         blockedApps = blob.blockedApps
-        // Tomato 2 defaulted to ⌃⌥T, which Window Snapping uses in XCast.
         hotkey = blob.hotkey == .controlOptionT ? .controlCommandT : blob.hotkey
         appearance = blob.appearance ?? .system
         goal = blob.goal
@@ -944,7 +910,6 @@ final class FocusModel: ObservableObject {
         sessions = (try? decoder.decode([Session].self, from: data)) ?? []
     }
 
-    /// Session history only grows, so it's encoded and written off the main thread, in order.
     private static let sessionsIO = DispatchQueue(label: "xcast.focus.sessions", qos: .utility)
 
     private func saveSessions() {
@@ -960,7 +925,6 @@ final class FocusModel: ObservableObject {
         }
     }
 
-    /// Waits for queued session-history writes (Focus Timer stopping or XCast quitting).
     func flushWrites() { Self.sessionsIO.sync {} }
 
     private func saveRunning() {
@@ -1020,7 +984,6 @@ enum WeekMath {
     }
 }
 
-/// Three short beeps for the end of a break, synthesized once.
 @MainActor
 enum BreakBeep {
     private static let sound: NSSound? = {

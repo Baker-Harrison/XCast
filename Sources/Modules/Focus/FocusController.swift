@@ -3,9 +3,6 @@ import Combine
 import SwiftUI
 import XCastKit
 
-/// Everything Focus Timer puts on screen while it runs: its menu bar clock, the timer and
-/// stats windows, the break floater and the end-of-session alert, plus its hotkey and monitors.
-/// Created by `FocusModule.start()` and torn down completely by `teardown()`.
 @MainActor
 final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     let model: FocusModel
@@ -42,13 +39,11 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
 
         model.objectWillChange
             .sink { [weak self] _ in
-                // objectWillChange fires before the change lands; read the new values next turn.
                 DispatchQueue.main.async {
                     self?.refreshAll()
                 }
             }
             .store(in: &cancellables)
-        // Ticks only need to touch the menu bar text, not rebuild anything else.
         model.ticker
             .sink { [weak self] _ in self?.refreshStatus() }
             .store(in: &cancellables)
@@ -105,8 +100,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         applyWindowSettings()
         installHotkeyIfNeeded()
     }
-
-    // MARK: Windows
 
     func showTimer() {
         NSApp.activate()
@@ -176,7 +169,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         if let floater, floater.appearance != appearance { floater.appearance = appearance }
     }
 
-    /// The standalone app's Session menu shortcuts, while the timer window is key.
     private func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.command) else { return false }
@@ -196,7 +188,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        // Drop the stats tree once closed; it is rebuilt on demand.
         guard let window = notification.object as? NSWindow, window === statsWindow else { return }
         Task { [weak self] in
             guard let self, self.statsWindow === window else { return }
@@ -232,8 +223,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
-    // MARK: End-of-session alert
-
     private func present(_ prompt: Prompt) {
         guard !promptOpen, !tearingDown else { return }
         showTimer()
@@ -259,8 +248,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
             }
         }
     }
-
-    // MARK: Break floater
 
     private func refreshFloater() {
         if model.showBreakFloater {
@@ -315,8 +302,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         floater = nil
     }
 
-    // MARK: Hotkey and monitors
-
     private func installHotkeyIfNeeded() {
         let preset = model.hotkey
         guard preset != hotKeyPreset else { return }
@@ -330,13 +315,11 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     }
 
     private func installMonitors() {
-        // Holding Option turns the timer window's Stop buttons into Pause.
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             let down = event.modifierFlags.contains(.option)
             if let model = self?.model, model.optionDown != down { model.optionDown = down }
             return event
         }
-        // Blocked apps are hidden when you switch to them during a focus session.
         workspaceObserver = MainThread.observe(
             NSWorkspace.didActivateApplicationNotification, in: NSWorkspace.shared.notificationCenter,
             extract: { note in (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier }
@@ -349,7 +332,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         }
     }
 
-    /// True when a visible surface shows the live time: menu bar clock, floater, or an open window.
     private func displayNeedsTicks() -> Bool {
         if model.showStatusItem, model.menuBarText != nil { return true }
         if model.isOvertime { return true }
@@ -360,10 +342,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         return false
     }
 
-    // MARK: Status item
-
-    /// Focus Timer has no menu bar item of its own: while a session runs, XCast's item shows
-    /// its clock face and the time left.
     private func refreshStatus() {
         guard model.showStatusItem, model.phase != nil || model.menuBarText != nil else {
             XCastHost.setMenuBarStatus("focus", nil)
@@ -374,9 +352,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
                                                           importance: .timer))
     }
 
-    // MARK: Menus
-
-    /// The "Focus Timer" submenu for XCast's own menu bar menu.
     func makeEmbeddedMenuItem() -> NSMenuItem {
         let sub = NSMenu()
         sub.delegate = self
@@ -387,7 +362,6 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         return item
     }
 
-    // Rebuilt every time it opens so the items match what the timer is doing.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         model.now = Date()

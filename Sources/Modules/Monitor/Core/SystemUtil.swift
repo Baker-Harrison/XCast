@@ -54,7 +54,6 @@ extension Dictionary where Key == String, Value == Any {
 }
 
 enum Shell: Sendable {
-    /// Runs a command synchronously and returns stdout (nil on failure or timeout).
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 5) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)

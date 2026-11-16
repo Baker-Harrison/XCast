@@ -170,7 +170,7 @@ final class QACardView: NSView, NSDraggingSource {
 
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     private func pill(_ title: String, _ sel: Selector) -> NSButton {
         let b = NSButton(title: title, target: self, action: sel)

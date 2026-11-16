@@ -1,3 +1,4 @@
+import XCastKit
 import Foundation
 import Combine
 
@@ -41,7 +42,6 @@ enum TempUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     var label: String { self == .celsius ? "Celsius (°C)" : "Fahrenheit (°F)" }
 }
 
-/// A single value that can be shown in the (one) menu bar item.
 enum MenuMetric: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case cpu, gpu, memory, disk, network, cpuTemp, gpuTemp, fan, power, battery, time, weather
 
@@ -64,7 +64,6 @@ enum MenuMetric: String, Codable, CaseIterable, Identifiable, Hashable, Sendable
         }
     }
 
-    /// Tiny caption shown above the value in the stacked style.
     var caption: String {
         switch self {
         case .cpu: return "CPU"
@@ -82,7 +81,6 @@ enum MenuMetric: String, Codable, CaseIterable, Identifiable, Hashable, Sendable
         }
     }
 
-    /// The module whose data this metric needs.
     var module: ModuleKind {
         switch self {
         case .cpu: return .cpu
@@ -112,7 +110,6 @@ struct MenuBarConfig: Codable, Equatable, Sendable {
 
 struct DiskConfig: Codable, Equatable, Sendable {
     var enabled = true
-    /// Mount path of the volume summarised in the overview / menu bar; nil = startup disk.
     var volumePath: String? = nil
 }
 
@@ -145,7 +142,6 @@ struct WeatherConfig: Codable, Equatable, Sendable {
     var location: WeatherLocation? = nil
 }
 
-/// Simple on/off for modules without extra options.
 struct ModuleToggle: Codable, Equatable, Sendable {
     var enabled: Bool
 }
@@ -179,8 +175,6 @@ struct Config: Codable, Equatable, Sendable {
     var time = TimeConfig()
     var weather = WeatherConfig()
     var alerts = AlertsConfig()
-    /// Whether System Monitor keeps its own item in the menu bar (the dashboard is also
-    /// reachable from XCast's menu and the launcher).
     var statusItem = true
 
     func isEnabled(_ kind: ModuleKind) -> Bool {
@@ -213,23 +207,18 @@ struct Config: Codable, Equatable, Sendable {
         return c
     }
 
-    /// Every module in the user's order (unknown/new ones appended).
     var orderedModules: [ModuleKind] {
         var seen = Set<ModuleKind>()
         return (order + ModuleKind.allCases).filter { seen.insert($0).inserted }
     }
 
-    /// Ordered list of modules shown as sections of the dropdown.
     var enabledModules: [ModuleKind] { orderedModules.filter { isEnabled($0) } }
 
-    /// Modules whose data must be sampled: dropdown sections plus anything the menu bar shows.
     var sampledModules: Set<ModuleKind> {
         Set(enabledModules).union(menuBar.metrics.map(\.module))
     }
 }
 
-// Tolerant decoding: a corrupt or outdated section falls back to its defaults
-// instead of wiping every setting.
 extension Config {
     init(from decoder: Decoder) throws {
         self.init()
@@ -259,7 +248,6 @@ extension Config {
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     private static let key = "monitor.config.v2"
-    /// Where the standalone menu bar app kept its settings, read once on first run.
     static let legacyDomain = "app.statline.Statline"
     private static let legacyKey = "statline.config.v2"
 
@@ -268,10 +256,10 @@ final class AppSettings: ObservableObject {
     }
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
+        if let data = PreferenceStore.standard.data(forKey: Self.key),
            let decoded = try? JSONDecoder().decode(Config.self, from: data) {
             config = decoded
-        } else if let data = UserDefaults(suiteName: Self.legacyDomain)?.data(forKey: Self.legacyKey),
+        } else if let data = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacyKey),
                   let decoded = try? JSONDecoder().decode(Config.self, from: data) {
             config = decoded
             save()
@@ -282,7 +270,7 @@ final class AppSettings: ObservableObject {
 
     private func save() {
         if let data = try? JSONEncoder().encode(config) {
-            UserDefaults.standard.set(data, forKey: Self.key)
+            PreferenceStore.standard.set(data, forKey: Self.key)
         }
     }
 

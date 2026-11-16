@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A week of focus sessions and breaks, one row per day.
 struct StatsView: View {
     @EnvironmentObject private var model: FocusModel
     @State private var weekStart = WeekMath.monday(of: Date())

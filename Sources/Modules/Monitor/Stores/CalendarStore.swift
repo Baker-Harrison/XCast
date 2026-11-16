@@ -23,7 +23,6 @@ final class CalendarStore: ObservableObject {
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
     }
 
-    /// Follows calendar changes while System Monitor is running.
     func start() {
         guard observer == nil else { return }
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess

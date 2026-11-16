@@ -251,8 +251,6 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
 }
 
 enum GIFMaker {
-    /// The standalone app ran this in a child process of itself; inside XCast it runs in-process,
-    /// on a background task so the main thread stays free.
     static func convertIsolated(video: URL, to out: URL, fps: Int, maxWidth: Int, range: CMTimeRange? = nil) async throws {
         try await Task.detached(priority: .userInitiated) {
             try await convert(video: video, to: out, fps: fps, maxWidth: maxWidth, range: range)
@@ -260,8 +258,6 @@ enum GIFMaker {
         guard FileManager.default.fileExists(atPath: out.path) else { throw CaptureError.failed("Could not create GIF") }
     }
 
-    /// Sequentially decodes the movie (no per-frame seeking) and writes a GIF on a fixed `fps` grid.
-    /// Runs of identical grid slots (static screen) collapse into a single frame with a longer delay.
     static func convert(video: URL, to out: URL, fps: Int, maxWidth: Int, range: CMTimeRange? = nil) async throws {
         let asset = AVURLAsset(url: video)
         let duration = try await asset.load(.duration)
@@ -273,7 +269,6 @@ enum GIFMaker {
 
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = r
-        // Let the (hardware) decoder scale down, so we never touch full-size frames.
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: outW,
@@ -303,7 +298,7 @@ enum GIFMaker {
                 guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
                 let t = (CMSampleBufferGetPresentationTimeStamp(sb) - r.start).seconds
                 let slot = min(totalSlots - 1, max(0, Int((t * Double(fps)).rounded())))
-                if let p = pending, slot <= p.slot { return } // several source frames in one GIF slot: keep the first
+                if let p = pending, slot <= p.slot { return }
                 if let p = pending { emit(p.image, slots: slot - p.slot) }
                 guard let img = scaledImage(pb, width: outW, height: outH) else { throw CaptureError.failed("Frame conversion failed") }
                 pending = (img, slot)

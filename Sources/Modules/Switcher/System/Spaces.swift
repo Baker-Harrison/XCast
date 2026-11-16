@@ -1,13 +1,10 @@
 import AppKit
 
-/// Snapshot of Mission Control Spaces, refreshed on demand.
 @MainActor
 enum Spaces {
     static let cid = CGSMainConnectionID()
 
-    /// All user spaces in Mission Control order, grouped by display UUID.
     private(set) static var orderedSpaceIds: [CGSSpaceID] = []
-    /// Space currently visible on each display (UUID -> space id).
     private(set) static var visibleSpaceIds: Set<CGSSpaceID> = []
     private(set) static var currentSpaceId: CGSSpaceID = 0
     private(set) static var spaceIndex: [CGSSpaceID: Int] = [:]
@@ -47,20 +44,17 @@ enum Spaces {
 
 @MainActor
 enum Screens {
-    /// Screen whose frame contains the given AX (top-left origin) rect's center.
     static func screen(forAXRect rect: CGRect) -> NSScreen? {
         let center = CGPoint(x: rect.midX, y: rect.midY)
         return NSScreen.screens.first { axFrame(of: $0).contains(center) }
     }
 
-    /// Screen frame converted to top-left-origin coordinates (AX/CG space).
     static func axFrame(of screen: NSScreen) -> CGRect {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
         let f = screen.frame
         return CGRect(x: f.minX, y: primaryHeight - f.maxY, width: f.width, height: f.height)
     }
 
-    /// Convert AX (top-left) rect to AppKit (bottom-left) rect.
     static func toAppKit(_ rect: CGRect) -> CGRect {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         return CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)

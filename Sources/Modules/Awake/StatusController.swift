@@ -11,7 +11,6 @@ final class StatusController: NSObject, NSMenuDelegate {
         refresh()
     }
 
-    /// The "Keep Awake" submenu for XCast's own menu bar menu.
     func makeEmbeddedMenuItem() -> NSMenuItem {
         let sub = NSMenu()
         sub.delegate = self
@@ -26,10 +25,6 @@ final class StatusController: NSObject, NSMenuDelegate {
         XCastHost.setMenuBarStatus("awake", nil)
     }
 
-    // MARK: Status
-
-    /// Keep Awake has no icon of its own: while a session runs, XCast's menu bar item shows a
-    /// bolt (and the time left, if wanted).
     func refresh() {
         guard let s = sessions.session else {
             XCastHost.setMenuBarStatus("awake", nil)
@@ -49,8 +44,6 @@ final class StatusController: NSObject, NSMenuDelegate {
         if case .trigger(let id, _) = s.kind { TriggerEngine.shared.userEndedTriggerSession(id) }
         sessions.end(reason: "You ended the session.", notify: false)
     }
-
-    // MARK: Menu construction
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -149,8 +142,6 @@ final class StatusController: NSObject, NSMenuDelegate {
         return m
     }
 
-    // MARK: Menu helpers
-
     private func header(_ m: NSMenu, _ title: String, symbol: String) {
         let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         i.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
@@ -183,8 +174,6 @@ final class StatusController: NSObject, NSMenuDelegate {
         if let symbol { i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
         m.addItem(i)
     }
-
-    // MARK: Actions
 
     @objc private func startDefault() { sessions.startDefault() }
     @objc private func startIndefinite() { sessions.start(.indefinite) }

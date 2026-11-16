@@ -57,9 +57,9 @@ final class PinWindow: NSPanel {
     override func keyDown(with e: NSEvent) {
         switch e.keyCode {
         case 53: closePin()
-        case 24: zoomBy(1.15) // =
-        case 27: zoomBy(1 / 1.15) // -
-        case 29: setZoom(1) // 0
+        case 24: zoomBy(1.15)
+        case 27: zoomBy(1 / 1.15)
+        case 29: setZoom(1)
         default:
             if e.modifierFlags.contains(.command), e.charactersIgnoringModifiers == "c" { copyImage() }
             else if e.modifierFlags.contains(.command), e.charactersIgnoringModifiers == "w" { closePin() }
@@ -143,14 +143,13 @@ final class PinView: NSView {
         addSubview(closeButton)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     @objc func closeTapped() { pin.closePin() }
 
     override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    // Image is shown via layer contents (GPU-scaled); nothing is drawn on the CPU, even while zooming.
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.borderWidth = hover ? 2 : 0 }
 
@@ -186,6 +185,6 @@ final class ClosureMenuItem: NSMenuItem {
         super.init(title: title, action: #selector(run), keyEquivalent: key)
         target = self
     }
-    required init(coder: NSCoder) { fatalError() }
+    required init(coder: NSCoder) { closure = {}; super.init(coder: coder) }
     @objc private func run() { closure() }
 }

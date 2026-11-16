@@ -1,6 +1,6 @@
+import XCastKit
 import AppKit
 
-/// Owns the switcher state machine: triggering, cycling, searching, focusing and window actions.
 @MainActor
 final class Switcher {
     static let shared = Switcher()
@@ -16,7 +16,7 @@ final class Switcher {
     private var screen: NSScreen?
     private var showWork: DispatchWorkItem?
     private var uiVisible = false
-    private var search: String? // nil = not searching
+    private var search: String?
     private var consumedKeyUps = Set<UInt16>()
     private var outsideClickMonitor: Any?
     private var fromGesture = false
@@ -58,9 +58,6 @@ final class Switcher {
         }
     }
 
-    // MARK: Keyboard
-
-    /// Returns true when the event should be swallowed.
     func handle(_ key: TapKey) -> Bool {
         let type = key.type
         let keyCode = key.keyCode
@@ -86,7 +83,6 @@ final class Switcher {
 
     private static func normalize(_ flags: NSEvent.ModifierFlags, keyCode: UInt16) -> NSEvent.ModifierFlags {
         var f = flags.intersection(KeyCombo.relevantModifiers)
-        // Arrow/function keys carry the fn flag implicitly.
         if KeyCombo.specialKeys[Int(keyCode)] != nil && keyCode != KeyCode.tab && keyCode != KeyCode.space && keyCode != KeyCode.escape { f.remove(.function) }
         return f
     }
@@ -116,13 +112,11 @@ final class Switcher {
         let extra = holdReleased ? f : f.subtracting(sc.holdFlags)
         let prevFlags = prefs.previousFlags
 
-        // Cycling with the shortcut's own key (with or without the "previous" modifier).
         if keyCode == sc.nextKey.keyCode && sc.nextKey.isSet {
             let rest = extra.subtracting(sc.nextKey.flags)
             if !prevFlags.isEmpty && rest == prevFlags { cycle(-1) } else { cycle(1) }
             return true
         }
-        // Another shortcut's key: switch to that shortcut's window list.
         for (i, other) in prefs.shortcuts.enumerated() where i != shortcutIndex && other.enabled && other.nextKey.keyCode == keyCode {
             if f == other.holdFlags.union(other.nextKey.flags) {
                 start(shortcutIndex: i, reverse: false)
@@ -201,8 +195,6 @@ final class Switcher {
         }
     }
 
-    // MARK: Lifecycle
-
     func start(shortcutIndex: Int, reverse: Bool, viaGesture: Bool = false) {
         let wasActive = isActive
         self.shortcutIndex = shortcutIndex
@@ -254,7 +246,6 @@ final class Switcher {
         updatePreview()
     }
 
-    /// What the panel currently displays; lets model updates that don't change anything visible skip a rebuild.
     private var renderedSignature: [Int] = []
 
     private func signature() -> [Int] {
@@ -277,7 +268,6 @@ final class Switcher {
 
     private func captureThumbnails() {
         guard prefs.style == .thumbnails || prefs.previewSelectedWindow else { return }
-        // Capture at the size the grid draws (the live preview streams full-size frames separately).
         let s = screen ?? NSScreen.main
         let vf = s?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let size: SwitcherSize = prefs.style == .thumbnails && prefs.size != .auto ? prefs.size : .large
@@ -342,8 +332,6 @@ final class Switcher {
         }
     }
 
-    // MARK: Selection
-
     private func cycle(_ step: Int) {
         guard !items.isEmpty else { return }
         select(((selected + step) % items.count + items.count) % items.count)
@@ -385,8 +373,6 @@ final class Switcher {
         }
     }
 
-    // MARK: Search
-
     private func applySearch() {
         let currentId = items.indices.contains(selected) ? items[selected].id : nil
         if let q = search, !q.isEmpty {
@@ -404,7 +390,6 @@ final class Switcher {
         updatePreview()
     }
 
-    /// Simple fuzzy matcher: subsequence match, rewarding contiguous runs and word starts.
     nonisolated static func fuzzyScore(_ query: String, _ text: String) -> Int {
         let q = Array(query.lowercased().filter { !$0.isWhitespace })
         let t = Array(text.lowercased())
@@ -422,8 +407,6 @@ final class Switcher {
         }
         return qi == q.count ? score : 0
     }
-
-    // MARK: Model updates
 
     private func modelChanged() {
         guard isActive else { return }
@@ -455,8 +438,6 @@ final class Switcher {
         outsideClickMonitor = nil
     }
 
-    // MARK: Gestures
-
     func gestureBegan(forward: Bool) {
         if isActive { cycle(forward ? 1 : -1); return }
         start(shortcutIndex: 0, reverse: !forward, viaGesture: true)
@@ -473,7 +454,6 @@ final class Switcher {
         if shortcut.releaseAction == .focusSelected { focusSelected() } else { holdReleased = true }
     }
 
-    /// Opens the switcher from the menu bar ("Show" item): stays open until a choice is made.
     func showFromMenu() {
         start(shortcutIndex: 0, reverse: false)
         holdReleased = true

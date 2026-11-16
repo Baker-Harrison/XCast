@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import XCastKit
 
-/// Persisted set of dashboard sections the user has expanded.
 @MainActor
 final class DashboardState: ObservableObject {
     static let shared = DashboardState()
@@ -10,12 +9,12 @@ final class DashboardState: ObservableObject {
     private static let legacyKey = "statline.dashboard.expanded"
 
     @Published var expanded: Set<ModuleKind> {
-        didSet { UserDefaults.standard.set(expanded.map(\.rawValue), forKey: Self.key) }
+        didSet { PreferenceStore.standard.set(expanded.map(\.rawValue), forKey: Self.key) }
     }
 
     init() {
-        let stored = UserDefaults.standard.stringArray(forKey: Self.key)
-            ?? UserDefaults(suiteName: AppSettings.legacyDomain)?.stringArray(forKey: Self.legacyKey)
+        let stored = PreferenceStore.standard.stringArray(forKey: Self.key)
+            ?? PreferenceStore.suite(named: AppSettings.legacyDomain)?.stringArray(forKey: Self.legacyKey)
             ?? []
         expanded = Set(stored.compactMap(ModuleKind.init(rawValue:)))
     }
@@ -41,13 +40,9 @@ extension EnvironmentValues {
     }
 }
 
-/// One dashboard line: icon, name, an optional bar (or quiet middle text), and one value.
-/// Every category uses this same layout so the panel reads like a simple list.
-/// Clicking the line reveals its details underneath.
 struct MetricRow<Details: View>: View {
     let kind: ModuleKind
     var title: String? = nil
-    /// 0...1 fills a bar; nil shows `middle` text instead.
     var fraction: Double? = nil
     var middle: String? = nil
     let value: String
@@ -167,7 +162,6 @@ enum RowStatus: Equatable {
     }
 }
 
-/// Coloured dot + label + value, for breakdowns.
 struct LegendItem: View {
     let color: Color
     let label: String
@@ -184,7 +178,6 @@ struct LegendItem: View {
     }
 }
 
-/// Key/value line used inside expanded details.
 struct Row: View {
     let label: String
     let value: String
@@ -220,7 +213,6 @@ struct CopyButton: View {
     }
 }
 
-/// Small caption for a group inside expanded details.
 struct GroupLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -244,7 +236,6 @@ struct ProcessIcon: View {
     }
 }
 
-/// Dense process list (one 11pt line per process). Right-click to quit.
 struct CompactProcesses: View {
     let rows: [ProcessRow]
     let metric: (ProcessRow) -> String
@@ -279,7 +270,6 @@ enum AppActions {
         }
     }
 
-    /// Opens System Monitor's page in XCast Settings.
     static func openSettings() {
         DashboardPresenter.shared?.closeAll()
         XCastHost.openSettings("monitor")

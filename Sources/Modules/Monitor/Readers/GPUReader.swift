@@ -3,7 +3,7 @@ import IOKit
 
 struct GPUSample: Equatable, Sendable {
     var name = "GPU"
-    var utilization: Double = 0       // 0...1
+    var utilization: Double = 0
     var renderer: Double? = nil
     var tiler: Double? = nil
     var memoryUsed: UInt64? = nil

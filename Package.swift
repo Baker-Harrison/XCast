@@ -11,18 +11,14 @@ let package = Package(
         .library(name: "XCastCore", targets: ["XCastCore"])
     ],
     targets: [
-        // Platform-independent logic: fuzzy search, calculator, unit conversion,
-        // clipboard history, snippets, script command parsing, window geometry...
         .target(
             name: "XCastCore",
             path: "Sources/XCastCore"
         ),
-        // Shared by the app and its modules: the module protocol and global hotkeys.
         .target(
             name: "XCastKit",
             path: "Sources/XCastKit"
         ),
-        // Modules. Each one used to be a standalone app.
         .target(
             name: "AwakeKit",
             dependencies: ["XCastKit"],
@@ -94,7 +90,6 @@ let package = Package(
             dependencies: ["XCastKit"],
             path: "Sources/Modules/PDFLibrary"
         ),
-        // The macOS app (AppKit + SwiftUI).
         .executableTarget(
             name: "XCast",
             dependencies: [
@@ -102,6 +97,10 @@ let package = Package(
                 "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit"
             ],
             path: "Sources/XCast"
+        ),
+        .testTarget(
+            name: "ArchitectureTests",
+            path: "Tests/ArchitectureTests"
         ),
         .testTarget(
             name: "XCastTests",
@@ -130,7 +129,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CaptureKitTests",
-            dependencies: ["CaptureKit"],
+            dependencies: ["CaptureKit", "XCastKit"],
             path: "Tests/CaptureKitTests"
         ),
         .testTarget(
@@ -150,7 +149,7 @@ let package = Package(
         ),
         .testTarget(
             name: "FocusKitTests",
-            dependencies: ["FocusKit"],
+            dependencies: ["FocusKit", "XCastKit"],
             path: "Tests/FocusKitTests"
         )
     ],

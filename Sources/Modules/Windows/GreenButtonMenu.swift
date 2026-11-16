@@ -98,7 +98,7 @@ final class GreenButtonMenu {
         var win: CFTypeRef?
         AXUIElementCopyAttributeValue(e, kAXWindowAttribute as CFString, &win)
         var pid: pid_t = 0; AXUIElementGetPid(e, &pid)
-        pendingWindow = win.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ManagedWindow(element: $0 as! AXUIElement, pid: pid) : nil }
+        pendingWindow = CFCast.element(win).map { ManagedWindow(element: $0, pid: pid) }
         hoverButtonFrame = ManagedWindow(element: e, pid: pid).frame
         timer?.invalidate()
         timer = MainThread.once(after: max(0, st.greenButtonDelay - Self.restDelay)) { [weak self] in self?.present() }

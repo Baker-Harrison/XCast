@@ -1,6 +1,5 @@
 import AppKit
 
-/// Click-through, borderless window used for the snap preview and activation-area highlights.
 final class OverlayWindow: NSPanel {
     init(frame: CGRect) {
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -15,7 +14,6 @@ final class OverlayWindow: NSPanel {
     override var canBecomeKey: Bool { false }
 }
 
-/// Draws the faint activation rectangles on one screen plus the target-area preview.
 final class SnapOverlayView: NSView {
     var activationRects: [(rect: CGRect, active: Bool)] = [] { didSet { needsDisplay = true } }
     var targetRect: CGRect? { didSet { needsDisplay = true } }

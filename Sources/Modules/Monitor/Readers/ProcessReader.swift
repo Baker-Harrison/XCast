@@ -5,13 +5,11 @@ import Darwin
 struct ProcessRow: Identifiable, Equatable, Sendable {
     let pid: pid_t
     let name: String
-    let cpu: Double        // percent of one core (may exceed 100)
-    let memory: UInt64     // bytes
+    let cpu: Double
+    let memory: UInt64
     var id: pid_t { pid }
 }
 
-/// Samples every process. Processes we own are measured precisely via
-/// proc_pid_rusage; others (root / system daemons) come from `ps`.
 final class ProcessReader {
     private var previousTimes: [pid_t: UInt64] = [:]
     private var previousStamp: UInt64 = 0
@@ -31,7 +29,6 @@ final class ProcessReader {
         var rows: [pid_t: ProcessRow] = [:]
         var nextTimes: [pid_t: UInt64] = [:]
 
-        // 1. Everything visible to ps.
         if let out = Shell.run("/bin/ps", ["-Aceo", "pid=,pcpu=,rss=,comm="], timeout: 3) {
             for line in out.split(separator: "\n") {
                 let parts = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
@@ -42,7 +39,6 @@ final class ProcessReader {
             }
         }
 
-        // 2. Refine with precise numbers where we're allowed.
         for (pid, row) in rows {
             var info = rusage_info_v4()
             let ok = withUnsafeMutablePointer(to: &info) { ptr in
@@ -72,7 +68,6 @@ final class ProcessReader {
         var name = fallback
         if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 {
             let path = String(nulTerminated: buf)
-            // Prefer the app bundle name for main app executables.
             if let range = path.range(of: ".app/Contents/MacOS/") {
                 let bundle = path[..<range.lowerBound]
                 let appName = (String(bundle) as NSString).lastPathComponent

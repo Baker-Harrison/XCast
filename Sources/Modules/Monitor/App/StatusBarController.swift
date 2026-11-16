@@ -2,11 +2,8 @@ import AppKit
 import SwiftUI
 import XCastKit
 
-/// The dashboard in a small floating panel under the menu bar, opened from XCast's menu or
-/// the launcher.
 @MainActor
 final class DashboardPanel: NSObject, NSWindowDelegate {
-    /// How long a closed dashboard keeps its view tree before it is released.
     static let teardownDelay: TimeInterval = 30
 
     private final class Panel: NSPanel {
@@ -34,7 +31,6 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
         self.panel = panel
         if panel.contentViewController == nil {
             let controller = NSHostingController(rootView: makeContent())
-            // Unlike a popover, a window follows the content's own size limits.
             controller.sizingOptions = [.standardBounds]
             panel.contentViewController = controller
         }
@@ -58,7 +54,6 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
         scheduleTeardown()
     }
 
-    /// Closes the panel and releases it now.
     func remove() {
         teardown?.cancel()
         teardown = nil
@@ -85,7 +80,6 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
         return panel
     }
 
-    // Behaves like the menu bar dropdown: clicking elsewhere closes it.
     func windowDidResignKey(_ notification: Notification) { close() }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -93,7 +87,6 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
         return false
     }
 
-    /// Expanding a row grows the panel downwards, like the dropdown.
     func windowDidResize(_ notification: Notification) {
         guard let panel, let topLeft else { return }
         if panel.frame.origin.x != topLeft.x || panel.frame.maxY != topLeft.y { panel.setFrameTopLeftPoint(topLeft) }
@@ -117,7 +110,6 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
     }
 }
 
-/// Owns System Monitor's stats in XCast's menu bar item (when they're on) and the dashboard panel.
 @MainActor
 final class DashboardPresenter {
     static weak var shared: DashboardPresenter?
@@ -136,7 +128,6 @@ final class DashboardPresenter {
         labelShown = visible
         if visible {
             MenuBarRenderer.shared.attach()
-            // Fill the label now instead of on the next timer tick.
             Monitor.shared.labelBecameVisible()
         } else {
             MenuBarRenderer.shared.detach()

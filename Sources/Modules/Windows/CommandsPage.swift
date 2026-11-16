@@ -1,8 +1,6 @@
 import SwiftUI
 import XCastKit
 
-// Commands page: master list on the left, detail cards on the right.
-
 private let cellPitch: CGFloat = 13
 private let cellSize: CGFloat = 11
 private let targetBlue = Color(red: 0.2, green: 0.5, blue: 0.98)
@@ -25,7 +23,6 @@ struct CommandsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            // Left column
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -48,7 +45,6 @@ struct CommandsView: View {
             .frame(width: 220).background(Theme.listBackground)
             Rectangle().fill(Theme.divider.opacity(0.5)).frame(width: 1)
 
-            // Right column
             VStack(spacing: 0) {
                 HStack {
                     if let (a, i) = find(selection), binding(a).wrappedValue[i].kind == .custom, renaming {
@@ -115,8 +111,6 @@ struct SectionHeader: View {
     }
 }
 
-// MARK: - List rows
-
 struct CommandListRow: View {
     @Binding var cmd: Command
     let axis: Axis
@@ -165,13 +159,11 @@ struct RemoveGlyph: View {
     }
 }
 
-/// The small rounded-square glyphs shown on a row: green-button menu (window dot) and menu bar (lines).
 struct VisGlyph: View {
     enum Kind { case green, menuBar }
     let kind: Kind, on: Bool, selected: Bool
     @State private var over = false
     var body: some View {
-        // Light grey while the row is hovered; the glyph itself lights up (green / blue) under the pointer.
         let tint: Color = selected ? .white : (on ? (over ? (kind == .green ? Theme.green : Theme.blue) : Color(white: 0.72)) : (over ? Theme.blue : Color(white: 0.45)))
         ZStack {
             RoundedRectangle(cornerRadius: 4.5).fill(tint.opacity(selected && !on ? 0.5 : 1)).frame(width: 16, height: 16)
@@ -226,8 +218,6 @@ struct MiniIcon: View {
         }
     }
 }
-
-// MARK: - Detail
 
 struct DetailCard<Content: View>: View {
     let title: String
@@ -295,8 +285,6 @@ struct CommandDetail: View {
     }
 }
 
-// MARK: - Grids
-
 private func reduced(_ n: Int, _ d: Int) -> String {
     func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
     let g = max(gcd(n, d), 1)
@@ -308,7 +296,6 @@ private func reduced(_ n: Int, _ d: Int) -> String {
     return String("\(a)").map { sup[String($0)] ?? "" }.joined() + "⁄" + String("\(b)").map { sub[String($0)] ?? "" }.joined()
 }
 
-/// Drag a rectangle over the grid to define the intended window frame; fractions of width/height are labelled.
 struct TargetGrid: View {
     @Binding var segments: [GridRect]
     let axis: Axis
@@ -361,7 +348,6 @@ struct FractionBadge: View {
     }
 }
 
-/// Dotted grid of drag activation cells; other commands' areas show as grey capsules, this command's as blue.
 struct ActivationGrid: View {
     @Binding var segments: [GridRect]
     let axis: Axis
@@ -401,8 +387,6 @@ struct ActivationGrid: View {
         }.onEnded { _ in painting = nil })
     }
 }
-
-// MARK: - Shortcut pill
 
 struct ShortcutPill: View {
     @Binding var shortcut: Shortcut?

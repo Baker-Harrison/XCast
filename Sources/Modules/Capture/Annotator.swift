@@ -24,7 +24,6 @@ struct EditorState: Equatable {
     var crop: CGRect?
 }
 
-
 final class CanvasView: NSView, NSTextFieldDelegate {
     let renderer: AnnotationRenderer
     let model: EditorModel
@@ -73,7 +72,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             self.needsDisplay = true
         }.store(in: &cancellables)
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -100,7 +99,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         pushUndo()
         f(&state.annotations[i])
     }
-
 
     func pushUndo() {
         undoStack.append(state)
@@ -132,7 +130,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         savedBackground = model.bg
     }
 
-
     private func updateTransform() {
         let doc = model.tool == .crop ? renderer.imageRect : BackgroundRenderer.documentRect(content: contentRect, bg: model.bg)
         let margin: CGFloat = 24
@@ -150,7 +147,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     private func toView(_ p: CGPoint) -> CGPoint {
         CGPoint(x: p.x * viewScale + viewOffset.x, y: p.y * viewScale + viewOffset.y)
     }
-
 
     private let bgLayer = CALayer()
     private let shadowLayer = CALayer()
@@ -254,7 +250,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
             }
         }
     }
-
 
     private var liveIndex: Int? {
         let i: Int?
@@ -381,7 +376,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         ctx.strokeEllipse(in: r)
     }
 
-
     override func mouseDown(with e: NSEvent) {
         window?.makeFirstResponder(self)
         let p = toImage(convert(e.locationInWindow, from: nil))
@@ -500,7 +494,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         return CGPoint(x: s.x + (dx < 0 ? -m : m), y: s.y + (dy < 0 ? -m : m))
     }
 
-
     func applyCrop() {
         guard let c = pendingCrop else { return }
         pushUndo()
@@ -516,7 +509,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         pendingCrop = renderer.imageRect
         needsDisplay = true
     }
-
 
     private func beginText(at p: CGPoint, editing index: Int?) {
         commitText()
@@ -571,7 +563,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         return false
     }
 
-
     override func keyDown(with e: NSEvent) {
         let chars = e.charactersIgnoringModifiers?.lowercased() ?? ""
         switch e.keyCode {
@@ -603,7 +594,6 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         }
     }
 
-
     func renderFinal() -> CGImage? {
         commitText()
         let content = contentRect
@@ -632,7 +622,7 @@ final class CanvasOverlay: NSView {
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
     }
-    required init?(coder: NSCoder) { fatalError() }
+    required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

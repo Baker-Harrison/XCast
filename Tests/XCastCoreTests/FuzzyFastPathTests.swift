@@ -1,7 +1,6 @@
 import XCTest
 @testable import XCastCore
 
-/// The ASCII fast path must rank exactly like the Character path it replaces.
 @MainActor
 final class FuzzyFastPathTests: XCTestCase {
     func testASCIIWordStartsMatchCharacterRules() {

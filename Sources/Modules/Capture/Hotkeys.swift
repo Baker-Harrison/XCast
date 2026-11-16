@@ -46,7 +46,6 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Sendable {
         case .recordGIF: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_6), carbonModifiers: co)
         case .captureWindow: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_W), carbonModifiers: co)
         case .capturePrevious: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_P), carbonModifiers: co)
-        // ⌃⌥T and ⌃⌥D belong to Window Snapping, so these two add ⇧.
         case .selfTimer: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_T), carbonModifiers: co | UInt32(shiftKey))
         case .scrolling: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_S), carbonModifiers: co)
         case .ocr: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_O), carbonModifiers: co)
@@ -57,7 +56,6 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Key names that follow the current keyboard layout (the shortcut list and keystroke overlay use them).
 enum Hotkey: Sendable {
     static func keyName(_ code: UInt32) -> String {
         let special: [Int: String] = [
@@ -112,19 +110,16 @@ extension HotKeyCombo {
     var display: String { modifierString + Hotkey.keyName(keyCode) }
 }
 
-/// How the standalone app stored a shortcut ({keyCode, modifiers}); read once when migrating.
 private struct LegacyHotkey: Codable {
     var keyCode: UInt32
     var modifiers: UInt32
 }
 
-/// Capture's global shortcuts, registered through XCast's shared `HotKey` handler.
 @MainActor
 final class HotkeyManager {
     static let shared = HotkeyManager()
     var handler: ((HotkeyAction) -> Void)?
     var onChange: (() -> Void)?
-    /// False while the module is stopped: nothing gets registered.
     var isActive = false
 
     private var registered: [HotKey] = []
@@ -132,7 +127,7 @@ final class HotkeyManager {
     private func key(_ a: HotkeyAction) -> String { "capture.hotkey.\(a.rawValue)" }
 
     func hotkey(for a: HotkeyAction) -> HotKeyCombo? {
-        if let data = UserDefaults.standard.data(forKey: key(a)) {
+        if let data = PreferenceStore.standard.data(forKey: key(a)) {
             if data.isEmpty { return nil }
             if let combo = try? JSONDecoder().decode(HotKeyCombo.self, from: data) { return combo }
             if let old = try? JSONDecoder().decode(LegacyHotkey.self, from: data) {
@@ -144,16 +139,16 @@ final class HotkeyManager {
 
     func set(_ hk: HotKeyCombo?, for a: HotkeyAction) {
         if let hk, let data = try? JSONEncoder().encode(hk) {
-            UserDefaults.standard.set(data, forKey: key(a))
+            PreferenceStore.standard.set(data, forKey: key(a))
         } else {
-            UserDefaults.standard.set(Data(), forKey: key(a))
+            PreferenceStore.standard.set(Data(), forKey: key(a))
         }
         reload()
         onChange?()
     }
 
     func reset(_ a: HotkeyAction) {
-        UserDefaults.standard.removeObject(forKey: key(a))
+        PreferenceStore.standard.removeObject(forKey: key(a))
         reload()
         onChange?()
     }
@@ -173,7 +168,6 @@ final class HotkeyManager {
         }
     }
 
-    /// Dropping a `HotKey` unregisters it.
     func unregisterAll() {
         registered.removeAll()
     }

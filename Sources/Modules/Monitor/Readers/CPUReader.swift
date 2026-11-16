@@ -30,10 +30,8 @@ enum ChipInfo {
 }
 
 final class CPUReader {
-    /// Flat ticks: user, system, idle, nice per core. Swapped each sample so nothing is copied.
     private var previousFlat: [UInt32] = []
     private var currentFlat: [UInt32] = []
-    /// `kern.boottime` doesn't change. Cached so the steady-state read skips that sysctl.
     private let bootTime: Double
     let coreKinds: [CoreKind]
     let modelName: String
@@ -45,7 +43,6 @@ final class CPUReader {
         let p = Int(Sysctl.int("hw.perflevel0.logicalcpu") ?? 0)
         let e = Int(Sysctl.int("hw.perflevel1.logicalcpu") ?? 0)
         if p > 0, e > 0, p + e == logical {
-            // Apple Silicon enumerates the efficiency cluster first.
             coreKinds = Array(repeating: .efficiency, count: e) + Array(repeating: .performance, count: p)
         } else {
             coreKinds = Array(repeating: .unknown, count: logical)

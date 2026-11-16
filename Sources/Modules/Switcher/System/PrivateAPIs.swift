@@ -2,10 +2,6 @@ import AppKit
 import ApplicationServices
 import Carbon
 
-// Private APIs used by window switchers on macOS. Everything that is not guaranteed to be
-// exported by a public framework is resolved lazily via dlsym so a missing symbol degrades
-// gracefully instead of crashing at launch.
-
 typealias CGSConnectionID = UInt32
 typealias CGSSpaceID = UInt64
 
@@ -32,17 +28,13 @@ func CGSSetSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGError
 @_silgen_name("CGSIsSymbolicHotKeyEnabled")
 func CGSIsSymbolicHotKeyEnabled(_ hotKey: Int32) -> Bool
 
-/// Spaces mask: current + others + user spaces.
 let kCGSAllSpacesMask: Int32 = 0x7
 
-/// macOS "symbolic hotkeys" we may need to disable so the system switcher doesn't eat our shortcut.
 enum SymbolicHotKey: Int32, CaseIterable, Sendable {
     case commandTab = 1
     case commandShiftTab = 2
     case commandKeyAboveTab = 6
 }
-
-// MARK: - dlsym-resolved functions
 
 private let skyLightPath = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
 private let hiServicesPath = "/System/Library/Frameworks/ApplicationServices.framework/Frameworks/HIServices.framework/HIServices"
@@ -72,8 +64,6 @@ enum PrivateAPI {
         return fn(pid, &psn) == noErr ? psn : nil
     }
 
-    /// Brings a specific window of a process to the front, switching Space if needed.
-    /// Returns false if the private API isn't available.
     @discardableResult
     static func focus(pid: pid_t, windowId: CGWindowID) -> Bool {
         guard var psn = psn(for: pid), let setFront = slpsSetFrontProcessWithOptions else { return false }
@@ -83,8 +73,6 @@ enum PrivateAPI {
         return true
     }
 
-    /// Synthesizes the window-server events that make a window the key window.
-    /// Based on the technique documented by the yabai / Hammerspoon / AltTab projects.
     private static func makeKeyWindow(_ psn: inout ProcessSerialNumberRaw, _ wid: CGWindowID) {
         guard let post = slpsPostEventRecordTo else { return }
         var bytes = [UInt8](repeating: 0, count: 0xf8)
@@ -103,8 +91,6 @@ enum PrivateAPI {
 
     static var canCreateRemoteTokens: Bool { axCreateWithRemoteToken != nil }
 
-    /// Creates an AXUIElement for a given element id inside a process. Used to discover windows
-    /// living on other Spaces, which kAXWindowsAttribute doesn't return.
     static func axElement(pid: pid_t, elementId: UInt64) -> AXUIElement? {
         guard let create = axCreateWithRemoteToken else { return nil }
         var data = Data(count: 20)

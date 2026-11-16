@@ -65,7 +65,6 @@ struct KeyCombo: Codable, Hashable, Sendable {
         return "#\(keyCode)"
     }
 
-    /// Translates a virtual key code using the current keyboard layout.
     static func character(for keyCode: UInt16) -> String? {
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
               let ptr = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }

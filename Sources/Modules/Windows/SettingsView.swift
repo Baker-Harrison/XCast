@@ -2,7 +2,6 @@ import SwiftUI
 import AppKit
 import XCastKit
 
-/// Window Snapping's page in XCast Settings.
 struct WindowsSettingsView: View {
     var body: some View {
         SettingsTabs([

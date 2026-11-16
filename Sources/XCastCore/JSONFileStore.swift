@@ -1,7 +1,6 @@
 import Foundation
 import Synchronization
 
-/// Minimal JSON persistence for Codable values.
 public struct JSONFileStore: Sendable {
     public let directory: URL
 
@@ -9,7 +8,6 @@ public struct JSONFileStore: Sendable {
         self.directory = directory
     }
 
-    /// `~/Library/Application Support/XCast` (created on demand).
     public static var applicationSupport: JSONFileStore {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
@@ -27,15 +25,11 @@ public struct JSONFileStore: Sendable {
         return try? decoder.decode(type, from: data)
     }
 
-    /// Saves off the calling thread. Saves of the same file within a moment of each other collapse
-    /// into one write of the latest value (editing a snippet writes once, not once per keystroke).
-    /// `JSONFileStore.flushPendingWrites()` writes anything still queued.
     public func saveInBackground<T: Encodable & Sendable>(_ value: T, to name: String) {
         let store = self
         BackgroundWriter.shared.enqueue(url(for: name)) { store.save(value, to: name) }
     }
 
-    /// Writes every queued background save now. Call before quitting.
     public static func flushPendingWrites() {
         BackgroundWriter.shared.flush()
     }

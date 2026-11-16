@@ -5,7 +5,6 @@ final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
-/// The floating, non-activating switcher window.
 @MainActor
 final class SwitcherPanel: NSPanel {
     private let effect = NSVisualEffectView()
@@ -82,7 +81,6 @@ final class SwitcherPanel: NSPanel {
         }
     }
 
-    /// Rebuilds all item views and resizes/positions the panel on `screen`.
     func reload(windows: [Window], selected: Int, screen: NSScreen, search: String?, hint: String?) {
         let prefs = Preferences.shared.s
         applyTheme(prefs.theme)
@@ -97,7 +95,6 @@ final class SwitcherPanel: NSPanel {
         var metrics = LayoutMetrics.make(style: prefs.style, size: prefs.size, screen: vf)
         var layout = computeLayout(windows, metrics, maxWidth: maxW - outer * 2, gap: gap, showTitles: prefs.appIconsShowTitles)
         if prefs.size == .auto {
-            // Auto: larger previews with few windows, more at once with many.
             for candidate in [SwitcherSize.large, .medium, .small] {
                 let m = LayoutMetrics.make(style: prefs.style, size: candidate, screen: vf)
                 let l = computeLayout(windows, m, maxWidth: maxW - outer * 2, gap: gap, showTitles: prefs.appIconsShowTitles)
@@ -127,7 +124,6 @@ final class SwitcherPanel: NSPanel {
         let panelSize = NSSize(width: contentW + outer * 2, height: visibleH + outer * 2 + headerH + footerH)
 
         grid.frame = NSRect(x: 0, y: 0, width: contentW, height: contentH)
-        // Center rows horizontally within the content width.
         for row in rows {
             guard let first = row.first, let last = row.last else { continue }
             let rowW = itemViews[last].frame.maxX - itemViews[first].frame.minX
@@ -193,8 +189,6 @@ final class SwitcherPanel: NSPanel {
         grid.scrollToVisible(itemViews[index].frame.insetBy(dx: 0, dy: -6))
     }
 
-    // MARK: Keyboard grid navigation
-
     func index(from current: Int, direction: Direction) -> Int {
         guard !itemViews.isEmpty else { return 0 }
         guard let r = rows.firstIndex(where: { $0.contains(current) }) else { return 0 }
@@ -211,12 +205,10 @@ final class SwitcherPanel: NSPanel {
 
     enum Direction { case up, down }
 
-    // MARK: Mouse
-
     override func mouseMoved(with event: NSEvent) {
         let p = NSEvent.mouseLocation
         defer { lastMouse = p }
-        guard let last = lastMouse, last != p else { return } // ignore synthetic moves right after showing
+        guard let last = lastMouse, last != p else { return }
         let local = grid.convert(event.locationInWindow, from: nil)
         let idx = itemViews.first { $0.frame.contains(local) }?.index
         if idx != hoveredIndex {
@@ -237,7 +229,6 @@ final class SwitcherPanel: NSPanel {
     func resetMouseTracking() { lastMouse = NSEvent.mouseLocation }
 }
 
-/// Shows a big preview of the selected window at its real position.
 @MainActor
 final class PreviewPanel: NSPanel {
     private let imageLayer = CALayer()
@@ -267,7 +258,6 @@ final class PreviewPanel: NSPanel {
     private var hasLiveFrame = false
     private var fadeIn = true
 
-    /// Positions the overlay over `w`. Shows its cached thumbnail until live frames arrive.
     func show(_ w: Window, fadeIn: Bool) {
         guard !w.isWindowless, !w.isMinimized, !w.app.isHidden, w.isOnVisibleSpace, w.frame.width > 0 else { hide(); return }
         self.fadeIn = fadeIn
@@ -285,7 +275,6 @@ final class PreviewPanel: NSPanel {
         if hasLiveFrame || w.thumbnail != nil { reveal() } else { orderOut(nil) }
     }
 
-    /// Displays a live frame (zero-copy IOSurface) if it belongs to the window currently previewed.
     func showLiveFrame(_ surface: IOSurface, windowId wid: CGWindowID) {
         guard wid == windowId else { return }
         hasLiveFrame = true

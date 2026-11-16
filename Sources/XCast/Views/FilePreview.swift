@@ -2,8 +2,6 @@ import AppKit
 import QuickLookThumbnailing
 import SwiftUI
 
-/// Thumbnails of file contents from Quick Look (images, GIFs, movies, PDFs…), made off the main
-/// thread and cached, so lists of captures show the actual pictures.
 @MainActor
 enum FilePreviewCache {
     private static let cache: NSCache<NSString, NSImage> = {
@@ -34,10 +32,8 @@ enum FilePreviewCache {
     }
 }
 
-/// Shows a file's thumbnail, with a neutral placeholder until it's ready.
 struct FilePreviewView: View {
     let path: String
-    /// Largest side, in points.
     var size: CGFloat
     var cornerRadius: CGFloat = 4
     @State private var loadedImage: NSImage?

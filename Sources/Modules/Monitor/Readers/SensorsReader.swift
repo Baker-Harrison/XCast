@@ -37,7 +37,6 @@ final class SensorsReader {
     private var temperatureKeys: [String]?
     private var buffer = [hid_sensor_t](repeating: hid_sensor_t(), count: 256)
 
-    /// Well-known SMC keys (mostly Intel Macs) with friendly names.
     private static let knownTemps: [String: String] = [
         "TC0P": "CPU Proximity", "TC0D": "CPU Die", "TC0E": "CPU Die (PECI)", "TC0F": "CPU Die (Filtered)",
         "TCAD": "CPU Package", "TCXC": "CPU PECI", "TC1C": "CPU Core 1", "TC2C": "CPU Core 2",
@@ -54,11 +53,8 @@ final class SensorsReader {
         ("PCPG", "GPU"), ("PG0R", "GPU Rail"), ("PMVC", "Memory"),
     ]
 
-    /// `.summary` reads just what the headline numbers need (CPU/GPU/SSD/battery temps,
-    /// fan speed, system power). `.full` reads every sensor for the Sensors page.
     enum Detail: Equatable { case summary, full }
 
-    /// HID sensor names that feed the summary values.
     private static let summaryNeedles = ["pACC MTR", "eACC MTR", "GPU MTR", "NAND", "gas gauge", "PMU tdie"]
     private var fanLimits: [Int: (min: Double, max: Double)] = [:]
     private var fanCount: Int?
@@ -70,14 +66,12 @@ final class SensorsReader {
         var s = SensorsSample()
         let full = detail == .full
 
-        // --- HID (Apple Silicon) ---
         let hidTemps = readHID(HID_KIND_TEMPERATURE, needles: full ? nil : Self.summaryNeedles)
             .filter { $0.value > 5 && $0.value < 130 }
         if hasHIDTemps == nil || full { hasHIDTemps = !hidTemps.isEmpty }
         let hidVolts = full ? readHID(HID_KIND_VOLTAGE) : []
         let hidAmps = full ? readHID(HID_KIND_CURRENT) : []
 
-        // --- SMC temperatures (full sweep only on the Sensors page, or on Macs without HID sensors) ---
         let sweepSMC = full || hasHIDTemps == false
         if sweepSMC && temperatureKeys == nil {
             temperatureKeys = smc.keys.filter { key in
@@ -86,7 +80,6 @@ final class SensorsReader {
             }
         }
         var smcTemps: [SensorReading] = []
-        // Summary mode still needs the few SMC keys that carry CPU/GPU die temps on Apple Silicon.
         if !sweepSMC && coreTempKeys == nil {
             coreTempKeys = smc.keys.filter { k in Self.coreTempPrefixes.contains { k.hasPrefix($0) } }
         }
@@ -95,7 +88,6 @@ final class SensorsReader {
             smcTemps.append(SensorReading(id: "smc.\(key)", name: Self.knownTemps[key] ?? key, value: v, source: .smc))
         }
 
-        // On Apple Silicon the HID hub already names every sensor; only add SMC keys we can label.
         let listedSMC = hidTemps.isEmpty ? smcTemps : smcTemps.filter { Self.knownTemps[String($0.id.dropFirst(4))] != nil }
         s.temperatures = hidTemps.sorted { $0.name < $1.name } + listedSMC.sorted { a, b in
             let ak = Self.knownTemps[String(a.id.dropFirst(4))] != nil
@@ -106,7 +98,6 @@ final class SensorsReader {
         s.voltages = hidVolts.filter { $0.value > 0 && $0.value < 30 }
         s.currents = hidAmps.filter { $0.value >= 0 && $0.value < 50 }
 
-        // --- Summaries ---
         func avg(_ xs: [Double]) -> Double? { xs.isEmpty ? nil : xs.reduce(0, +) / Double(xs.count) }
         func hid(_ needles: [String]) -> [Double] {
             hidTemps.filter { t in needles.contains { t.name.localizedCaseInsensitiveContains($0) } }.map(\.value)
@@ -129,7 +120,6 @@ final class SensorsReader {
         s.ssd = avg(hid(["NAND"])) ?? smcKeys(["TH0a", "TH0x", "TH0P"]).first
         s.battery = avg(hid(["gas gauge", "battery"])) ?? smcKeys(["TB0T", "TB1T"]).first
 
-        // --- Fans (count and limits are constant, so cache them) ---
         if fanCount == nil { fanCount = Int(smc.value("FNum") ?? 0) }
         if let count = fanCount, count > 0 {
             for i in 0..<count {
@@ -147,7 +137,6 @@ final class SensorsReader {
             }
         }
 
-        // --- Power ---
         for (key, name) in full ? Self.powerKeys : Array(Self.powerKeys.prefix(1)) {
             if let v = smc.value(key), v.isFinite, v >= 0, v < 1000 {
                 s.power.append(SensorReading(id: "smc.\(key)", name: name, value: v, source: .smc))

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Renders the XCast app icon with a tiny Swift script and packs it into an .icns.
 set -euo pipefail
 OUT="$1"
 WORK="$(mktemp -d)"

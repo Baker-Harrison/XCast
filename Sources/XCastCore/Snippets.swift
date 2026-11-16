@@ -1,7 +1,5 @@
 import Foundation
 
-/// A reusable piece of text. Typing its keyword anywhere (when snippet
-/// expansion is enabled) replaces the keyword with the expanded text.
 public struct Snippet: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: UUID
     public var name: String
@@ -22,7 +20,6 @@ public struct Snippet: Codable, Identifiable, Equatable, Hashable, Sendable {
     ]
 }
 
-/// Values available to snippet placeholders.
 public struct PlaceholderContext {
     public var date: Date
     public var clipboard: String?
@@ -39,23 +36,9 @@ public struct PlaceholderContext {
 
 public struct ExpandedSnippet: Equatable {
     public let text: String
-    /// How many characters from the *end* of `text` the cursor should be placed,
-    /// when the snippet contains `{cursor}`.
     public let cursorOffsetFromEnd: Int?
 }
 
-/// Expands placeholders in snippet and quicklink text:
-///
-/// | Placeholder          | Example output              |
-/// |----------------------|-----------------------------|
-/// | `{date}`             | 15 Nov 2026                 |
-/// | `{time}`             | 14:05                       |
-/// | `{datetime}`         | 15 Nov 2026 at 14:05        |
-/// | `{day}`              | Sunday                      |
-/// | `{date:yyyy-MM-dd}`  | 2026-11-15 (any format)     |
-/// | `{clipboard}`        | current clipboard text      |
-/// | `{uuid}`             | a random UUID               |
-/// | `{cursor}`           | where the caret ends up     |
 public enum PlaceholderExpander {
 
     public static func expand(_ template: String, context: PlaceholderContext = PlaceholderContext()) -> ExpandedSnippet {
@@ -123,8 +106,6 @@ public enum PlaceholderExpander {
     }
 }
 
-/// Keeps a rolling buffer of recently typed characters and reports when a
-/// snippet keyword has just been typed.
 public struct KeywordBuffer {
     public private(set) var buffer: String = ""
     public let maxLength: Int
@@ -133,7 +114,6 @@ public struct KeywordBuffer {
         self.maxLength = maxLength
     }
 
-    /// Appends typed characters and returns the longest keyword the buffer now ends with.
     public mutating func append(_ characters: String, keywords: [String]) -> String? {
         buffer += characters
         if buffer.count > maxLength {

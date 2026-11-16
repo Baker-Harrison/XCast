@@ -3,8 +3,6 @@ import Carbon.HIToolbox
 import Combine
 import XCastCore
 
-/// Watches typing system-wide and replaces snippet keywords with their text.
-/// Requires Accessibility access.
 @MainActor
 final class SnippetExpander {
     private let snippets: SnippetStore
@@ -61,7 +59,6 @@ final class SnippetExpander {
     private func expand(_ snippet: Snippet, keyword: String) {
         let context = PlaceholderContext(clipboard: NSPasteboard.general.string(forType: .string))
         let expanded = PlaceholderExpander.expand(snippet.text, context: context)
-        // Give the target app a moment to receive the final keystroke first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             PasteService.postKey(CGKeyCode(kVK_Delete), flags: [], count: keyword.count)
             PasteService.paste(expanded.text, into: nil,

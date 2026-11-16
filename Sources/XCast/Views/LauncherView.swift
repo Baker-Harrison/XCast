@@ -51,7 +51,6 @@ struct LauncherView: View {
         .animation(.easeOut(duration: 0.12), value: viewModel.currentScreen.hostedEditor?.isConfirmingDiscard)
     }
 
-
     private var searchBar: some View {
         HStack(spacing: 10) {
             if !viewModel.isAtRoot {
@@ -91,7 +90,6 @@ struct LauncherView: View {
         .padding(.horizontal, 16)
         .frame(height: 58)
     }
-
 
     @ViewBuilder
     private var content: some View {
@@ -157,7 +155,6 @@ struct SelectableRow<Content: View>: View {
     }
 }
 
-
 struct ResultListView: View {
     @ObservedObject var viewModel: LauncherViewModel
     @State private var scroller = RowScroller()
@@ -215,7 +212,6 @@ struct ResultListView: View {
         }
     }
 }
-
 
 enum GridEntry: Identifiable {
     case header(id: String, title: String, count: Int)
@@ -631,7 +627,6 @@ struct IconView: View {
     }
 }
 
-
 struct DetailPaneView: View {
     let item: ResultItem?
 
@@ -675,7 +670,6 @@ struct DetailPaneView: View {
         }
     }
 }
-
 
 struct ActionPanelView: View {
     let item: ResultItem
@@ -751,7 +745,6 @@ struct KeyCap: View {
             .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08)))
     }
 }
-
 
 struct ToastBar: View {
     let toast: Toast

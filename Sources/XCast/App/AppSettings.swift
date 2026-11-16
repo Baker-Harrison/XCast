@@ -7,10 +7,9 @@ extension Notification.Name {
     static let xcastHotKeyChanged = Notification.Name("XCastHotKeyChanged")
 }
 
-/// User preferences, persisted in `UserDefaults`.
 @MainActor
 final class AppSettings: ObservableObject {
-    private let defaults = UserDefaults.standard
+    private let defaults = PreferenceStore.standard
 
     @Published var launcherHotKey: HotKeyCombo {
         didSet {

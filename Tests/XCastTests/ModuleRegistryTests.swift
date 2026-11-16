@@ -38,7 +38,7 @@ struct ModuleRegistryTests {
         let registry = ModuleRegistry(modules: [module])
         defer {
             registry.stopAll()
-            UserDefaults.standard.removeObject(forKey: "module.\(module.id).enabled")
+            PreferenceStore.standard.removeObject(forKey: "module.\(module.id).enabled")
         }
 
         registry.startEnabled(hostedBy: host)

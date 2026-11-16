@@ -1,6 +1,5 @@
 import Foundation
 
-/// Options that control how a session keeps the Mac awake.
 struct SessionOptions: Codable, Equatable {
     var allowDisplaySleep = false
     var preventClosedDisplaySleep = false
@@ -41,8 +40,6 @@ struct Session {
     var isTrigger: Bool { if case .trigger = kind { return true }; return false }
 }
 
-// MARK: - Triggers
-
 enum ConditionType: String, Codable, CaseIterable, Identifiable {
     case appRunning, powerAdapter, batteryAbove, externalDisplay, schedule, wifi, audioPlaying, usbDevice
     var id: String { rawValue }
@@ -78,14 +75,10 @@ struct TriggerCondition: Codable, Identifiable, Equatable {
     var id = UUID()
     var type: ConditionType
     var negate = false
-    /// Bundle identifier, Wi-Fi SSID or USB product name, depending on type.
     var text = ""
-    /// Battery percentage threshold.
     var number = 50
-    /// Schedule window, as minutes after midnight.
     var startMinutes = 9 * 60
     var endMinutes = 17 * 60
-    /// Calendar weekdays: 1 = Sunday … 7 = Saturday.
     var weekdays: Set<Int> = [2, 3, 4, 5, 6]
 }
 
@@ -104,8 +97,6 @@ struct Stats: Codable, Equatable {
     var since = Date()
 }
 
-// MARK: - Formatting
-
 enum Fmt {
     static func duration(_ t: TimeInterval) -> String {
         let s = Int(t.rounded())
@@ -116,7 +107,6 @@ enum Fmt {
         return "\(s)s"
     }
 
-    /// Compact countdown for the menu bar, e.g. "1:04:09" or "12:30".
     static func countdown(_ t: TimeInterval) -> String {
         let s = Int(t.rounded(.up))
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60

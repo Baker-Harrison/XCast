@@ -1,3 +1,4 @@
+import XCastKit
 import Foundation
 
 enum LeftClickAction: String, Codable, CaseIterable, Identifiable {
@@ -58,7 +59,7 @@ enum MenuBarIconMode: String, Codable, CaseIterable, Identifiable {
 
 struct Prefs: Codable, Equatable {
     var menuBarIcon = MenuBarIconMode.whileActive
-    var defaultDurationMinutes = 0          // 0 = indefinitely
+    var defaultDurationMinutes = 0
     var leftClickAction = LeftClickAction.showMenu
     var iconStyle = IconStyle.bolt
     var showRemainingTime = true
@@ -66,7 +67,7 @@ struct Prefs: Codable, Equatable {
     var endSessionOnSleep = false
     var notifyOnStart = false
     var notifyOnEnd = true
-    var notifyBeforeEndMinutes = 0          // 0 = off
+    var notifyBeforeEndMinutes = 0
     var hotkeyEnabled = true
     var defaultOptions = SessionOptions()
     var triggersEnabled = false
@@ -81,7 +82,6 @@ struct Prefs: Codable, Equatable {
 final class Settings: ObservableObject {
     static let shared = Settings()
     private static let key = "awake.prefs.v1"
-    /// Where the standalone XAmphetamine app kept its settings.
     private static let legacyDomain = "com.xamphetamine.app"
     private static let legacyKey = "prefs.v1"
 
@@ -93,14 +93,13 @@ final class Settings: ObservableObject {
 
     private func save() {
         if let data = try? JSONEncoder().encode(prefs) {
-            UserDefaults.standard.set(data, forKey: Settings.key)
+            PreferenceStore.standard.set(data, forKey: Settings.key)
         }
     }
 
-    /// Merges stored values over defaults so new settings keys never wipe existing preferences.
     private static func load() -> Prefs {
-        guard let stored = UserDefaults.standard.data(forKey: key)
-                ?? UserDefaults(suiteName: legacyDomain)?.data(forKey: legacyKey),
+        guard let stored = PreferenceStore.standard.data(forKey: key)
+                ?? PreferenceStore.suite(named: legacyDomain)?.data(forKey: legacyKey),
               let storedDict = try? JSONSerialization.jsonObject(with: stored) as? [String: Any],
               let defaultsData = try? JSONEncoder().encode(Prefs()),
               var merged = try? JSONSerialization.jsonObject(with: defaultsData) as? [String: Any]

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// One pane of a module's settings page.
 public struct SettingsPane: Identifiable {
     public let id: String
     public let title: String
@@ -13,8 +12,6 @@ public struct SettingsPane: Identifiable {
     }
 }
 
-/// For module settings with several panes: a segmented control above the
-/// selected pane, so every module page in XCast Settings looks the same.
 public struct SettingsTabs: View {
     private let panes: [SettingsPane]
     @State private var selection: String
