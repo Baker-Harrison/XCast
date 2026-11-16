@@ -1,10 +1,12 @@
 import AppKit
+import XCastKit
 import ScreenCaptureKit
 
 /// Captures window thumbnails with ScreenCaptureKit and caches them per window id.
 ///
 /// Efficiency: thumbnails are captured at the pixel size the switcher actually draws, recently captured
 /// ones are reused, and the (expensive) shareable-content query only runs when a window isn't cached yet.
+@MainActor
 final class ThumbnailService {
     static let shared = ThumbnailService()
 
@@ -22,14 +24,11 @@ final class ThumbnailService {
         backgroundTimer?.invalidate()
         backgroundTimer = nil
         guard enabled else { return }
-        let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
+        backgroundTimer = MainThread.repeating(every: 10, tolerance: 3) { [weak self] in
             guard let self, Self.hasPermission else { return }
             let visible = WindowManager.shared.windows.values.filter { !$0.isMinimized && $0.isOnVisibleSpace && !$0.app.isHidden }
             self.capture(Array(visible), maxPixelHeight: Self.defaultPixelHeight, maxAge: 9)
         }
-        timer.tolerance = 3
-        RunLoop.main.add(timer, forMode: .common)
-        backgroundTimer = timer
     }
 
     /// Thumbnail height (pixels) for the largest switcher size on the main screen.
@@ -51,24 +50,19 @@ final class ThumbnailService {
         guard !targets.isEmpty else { return }
         targets.forEach { inFlight.insert($0.windowId) }
         let needsContent = targets.contains { scWindows[$0.windowId] == nil } && now.timeIntervalSince(contentDate) > 1
-        Task { @MainActor in
+        Task {
             if needsContent { await self.reloadContent() }
-            await withTaskGroup(of: Void.self) { group in
-                for w in targets {
-                    guard let scw = self.scWindows[w.windowId] else { self.inFlight.remove(w.windowId); continue }
-                    let size = Self.pixelSize(for: w.frame.width > 0 ? w.frame.size : scw.frame.size, maxHeight: maxPixelHeight)
-                    group.addTask {
-                        let image = await Self.captureImage(scw, size: size)
-                        await MainActor.run {
-                            self.inFlight.remove(w.windowId)
-                            // Windows on other Spaces come back blank/nil; keep the last good thumbnail.
-                            if let image {
-                                w.thumbnail = image
-                                w.thumbnailDate = Date()
-                                w.thumbnailMaxHeight = maxPixelHeight
-                                self.onThumbnail?(w.windowId)
-                            }
-                        }
+            for w in targets {
+                guard let scw = self.scWindows[w.windowId] else { self.inFlight.remove(w.windowId); continue }
+                let size = Self.pixelSize(for: w.frame.width > 0 ? w.frame.size : scw.frame.size, maxHeight: maxPixelHeight)
+                Task {
+                    let image = await Self.captureImage(scw, size: size)
+                    self.inFlight.remove(w.windowId)
+                    if let image {
+                        w.thumbnail = image
+                        w.thumbnailDate = Date()
+                        w.thumbnailMaxHeight = maxPixelHeight
+                        self.onThumbnail?(w.windowId)
                     }
                 }
             }

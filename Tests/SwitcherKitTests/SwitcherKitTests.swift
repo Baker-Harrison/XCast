@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 @testable import SwitcherKit
 
+@MainActor
 final class WindowSearchTests: XCTestCase {
     private let windows = [
         WindowSearch.Candidate(title: "Inbox — Mail", appName: "Mail"),
@@ -37,6 +38,7 @@ final class WindowSearchTests: XCTestCase {
     }
 }
 
+@MainActor
 final class SwitcherLogicTests: XCTestCase {
     func testFuzzyScore() {
         XCTAssertGreaterThan(Switcher.fuzzyScore("saf", "Safari"), 0)

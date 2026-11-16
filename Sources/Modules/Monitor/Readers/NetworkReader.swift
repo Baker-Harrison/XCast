@@ -1,9 +1,10 @@
 import Foundation
+import XCastKit
 import Darwin
 import SystemConfiguration
 import CoreWLAN
 
-struct InterfaceStats: Identifiable, Equatable {
+struct InterfaceStats: Identifiable, Equatable, Sendable {
     let name: String
     let displayName: String
     var inRate: Double
@@ -17,7 +18,7 @@ struct InterfaceStats: Identifiable, Equatable {
     var id: String { name }
 }
 
-struct WiFiInfo: Equatable {
+struct WiFiInfo: Equatable, Sendable {
     var ssid: String?
     var bssid: String?
     var rssi: Int
@@ -32,7 +33,7 @@ struct WiFiInfo: Equatable {
     var signalQuality: Double { max(0, min(1, Double(rssi + 90) / 60)) }
 }
 
-struct NetworkSample: Equatable {
+struct NetworkSample: Equatable, Sendable {
     var primary: String?
     var primaryDisplayName: String?
     var inRate: Double = 0
@@ -45,7 +46,7 @@ struct NetworkSample: Equatable {
     var primaryInterface: InterfaceStats? { interfaces.first { $0.name == primary } }
 }
 
-struct NetProcessRow: Identifiable, Equatable {
+struct NetProcessRow: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let pid: Int32
@@ -159,7 +160,7 @@ final class NetworkReader {
                 if Int32(hdr.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= len {
                     let h2 = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
                     if if_indextoname(UInt32(h2.ifm_index), &nameBuf) != nil {
-                        let name = String(cString: nameBuf)
+                        let name = String(nulTerminated: nameBuf)
                         result[name] = (h2.ifm_data.ifi_ibytes, h2.ifm_data.ifi_obytes)
                     }
                 }
@@ -184,7 +185,7 @@ final class NetworkReader {
             if family == AF_INET || family == AF_INET6 {
                 var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                 if getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
-                    var addr = String(cString: host)
+                    var addr = String(nulTerminated: host)
                     if let pct = addr.firstIndex(of: "%") { addr = String(addr[..<pct]) }
                     if family == AF_INET { entry.v4.append(addr) }
                     else if !addr.lowercased().hasPrefix("fe80") { entry.v6.append(addr) }

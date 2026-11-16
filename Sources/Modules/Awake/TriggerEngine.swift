@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 
 extension TriggerCondition {
     @MainActor
@@ -49,21 +50,13 @@ final class TriggerEngine {
 
     func startMonitoring() {
         guard timer == nil else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.evaluate() }
-        }
-        timer?.tolerance = 3
+        timer = MainThread.repeating(every: 10, tolerance: 3) { [weak self] in self?.evaluate() }
         let nc = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification, NSWorkspace.didWakeNotification] {
-            let token = nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.evaluate() }
-            }
-            observers.append((nc, token))
+            observers.append((nc, MainThread.observe(name, in: nc) { [weak self] in self?.evaluate() }))
         }
-        let token = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.evaluate() }
-        }
-        observers.append((NotificationCenter.default, token))
+        observers.append((NotificationCenter.default,
+                          MainThread.observe(NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.evaluate() }))
         evaluate()
     }
 

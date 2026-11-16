@@ -1,7 +1,7 @@
 import Foundation
 import IOKit
 
-struct VolumeInfo: Identifiable, Equatable {
+struct VolumeInfo: Identifiable, Equatable, Sendable {
     let path: String
     let name: String
     let total: UInt64
@@ -15,7 +15,7 @@ struct VolumeInfo: Identifiable, Equatable {
     var usage: Double { total > 0 ? Double(used) / Double(total) : 0 }
 }
 
-struct DiskSample: Equatable {
+struct DiskSample: Equatable, Sendable {
     var volumes: [VolumeInfo] = []
     var readRate: Double = 0      // bytes/s
     var writeRate: Double = 0

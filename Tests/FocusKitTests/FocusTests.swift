@@ -1,6 +1,7 @@
 import XCTest
 @testable import FocusKit
 
+@MainActor
 final class ScheduleAndFormatTests: XCTestCase {
     private var calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
@@ -55,6 +56,7 @@ final class ScheduleAndFormatTests: XCTestCase {
     }
 }
 
+@MainActor
 final class LauncherParsingTests: XCTestCase {
     func testQuickStart() {
         XCTAssertTrue(FocusModule.parseQuickStart("focus 25")! == (.tomato, 25))

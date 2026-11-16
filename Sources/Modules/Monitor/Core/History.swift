@@ -1,6 +1,6 @@
 import Foundation
 
-struct History: Equatable {
+struct History: Equatable, Sendable {
     private(set) var values: [Double] = []
     let capacity: Int
 

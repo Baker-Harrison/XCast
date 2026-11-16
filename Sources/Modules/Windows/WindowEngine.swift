@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import ApplicationServices
 
 /// A window controlled through the Accessibility API.
@@ -246,10 +247,7 @@ final class WindowEngine {
     }
     private func startFloatTimer() {
         guard floatTimer == nil else { return }
-        floatTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            MainActor.assumeIsolated { WindowEngine.shared.raiseFloating() }
-        }
-        floatTimer?.tolerance = 0.3
+        floatTimer = MainThread.repeating(every: 1, tolerance: 0.3) { WindowEngine.shared.raiseFloating() }
     }
     private func raiseFloating() {
         for k in floating { if let w = floatWindows[k] { AXUIElementPerformAction(w.element, kAXRaiseAction as CFString) } }

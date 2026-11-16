@@ -1,10 +1,12 @@
 import AppKit
+import XCastKit
 
 final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
 
 /// The floating, non-activating switcher window.
+@MainActor
 final class SwitcherPanel: NSPanel {
     private let effect = NSVisualEffectView()
     private let scroll = NSScrollView()
@@ -236,6 +238,7 @@ final class SwitcherPanel: NSPanel {
 }
 
 /// Shows a big preview of the selected window at its real position.
+@MainActor
 final class PreviewPanel: NSPanel {
     private let imageLayer = CALayer()
 

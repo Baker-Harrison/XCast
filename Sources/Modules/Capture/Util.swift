@@ -3,7 +3,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import XCastKit
 
-enum CaptureError: Error, LocalizedError {
+enum CaptureError: Error, LocalizedError, Sendable {
     case noDisplay, noWindow, failed(String)
     var errorDescription: String? {
         switch self {

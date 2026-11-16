@@ -16,7 +16,7 @@ public final class FocusModule: XCastModule {
     private lazy var model = FocusModel()
     private var controller: FocusController?
 
-    public nonisolated init() {}
+    public init() {}
 
     // MARK: Lifecycle
 

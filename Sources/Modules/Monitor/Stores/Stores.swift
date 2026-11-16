@@ -1,20 +1,22 @@
 import Foundation
 import Combine
 
+@MainActor
 final class CPUStore: ObservableObject {
     @Published var sample = CPUSample()
     @Published var user = History()
     @Published var system = History()
     @Published var total = History()
     @Published var processes: [ProcessRow] = []
-    let reader = CPUReader()
 }
 
+@MainActor
 final class GPUStore: ObservableObject {
     @Published var sample = GPUSample()
     @Published var history = History()
 }
 
+@MainActor
 final class MemoryStore: ObservableObject {
     @Published var sample = MemorySample()
     @Published var usage = History()
@@ -22,12 +24,14 @@ final class MemoryStore: ObservableObject {
     @Published var processes: [ProcessRow] = []
 }
 
+@MainActor
 final class DiskStore: ObservableObject {
     @Published var sample = DiskSample()
     @Published var read = History()
     @Published var write = History()
 }
 
+@MainActor
 final class NetworkStore: ObservableObject {
     @Published var sample = NetworkSample()
     @Published var download = History()
@@ -59,21 +63,20 @@ final class NetworkStore: ObservableObject {
                !s.isEmpty, s.count < 64 {
                 ip = s
             }
-            let result = ip
-            await MainActor.run {
-                self.publicIP = result
-                self.fetching = false
-            }
+            publicIP = ip
+            fetching = false
         }
     }
 }
 
+@MainActor
 final class SensorsStore: ObservableObject {
     @Published var sample = SensorsSample()
     @Published var cpuHistory = History()
     @Published var gpuHistory = History()
 }
 
+@MainActor
 final class BatteryStore: ObservableObject {
     @Published var sample = BatterySample()
     @Published var history = History(capacity: 180)

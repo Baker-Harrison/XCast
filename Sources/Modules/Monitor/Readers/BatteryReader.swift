@@ -2,13 +2,13 @@ import Foundation
 import IOKit
 import IOKit.ps
 
-struct PeripheralBattery: Identifiable, Equatable {
+struct PeripheralBattery: Identifiable, Equatable, Sendable {
     let name: String
     let percent: Int
     var id: String { name }
 }
 
-struct BatterySample: Equatable {
+struct BatterySample: Equatable, Sendable {
     var present = false
     var percent: Double = 0          // 0...1
     var isCharging = false

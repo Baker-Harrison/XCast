@@ -14,6 +14,7 @@ import WindowsKit
 ///
 /// Modules are main-actor objects; XCast's launcher code always runs on the main
 /// thread, so calls into them are wrapped in `MainActor.assumeIsolated`.
+@MainActor
 final class ModuleRegistry: ObservableObject {
     let modules: [XCastModule]
     @Published private(set) var enabledIDs: Set<String>
@@ -26,12 +27,11 @@ final class ModuleRegistry: ObservableObject {
     func invalidateCommands() { commandCache = nil }
 
     init() {
-        let modules: [XCastModule] = MainActor.assumeIsolated {
-            // Sidebar and launcher order.
-            [CaptureModule(), WindowsModule(), SwitcherModule(), MonitorModule(), FocusModule(), AwakeModule(), PDFLibraryModule()]
-        }
+        let modules: [XCastModule] = [
+            CaptureModule(), WindowsModule(), SwitcherModule(), MonitorModule(), FocusModule(), AwakeModule(), PDFLibraryModule(),
+        ]
         self.modules = modules
-        let all = MainActor.assumeIsolated { modules.map(\.id) }
+        let all = modules.map(\.id)
         var enabled = Set<String>()
         for id in all {
             let key = ModuleRegistry.enabledKey(id)
@@ -43,55 +43,47 @@ final class ModuleRegistry: ObservableObject {
     private static func enabledKey(_ id: String) -> String { "module.\(id).enabled" }
 
     var active: [XCastModule] {
-        MainActor.assumeIsolated { modules.filter { enabledIDs.contains($0.id) } }
+        modules.filter { enabledIDs.contains($0.id) }
     }
 
     func isEnabled(_ module: XCastModule) -> Bool {
-        MainActor.assumeIsolated { enabledIDs.contains(module.id) }
+        enabledIDs.contains(module.id)
     }
 
     func setEnabled(_ module: XCastModule, _ enabled: Bool) {
-        MainActor.assumeIsolated {
-            let id = module.id
-            defaults.set(enabled, forKey: ModuleRegistry.enabledKey(id))
-            commandCache = nil
-            if enabled {
-                enabledIDs.insert(id)
-                if !started.contains(id) { module.start(); started.insert(id) }
-            } else {
-                enabledIDs.remove(id)
-                if started.contains(id) { module.stop(); started.remove(id) }
-            }
+        let id = module.id
+        defaults.set(enabled, forKey: ModuleRegistry.enabledKey(id))
+        commandCache = nil
+        if enabled {
+            enabledIDs.insert(id)
+            if !started.contains(id) { module.start(); started.insert(id) }
+        } else {
+            enabledIDs.remove(id)
+            if started.contains(id) { module.stop(); started.remove(id) }
         }
     }
 
     func startEnabled() {
-        MainActor.assumeIsolated {
-            for module in modules where enabledIDs.contains(module.id) && !started.contains(module.id) {
-                module.start()
-                started.insert(module.id)
-            }
+        for module in modules where enabledIDs.contains(module.id) && !started.contains(module.id) {
+            module.start()
+            started.insert(module.id)
         }
     }
 
     func stopAll() {
-        MainActor.assumeIsolated {
-            for module in modules where started.contains(module.id) { module.stop() }
-            started.removeAll()
-        }
+        for module in modules where started.contains(module.id) { module.stop() }
+        started.removeAll()
     }
 
     /// Required permissions that enabled modules (and XCast) still lack.
     func missingRequiredPermissions() -> [Permission] {
-        MainActor.assumeIsolated {
-            var needed: [Permission] = [.accessibility]
-            for module in active {
-                for p in module.permissions where p.required && !needed.contains(p.permission) {
-                    needed.append(p.permission)
-                }
+        var needed: [Permission] = [.accessibility]
+        for module in active {
+            for p in module.permissions where p.required && !needed.contains(p.permission) {
+                needed.append(p.permission)
             }
-            return needed.filter { $0.status != .granted }
         }
+        return needed.filter { $0.status != .granted }
     }
 
     // MARK: Launcher
@@ -99,12 +91,10 @@ final class ModuleRegistry: ObservableObject {
     /// Commands grouped by module, for the launcher's empty state.
     func commandSections() -> [(id: String, name: String, items: [ResultItem])] {
         if let commandCache { return commandCache }
-        let sections = MainActor.assumeIsolated {
-            active.map { module in
-                (id: module.id, name: module.name, items: module.commands().map { ModuleItems.item($0, module: module) })
-            }
-            .filter { !$0.items.isEmpty }
+        let sections = active.map { module in
+            (id: module.id, name: module.name, items: module.commands().map { ModuleItems.item($0, module: module) })
         }
+        .filter { !$0.items.isEmpty }
         commandCache = sections
         return sections
     }
@@ -114,23 +104,19 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func queryItems(_ query: String) -> [ResultItem] {
-        MainActor.assumeIsolated {
-            active.flatMap { module in module.results(for: query).map { ModuleItems.item($0, module: module) } }
-        }
+        active.flatMap { module in module.results(for: query).map { ModuleItems.item($0, module: module) } }
     }
 
     func menuItems() -> [NSMenuItem] {
-        // NSMenuItem isn't Sendable, so it can't be the closure's return value.
-        nonisolated(unsafe) var items: [NSMenuItem] = []
-        MainActor.assumeIsolated { items = active.flatMap { $0.menuItems() } }
-        return items
+        active.flatMap { $0.menuItems() }
     }
 }
 
 /// Turns module commands into launcher rows.
+@MainActor
 enum ModuleItems {
     static func item(_ command: ModuleCommand, module: XCastModule, idPrefix: String? = nil) -> ResultItem {
-        let (moduleID, moduleName) = MainActor.assumeIsolated { (module.id, module.name) }
+        let (moduleID, moduleName) = (module.id, module.name)
         let icon: ItemIcon = command.previewPath.map { .preview($0) }
             ?? command.iconPath.map { .file($0) } ?? .symbol(command.symbol, command.color)
         let action: ItemAction
@@ -139,7 +125,7 @@ enum ModuleItems {
             let symbol = command.symbol
             action = ItemAction(command.actionTitle ?? command.title, symbol: "return") { vm in
                 vm.close()
-                let message = MainActor.assumeIsolated { run() }
+                let message = run()
                 if let message { HUD.show(message, symbol: symbol) }
             }
         case .list(let title, let placeholder, let provider):
@@ -157,13 +143,13 @@ enum ModuleItems {
                        shortcut: extra.shortcut.map { KeyShortcut(key: $0.key, modifiers: $0.modifiers) },
                        isDestructive: extra.isDestructive, showsOnHover: extra.showsOnHover) { vm in
                 if extra.keepsLauncherOpen {
-                    let message = MainActor.assumeIsolated { extra.run() }
+                    let message = extra.run()
                     vm.refresh()
                     if let message { vm.showToast(message) }
                     return
                 }
                 vm.close()
-                let message = MainActor.assumeIsolated { extra.run() }
+                let message = extra.run()
                 if let message { HUD.show(message, symbol: extra.symbol) }
             }
         }
@@ -205,7 +191,7 @@ final class ModuleListScreen: LauncherScreen {
     func sections(for rawQuery: String) -> [ResultSection] {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let prefix = "list:\(title)"
-        let commands = MainActor.assumeIsolated { provider() }
+        let commands = provider()
         hasDetail = commands.contains { $0.detail != nil }
         var items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
         if !query.isEmpty {

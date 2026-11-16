@@ -9,6 +9,7 @@ final class LauncherHostingView<Content: View>: NSHostingView<Content> {
 }
 
 /// Owns the launcher panel and shows/hides it.
+@MainActor
 final class LauncherWindowController: NSObject {
     static let size = NSSize(width: 750, height: 474)
 

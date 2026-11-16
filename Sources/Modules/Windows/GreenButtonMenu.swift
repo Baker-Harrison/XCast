@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import Combine
 import SwiftUI
 
@@ -25,7 +26,7 @@ final class GreenButtonMenu {
         setting = Store.shared.$showGreenButtonMenu
             .removeDuplicates()
             .sink { [weak self] on in
-                MainActor.assumeIsolated { on ? self?.installMonitor() : self?.removeMonitor() }
+                on ? self?.installMonitor() : self?.removeMonitor()
             }
     }
 
@@ -38,9 +39,7 @@ final class GreenButtonMenu {
         guard monitor == nil else { return }
         monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown]) { [weak self] e in
             let isClick = e.type == .leftMouseDown
-            MainActor.assumeIsolated {
-                if isClick { self?.dismiss() } else { self?.moved() }
-            }
+            if isClick { self?.dismiss() } else { self?.moved() }
         }
     }
 
@@ -80,12 +79,7 @@ final class GreenButtonMenu {
     }
 
     private func scheduleRestCheck(after delay: TimeInterval) {
-        let t = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.restCheck() }
-        }
-        t.tolerance = 0.02
-        RunLoop.main.add(t, forMode: .common)
-        restTimer = t
+        restTimer = MainThread.once(after: delay, tolerance: 0.02) { [weak self] in self?.restCheck() }
     }
 
     private func restCheck() {
@@ -114,9 +108,7 @@ final class GreenButtonMenu {
         pendingWindow = win.flatMap { CFGetTypeID($0) == AXUIElementGetTypeID() ? ManagedWindow(element: $0 as! AXUIElement, pid: pid) : nil }
         hoverButtonFrame = ManagedWindow(element: e, pid: pid).frame
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: max(0, st.greenButtonDelay - Self.restDelay), repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.present() }
-        }
+        timer = MainThread.once(after: max(0, st.greenButtonDelay - Self.restDelay)) { [weak self] in self?.present() }
     }
 
     private func present() {

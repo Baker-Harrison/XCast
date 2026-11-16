@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-enum CoreKind: Equatable {
+enum CoreKind: Equatable, Sendable {
     case performance, efficiency, unknown
     var short: String {
         switch self {
@@ -12,7 +12,7 @@ enum CoreKind: Equatable {
     }
 }
 
-struct CPUSample: Equatable {
+struct CPUSample: Equatable, Sendable {
     var user = 0.0
     var system = 0.0
     var nice = 0.0
@@ -22,6 +22,11 @@ struct CPUSample: Equatable {
     var uptime: TimeInterval = 0
     var total: Double { min(1, user + system + nice) }
     var idle: Double { max(0, 1 - total) }
+}
+
+enum ChipInfo {
+    static let modelName = Sysctl.string("machdep.cpu.brand_string") ?? "CPU"
+    static let physicalCores = Int(Sysctl.int("hw.physicalcpu") ?? Sysctl.int("hw.logicalcpu") ?? 0)
 }
 
 final class CPUReader {

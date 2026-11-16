@@ -21,7 +21,7 @@ public final class SwitcherModule: XCastModule {
 
     private var prefs: Preferences { .shared }
 
-    public nonisolated init() {}
+    public init() {}
 
     // MARK: Lifecycle
 
@@ -32,17 +32,14 @@ public final class SwitcherModule: XCastModule {
         prefs.changes
             .receive(on: DispatchQueue.main)
             .sink { [weak self] old, new in
-                MainActor.assumeIsolated { self?.apply(old: old, new: new) }
+                self?.apply(old: old, new: new)
             }
             .store(in: &cancellables)
 
         // Waking from sleep can disable event taps.
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.coreStarted else { return }
-                EventTaps.shared.start()
-            }
+        wakeObserver = MainThread.observe(NSWorkspace.didWakeNotification, in: NSWorkspace.shared.notificationCenter) { [weak self] in
+            guard let self, self.coreStarted else { return }
+            EventTaps.shared.start()
         }
 
         if AX.isTrusted {
@@ -50,15 +47,10 @@ public final class SwitcherModule: XCastModule {
         } else {
             // Waits for Accessibility, then stops. The tap re-enables itself when macOS times it
             // out, and the wake observer re-asserts it, so nothing needs to poll after that.
-            let timer = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, AX.isTrusted else { return }
-                    self.startCore()
-                }
+            watchdog = MainThread.repeating(every: 3, tolerance: 1) { [weak self] in
+                guard let self, AX.isTrusted else { return }
+                self.startCore()
             }
-            timer.tolerance = 1
-            RunLoop.main.add(timer, forMode: .common)
-            watchdog = timer
         }
     }
 
@@ -125,7 +117,7 @@ public final class SwitcherModule: XCastModule {
             guard let self, self.coreStarted else { XCastHost.openPermissions(); return nil }
             // Wait for the launcher to close so the switcher isn't hidden by it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                MainActor.assumeIsolated { Switcher.shared.showFromMenu() }
+                Switcher.shared.showFromMenu()
             }
             return nil
         })

@@ -758,7 +758,7 @@ final class EditorWindow: NSWindow, NSWindowDelegate {
             guard r == .OK, let u = p.url else { return }
             let fmt = ImageFormat(rawValue: u.pathExtension.lowercased()) ?? (u.pathExtension.lowercased() == "jpeg" ? .jpg : .png)
             try? ImageExport.write(img, to: u, format: fmt)
-            MainActor.assumeIsolated { self?.canvas.markClean() }
+            self?.canvas.markClean()
         }
     }
 

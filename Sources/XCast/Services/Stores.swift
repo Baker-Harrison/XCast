@@ -3,6 +3,7 @@ import Combine
 import XCastCore
 
 /// Persisted list of snippets.
+@MainActor
 final class SnippetStore: ObservableObject {
     @Published var snippets: [Snippet] {
         didSet { store.saveInBackground(snippets, to: SnippetStore.fileName) }
@@ -33,6 +34,7 @@ final class SnippetStore: ObservableObject {
 }
 
 /// Persisted list of quick links / web searches.
+@MainActor
 final class QuickLinkStore: ObservableObject {
     @Published var links: [QuickLink] {
         didSet { store.saveInBackground(links, to: QuickLinkStore.fileName) }
@@ -60,6 +62,7 @@ final class QuickLinkStore: ObservableObject {
 }
 
 /// Usage tracking for ranking results.
+@MainActor
 final class FrecencyRecorder {
     private(set) var store: FrecencyStore
     private let files = JSONFileStore.applicationSupport

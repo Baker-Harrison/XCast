@@ -95,7 +95,7 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
             if AXIsProcessTrusted() { return }
             if asked { openSystemSettings(); return }
             asked = true
-            let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            let key = "AXTrustedCheckOptionPrompt"
             _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
         case .screenRecording:
             if CGPreflightScreenCaptureAccess() { return }

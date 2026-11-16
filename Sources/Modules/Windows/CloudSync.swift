@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import Combine
 import Security
 
@@ -37,15 +38,12 @@ final class CloudSync: ObservableObject {
 
     func start() {
         guard CloudSync.isAvailable, observer == nil else { return }
-        observer = NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-                                                          object: kv, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                let sync = CloudSync.shared
-                if sync.isActive { sync.pull() }
-            }
+        observer = MainThread.observe(NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: kv) {
+            let sync = CloudSync.shared
+            if sync.isActive { sync.pull() }
         }
         Store.shared.objectWillChange.debounce(for: .seconds(1), scheduler: DispatchQueue.main).sink { _ in
-            MainActor.assumeIsolated {
+            Task { @MainActor in
                 let sync = CloudSync.shared
                 guard sync.isActive, !sync.applying else { return }
                 sync.push()

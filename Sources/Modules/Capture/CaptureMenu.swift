@@ -82,10 +82,7 @@ final class RecordingStatus: NSObject {
         guard RecordingFlow.shared.isRecording else { teardown(); return }
         publish()
         guard timer == nil else { return }
-        let t = Timer(timeInterval: 1, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
-        t.tolerance = 0.2
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        timer = MainThread.repeating(every: 1, tolerance: 0.2) { [weak self] in self?.tick() }
     }
 
     func teardown() {
@@ -94,7 +91,7 @@ final class RecordingStatus: NSObject {
         XCastHost.setMenuBarStatus("capture", nil)
     }
 
-    @objc private func tick() {
+    private func tick() {
         guard RecordingFlow.shared.isRecording else { teardown(); return }
         publish()
     }

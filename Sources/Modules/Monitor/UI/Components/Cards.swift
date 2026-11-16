@@ -3,6 +3,7 @@ import AppKit
 import XCastKit
 
 /// Persisted set of dashboard sections the user has expanded.
+@MainActor
 final class DashboardState: ObservableObject {
     static let shared = DashboardState()
     private static let key = "monitor.dashboard.expanded"
@@ -214,6 +215,7 @@ struct CompactProcesses: View {
     }
 }
 
+@MainActor
 enum AppActions {
     static func openActivityMonitor() { openApp("com.apple.ActivityMonitor") }
 

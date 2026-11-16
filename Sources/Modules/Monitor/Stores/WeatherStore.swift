@@ -1,4 +1,5 @@
 import Foundation
+import XCastKit
 import Combine
 
 struct WeatherCurrent: Equatable {
@@ -79,6 +80,7 @@ enum WeatherCode {
 }
 
 /// Weather from Open-Meteo (free, no API key).
+@MainActor
 final class WeatherStore: ObservableObject {
     static let shared = WeatherStore()
 
@@ -100,7 +102,7 @@ final class WeatherStore: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refresh() }
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: true) { [weak self] _ in self?.refresh() }
+        timer = MainThread.repeating(every: 15 * 60, tolerance: 60) { [weak self] in self?.refresh() }
     }
 
     func stop() {
@@ -136,7 +138,7 @@ final class WeatherStore: ObservableObject {
         var lat: Double, lon: Double, name: String
         if cfg.useCurrentLocation {
             guard let loc = await LocationProvider.shared.requestLocation() else {
-                await finish("Location unavailable. Allow location access in System Settings, or choose a city.")
+                finish("Location unavailable. Allow location access in System Settings, or choose a city.")
                 return
             }
             lat = loc.coordinate.latitude
@@ -146,7 +148,7 @@ final class WeatherStore: ObservableObject {
         } else if let l = cfg.location {
             lat = l.latitude; lon = l.longitude; name = l.displayName
         } else {
-            await finish("Choose a location in System Monitor settings.")
+            finish("Choose a location in System Monitor settings.")
             return
         }
 
@@ -207,9 +209,9 @@ final class WeatherStore: ObservableObject {
                 self.placeName = place
                 self.lastUpdated = now
             }
-            await finish(nil)
+            finish(nil)
         } catch {
-            await finish("Couldn't load weather: \(error.localizedDescription)")
+            finish("Couldn't load weather: \(error.localizedDescription)")
         }
     }
 

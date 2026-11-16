@@ -3,6 +3,7 @@ import ApplicationServices
 import XCastCore
 
 /// Moves and resizes the focused window of another app via the Accessibility API.
+@MainActor
 enum WindowManager {
 
     enum Failure: Error {

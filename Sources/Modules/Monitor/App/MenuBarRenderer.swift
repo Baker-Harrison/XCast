@@ -10,12 +10,13 @@ import XCastKit
 /// Here we build a small value-type description of the label each tick and only redraw
 /// when it actually changed. Monochrome labels are template images, so AppKit tints them
 /// correctly on every display without us redrawing.
+@MainActor
 final class MenuBarRenderer {
     static let shared = MenuBarRenderer()
 
-    enum Tint: Equatable { case normal, warn, bad }
+    enum Tint: Equatable, Sendable { case normal, warn, bad }
 
-    enum Cell: Equatable {
+    enum Cell: Equatable, Sendable {
         case icon(String)
         case captioned(caption: String, value: String, template: String, tint: Tint)
         case rates(up: String, down: String)
@@ -23,7 +24,7 @@ final class MenuBarRenderer {
         case symbolText(symbol: String, text: String, template: String?, tint: Tint, multicolor: Bool)
     }
 
-    struct Content: Equatable {
+    struct Content: Equatable, Sendable {
         var cells: [Cell]
         var style: MenuBarStyle
         var needsColor: Bool {
@@ -121,17 +122,15 @@ final class MenuBarRenderer {
         let now = Date()
         let period: TimeInterval = seconds ? 1 : 60
         let next = (now.timeIntervalSinceReferenceDate / period).rounded(.down) * period + period
-        let t = Timer(fire: Date(timeIntervalSinceReferenceDate: next + 0.05), interval: period, repeats: true) { [weak self] _ in
+        clockTimer = MainThread.repeating(every: period, tolerance: seconds ? 0.1 : 0.5,
+                                          firstFire: Date(timeIntervalSinceReferenceDate: next + 0.05)) { [weak self] in
             self?.refresh()
         }
-        t.tolerance = seconds ? 0.1 : 0.5
-        RunLoop.main.add(t, forMode: .common)
-        clockTimer = t
     }
 
     // MARK: - Content
 
-    struct Readings {
+    struct Readings: Sendable {
         var cpu: CPUSample
         var memory: MemorySample
         var gpu: GPUSample
@@ -168,11 +167,11 @@ final class MenuBarRenderer {
 
     /// Menu-bar cells that come from the sampler. The clock and weather have their own timers,
     /// so a sample whose cells match the previous one does not need a main-thread redraw.
-    static func sampleCells(config: Config, readings: Readings) -> [Cell] {
+    nonisolated static func sampleCells(config: Config, readings: Readings) -> [Cell] {
         render(config: config, readings: readings, includeIcon: false, includeClockAndWeather: false).cells
     }
 
-    static func render(config: Config, readings: Readings, includeIcon: Bool = true, includeClockAndWeather: Bool = true) -> Content {
+    nonisolated static func render(config: Config, readings: Readings, includeIcon: Bool = true, includeClockAndWeather: Bool = true) -> Content {
         let mb = config.menuBar
         var cells: [Cell] = []
         if includeIcon, mb.showIcon || mb.metrics.isEmpty { cells.append(.icon("gauge.with.dots.needle.67percent")) }

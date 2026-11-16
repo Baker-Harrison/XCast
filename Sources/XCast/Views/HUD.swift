@@ -4,12 +4,13 @@ import XCastKit
 
 /// A small, self-dismissing message shown near the bottom of the screen
 /// after the launcher closes (e.g. "Copied to Clipboard").
+@MainActor
 final class HUD {
     private static var panel: NSPanel?
-    private static var hideWorkItem: DispatchWorkItem?
+    private static var hideWork: Task<Void, Never>?
 
     static func show(_ message: String, symbol: String = "checkmark.circle.fill") {
-        hideWorkItem?.cancel()
+        hideWork?.cancel()
         panel?.orderOut(nil)
 
         let view = HUDView(message: message, symbol: symbol)
@@ -27,7 +28,7 @@ final class HUD {
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         panel.contentView = hosting
-        MainActor.assumeIsolated { CaptureChrome.mark(panel) }
+        CaptureChrome.mark(panel)
 
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         if let visible = screen?.visibleFrame {
@@ -41,16 +42,16 @@ final class HUD {
         }
         self.panel = panel
 
-        let work = DispatchWorkItem {
-            NSAnimationContext.runAnimationGroup({ ctx in
+        hideWork = Task {
+            try? await Task.sleep(for: .milliseconds(1600))
+            guard !Task.isCancelled else { return }
+            await NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.25
                 panel.animator().alphaValue = 0
-            }, completionHandler: {
-                panel.orderOut(nil)
-            })
+            }
+            guard !Task.isCancelled else { return }
+            panel.orderOut(nil)
         }
-        hideWorkItem = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6, execute: work)
     }
 }
 

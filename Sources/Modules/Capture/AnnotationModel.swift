@@ -3,7 +3,7 @@ import Accelerate
 import IOSurface
 import CoreVideo
 
-enum Tool: String, CaseIterable, Identifiable {
+enum Tool: String, CaseIterable, Identifiable, Sendable {
     case select, arrow, line, rect, filledRect, ellipse, text, pen, highlighter, blur, pixelate, counter, spotlight, crop
     var id: String { rawValue }
 
@@ -67,7 +67,7 @@ enum Tool: String, CaseIterable, Identifiable {
     var isTwoPoint: Bool { [.arrow, .line, .rect, .filledRect, .ellipse, .blur, .pixelate, .spotlight].contains(self) }
 }
 
-struct Annotation {
+struct Annotation: Sendable {
     var tool: Tool
     var start: CGPoint
     var end: CGPoint
@@ -147,11 +147,11 @@ func distance(_ p: CGPoint, segA a: CGPoint, segB b: CGPoint) -> CGFloat {
 
 // MARK: - Background tool
 
-enum BGFill: Hashable {
+enum BGFill: Hashable, Sendable {
     case gradient(Int), solid(Int), wallpaper, transparent
 }
 
-enum BGAspect: String, CaseIterable, Identifiable {
+enum BGAspect: String, CaseIterable, Identifiable, Sendable {
     case auto = "Auto", square = "1:1", fourThree = "4:3", sixteenNine = "16:9", sixteenTen = "16:10", nineSixteen = "9:16"
     var id: String { rawValue }
     var ratio: CGFloat? {
@@ -166,7 +166,7 @@ enum BGAspect: String, CaseIterable, Identifiable {
     }
 }
 
-struct BackgroundSettings: Equatable {
+struct BackgroundSettings: Equatable, Sendable {
     var enabled = false
     var padding: CGFloat = 80
     var fill: BGFill = .gradient(0)
@@ -188,7 +188,7 @@ struct BackgroundSettings: Equatable {
 }
 
 enum BackgroundRenderer {
-    static var wallpaperCache: CGImage?
+    @MainActor static var wallpaperCache: CGImage?
 
     /// Document rect in image coordinates for a given content rect.
     static func documentRect(content: CGRect, bg: BackgroundSettings) -> CGRect {

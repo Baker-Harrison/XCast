@@ -2,6 +2,7 @@ import Foundation
 
 /// Plain-language judgement of the current readings. Shared by the status line at the top
 /// of the dropdown and the colour of each row, so both always agree.
+@MainActor
 enum Health {
     struct Issue: Identifiable, Equatable {
         let kind: ModuleKind

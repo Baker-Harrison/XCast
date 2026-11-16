@@ -1,9 +1,11 @@
 import AppKit
+import XCastKit
+import Synchronization
 import AVFoundation
 import SwiftUI
 
-struct CaptureItem: Codable, Identifiable, Hashable {
-    enum Kind: String, Codable { case image, video, gif }
+struct CaptureItem: Codable, Identifiable, Hashable, Sendable {
+    enum Kind: String, Codable, Sendable { case image, video, gif }
     var id: UUID = UUID()
     var date: Date = Date()
     var kind: Kind
@@ -85,13 +87,15 @@ final class History: ObservableObject {
     /// Adds an image. Encoding happens once, off the main thread, in `format`; if `saveTo` is given the
     /// encoded file is cloned there (APFS clone: no second encode, no extra disk space).
     @discardableResult
-    func add(image: CGImage, scale: CGFloat, format: ImageFormat = .png, saveTo: URL? = nil, onSaved: ((Bool) -> Void)? = nil) -> CaptureItem {
+    func add(image: CGImage, scale: CGFloat, format: ImageFormat = .png, saveTo: URL? = nil,
+             onSaved: (@MainActor @Sendable (Bool) -> Void)? = nil) -> CaptureItem {
         let id = UUID()
         let file = id.uuidString + "." + format.ext
         var item = CaptureItem(id: id, kind: .image, file: file, width: image.width, height: image.height, scale: Double(scale))
         item.savedPath = saveTo?.path
         pending[id] = image
         let dest = url(item), tURL = thumbURL(id)
+        let added = item
         io.async {
             var ok = false
             if (try? ImageExport.write(image, to: dest, format: format)) != nil {
@@ -103,14 +107,13 @@ final class History: ObservableObject {
             }
             let thumb = Self.makeThumbnail(image)
             if let thumb, let td = ImageExport.data(thumb, format: .jpg, quality: 0.8) { try? td.write(to: tURL) }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    if let thumb { self.thumbCache.setObject(thumb.nsImage(), forKey: id as NSUUID) }
-                    self.pending[id] = nil
-                    self.objectWillChange.send()
-                    self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(self.thumbnail(item)) }
-                    onSaved?(ok)
-                }
+            let saved = ok
+            Task { @MainActor in
+                if let thumb { self.thumbCache.setObject(thumb.nsImage(), forKey: id as NSUUID) }
+                self.pending[id] = nil
+                self.objectWillChange.send()
+                self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(self.thumbnail(added)) }
+                onSaved?(saved)
             }
         }
         insert(item)
@@ -210,16 +213,14 @@ final class History: ObservableObject {
         DispatchQueue.global(qos: .utility).async {
             let cg = Self.makeFileThumbnail(kind: kind, url: source)
             if let cg, let td = ImageExport.data(cg, format: .jpg, quality: 0.8) { try? td.write(to: tURL) }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.generating.remove(id)
-                    let img = cg?.nsImage()
-                    if let img {
-                        self.thumbCache.setObject(img, forKey: id as NSUUID)
-                        self.objectWillChange.send()
-                    }
-                    self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(img) }
+            Task { @MainActor in
+                self.generating.remove(id)
+                let img = cg?.nsImage()
+                if let img {
+                    self.thumbCache.setObject(img, forKey: id as NSUUID)
+                    self.objectWillChange.send()
                 }
+                self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(img) }
             }
         }
     }
@@ -241,7 +242,13 @@ final class History: ObservableObject {
         }
     }
 
-    private final class FrameBox: @unchecked Sendable { var image: CGImage? }
+    private final class FrameBox: Sendable {
+        private let value = Mutex<CGImage?>(nil)
+        var image: CGImage? {
+            get { value.withLock { $0 } }
+            set { value.withLock { $0 = newValue } }
+        }
+    }
 
     /// A video's first frame, waited for on the calling (background) thread.
     nonisolated private static func firstFrame(_ gen: AVAssetImageGenerator) -> CGImage? {
@@ -281,6 +288,7 @@ final class History: ObservableObject {
 @MainActor
 final class HistoryWindow {
     static var window: NSWindow?
+    private static var closeObserver: NSObjectProtocol?
 
     static func show() {
         if let w = window {
@@ -293,11 +301,11 @@ final class HistoryWindow {
                          backing: .buffered, defer: false)
         w.title = "Capture History"
         w.isReleasedWhenClosed = false
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                HistoryWindow.window?.contentView = nil
-                HistoryWindow.window = nil
-            }
+        closeObserver = MainThread.observe(NSWindow.willCloseNotification, object: w) {
+            HistoryWindow.window?.contentView = nil
+            HistoryWindow.window = nil
+            if let token = HistoryWindow.closeObserver { NotificationCenter.default.removeObserver(token) }
+            HistoryWindow.closeObserver = nil
         }
         w.contentView = NSHostingView(rootView: HistoryView(history: History.shared))
         w.center()

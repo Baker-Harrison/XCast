@@ -2,7 +2,7 @@ import AppKit
 import ScreenCaptureKit
 import XCastKit
 
-struct WindowInfo {
+struct WindowInfo: Sendable {
     let id: CGWindowID
     let frame: CGRect // CG global, top-left origin
     let owner: String
@@ -17,16 +17,25 @@ enum ScreenCapture {
 
     /// A shareable-content query started ahead of time (when a selection begins), so the
     /// capture after mouse-up doesn't wait for the window server. Used once, by screenshots only.
-    private static var prefetched: (date: Date, task: Task<SCShareableContent, Error>)?
+    private static var prefetchStarted: Date?
+    private static var prefetchTask: Task<Void, Never>?
+    private static var prefetchedContent: SCShareableContent?
 
     static func prefetchShareable() {
-        prefetched = (Date(), Task { try await shareable() })
+        prefetchedContent = nil
+        prefetchStarted = Date()
+        prefetchTask = Task { prefetchedContent = try? await shareable() }
     }
 
     private static func shareableForScreenshot() async throws -> SCShareableContent {
-        if let p = prefetched {
-            prefetched = nil
-            if Date().timeIntervalSince(p.date) < 30, let c = try? await p.task.value { return c }
+        if let started = prefetchStarted, let task = prefetchTask {
+            prefetchStarted = nil
+            prefetchTask = nil
+            await task.value
+            if Date().timeIntervalSince(started) < 30, let content = prefetchedContent {
+                prefetchedContent = nil
+                return content
+            }
         }
         return try await shareable()
     }

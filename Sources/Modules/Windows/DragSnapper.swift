@@ -20,7 +20,7 @@ final class DragSnapper {
         setting = Store.shared.$snapWindows
             .removeDuplicates()
             .sink { [weak self] on in
-                MainActor.assumeIsolated { on ? self?.installMonitor() : self?.removeMonitor() }
+                on ? self?.installMonitor() : self?.removeMonitor()
             }
     }
 
@@ -33,7 +33,7 @@ final class DragSnapper {
         guard monitors.isEmpty else { return }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] e in
-            MainActor.assumeIsolated { self?.handle(e) }
+            self?.handle(e)
         }) { monitors.append(m) }
     }
 
@@ -106,7 +106,7 @@ final class DragSnapper {
         guard dragging, let w = window, let (cmd, _) = active else { return }
         // The dragged app is still finishing its own move-tracking loop; applying immediately would be overwritten.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            MainActor.assumeIsolated { _ = WindowEngine.shared.perform(cmd, on: w) }
+            _ = WindowEngine.shared.perform(cmd, on: w)
         }
     }
 

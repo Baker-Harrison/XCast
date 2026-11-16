@@ -1,6 +1,7 @@
 import XCTest
 @testable import CaptureKit
 
+@MainActor
 final class CaptureGridTests: XCTestCase {
     private let cal: Calendar = {
         var c = Calendar(identifier: .gregorian)

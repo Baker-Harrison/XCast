@@ -61,10 +61,8 @@ final class ScrollingCapture {
         p.orderFrontRegardless()
         panel = p
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in
-            MainActor.assumeIsolated {
-                if e.keyCode == 53 { ScrollingCapture.current?.cancel() }
-                if e.keyCode == 36 { ScrollingCapture.current?.finish() }
-            }
+            if e.keyCode == 53 { ScrollingCapture.current?.cancel() }
+            if e.keyCode == 36 { ScrollingCapture.current?.finish() }
         }
     }
 
@@ -78,8 +76,8 @@ final class ScrollingCapture {
     }
 
     private func tickSoon() {
-        timer = Timer.scheduledTimer(withTimeInterval: ui.autoScroll ? 0.45 : 0.2, repeats: false) { _ in
-            MainActor.assumeIsolated { _ = Task { await ScrollingCapture.current?.tick() } }
+        timer = MainThread.once(after: ui.autoScroll ? 0.45 : 0.2) {
+            Task { await ScrollingCapture.current?.tick() }
         }
     }
 

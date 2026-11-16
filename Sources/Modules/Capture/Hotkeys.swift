@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import XCastKit
 
-enum HotkeyAction: String, CaseIterable, Identifiable {
+enum HotkeyAction: String, CaseIterable, Identifiable, Sendable {
     case allInOne, captureArea, capturePrevious, captureFullscreen, captureWindow, selfTimer, scrolling, ocr
     case recordVideo, recordGIF, toggleDesktopIcons, history, annotateClipboard, pinClipboard
 
@@ -58,7 +58,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
 }
 
 /// Key names that follow the current keyboard layout (the shortcut list and keystroke overlay use them).
-enum Hotkey {
+enum Hotkey: Sendable {
     static func keyName(_ code: UInt32) -> String {
         let special: [Int: String] = [
             kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: "Space", kVK_Delete: "⌫", kVK_Escape: "⎋",
@@ -164,7 +164,7 @@ final class HotkeyManager {
         for a in HotkeyAction.allCases {
             guard let combo = hotkey(for: a) else { continue }
             if let hk = HotKey(combo: combo, handler: { [weak self] in
-                MainActor.assumeIsolated { self?.handler?(a) }
+                self?.handler?(a)
             }) {
                 registered.append(hk)
             } else {

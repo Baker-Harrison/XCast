@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-enum KeyCode {
+enum KeyCode: Sendable {
     static let tab: UInt16 = UInt16(kVK_Tab)
     static let grave: UInt16 = UInt16(kVK_ANSI_Grave)
     static let escape: UInt16 = UInt16(kVK_Escape)
@@ -25,7 +25,7 @@ enum KeyCode {
     static let none: UInt16 = 0xFFFF
 }
 
-struct KeyCombo: Codable, Hashable {
+struct KeyCombo: Codable, Hashable, Sendable {
     var keyCode: UInt16
     var modifiers: UInt
 

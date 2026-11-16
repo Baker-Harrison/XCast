@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 /// A key combination stored in Carbon terms (virtual key code + Carbon modifier mask).
-public struct HotKeyCombo: Codable, Equatable {
+public struct HotKeyCombo: Codable, Equatable, Sendable {
     public var keyCode: UInt32
     public var carbonModifiers: UInt32
 
@@ -75,15 +75,16 @@ public struct HotKeyCombo: Codable, Equatable {
 ///
 /// Every hotkey in XCast and its modules goes through this one Carbon event handler.
 /// A second handler would swallow the first one's key presses.
+@MainActor
 public final class HotKey {
-    private static var handlers: [UInt32: () -> Void] = [:]
+    private static var handlers: [UInt32: @MainActor () -> Void] = [:]
     private static var nextID: UInt32 = 1
     private static var eventHandlerInstalled = false
 
     private var hotKeyRef: EventHotKeyRef?
     private let id: UInt32
 
-    public init?(combo: HotKeyCombo, handler: @escaping () -> Void) {
+    public init?(combo: HotKeyCombo, handler: @escaping @MainActor () -> Void) {
         HotKey.installEventHandlerIfNeeded()
         id = HotKey.nextID
         HotKey.nextID += 1
@@ -97,7 +98,7 @@ public final class HotKey {
         HotKey.handlers[id] = handler
     }
 
-    deinit {
+    isolated deinit {
         if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
         HotKey.handlers[id] = nil
     }
@@ -117,9 +118,7 @@ public final class HotKey {
                                            &hotKeyID)
             guard status == noErr else { return status }
             let id = hotKeyID.id
-            DispatchQueue.main.async {
-                HotKey.handlers[id]?()
-            }
+            Task { @MainActor in HotKey.handlers[id]?() }
             return noErr
         }, 1, &eventType, nil, nil)
     }

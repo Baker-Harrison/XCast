@@ -2,8 +2,8 @@ import Foundation
 
 /// Tracks how often and how recently items were used, so the launcher can
 /// rank frequently used apps and commands higher ("frecency").
-public struct FrecencyStore: Codable, Equatable {
-    public struct Entry: Codable, Equatable {
+public struct FrecencyStore: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
         public var count: Int
         public var lastUsed: Date
     }

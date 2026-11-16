@@ -26,13 +26,11 @@ final class LauncherReadings {
         lastRequest = now
         inFlight = true
         Monitor.shared.launcherSample { [weak self] sample in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.sample = sample
-                if sample.isComplete {
-                    self.inFlight = false
-                    self.refreshPublicIPIfNeeded(sample.network)
-                }
+            guard let self else { return }
+            self.sample = sample
+            if sample.isComplete {
+                self.inFlight = false
+                self.refreshPublicIPIfNeeded(sample.network)
             }
         }
         let weather = WeatherStore.shared

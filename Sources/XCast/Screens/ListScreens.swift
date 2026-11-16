@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import SwiftUI
 import XCastCore
 
@@ -225,7 +226,7 @@ final class FileSearchScreen: LauncherScreen {
     private var metadataQuery: NSMetadataQuery?
     private var currentText = ""
     private var results: [String] = []
-    private var debounce: DispatchWorkItem?
+    private var debounce: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
 
     init(environment: AppEnvironment) {
@@ -266,9 +267,11 @@ final class FileSearchScreen: LauncherScreen {
         results = []
         guard !text.isEmpty else { isLoading = false; return }
         isLoading = true
-        let work = DispatchWorkItem { [weak self] in self?.startQuery(text) }
-        debounce = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
+        debounce = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            self?.startQuery(text)
+        }
     }
 
     private func startQuery(_ text: String) {
@@ -279,13 +282,10 @@ final class FileSearchScreen: LauncherScreen {
             : [NSMetadataQueryLocalComputerScope]
         query.sortDescriptors = [NSSortDescriptor(key: NSMetadataItemFSContentChangeDateKey, ascending: false)]
 
-        let center = NotificationCenter.default
-        let handler: (Notification) -> Void = { [weak self] _ in self?.collect() }
-        observers = [
-            center.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: query, queue: .main, using: handler),
-            center.addObserver(forName: .NSMetadataQueryGatheringProgress, object: query, queue: .main, using: handler),
-            center.addObserver(forName: .NSMetadataQueryDidUpdate, object: query, queue: .main, using: handler)
-        ]
+        let names: [Notification.Name] = [.NSMetadataQueryDidFinishGathering, .NSMetadataQueryGatheringProgress, .NSMetadataQueryDidUpdate]
+        observers = names.map { name in
+            MainThread.observe(name, object: query) { [weak self] in self?.collect() }
+        }
         metadataQuery = query
         query.start()
     }

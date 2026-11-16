@@ -3,6 +3,7 @@ import AppKit
 @testable import SwitcherKit
 
 /// The keyboard tap's thread only sends keys to the main thread when they could matter.
+@MainActor
 final class TapGateTests: XCTestCase {
     private func gate() -> TapGate {
         let g = TapGate()

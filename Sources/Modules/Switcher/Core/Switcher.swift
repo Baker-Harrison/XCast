@@ -61,9 +61,10 @@ final class Switcher {
     // MARK: Keyboard
 
     /// Returns true when the event should be swallowed.
-    func handle(type: CGEventType, event: CGEvent) -> Bool {
-        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-        let flags = NSEvent.ModifierFlags(cgFlags: event.flags)
+    func handle(_ key: TapKey) -> Bool {
+        let type = key.type
+        let keyCode = key.keyCode
+        let flags = NSEvent.ModifierFlags(cgFlags: key.flags)
         switch type {
         case .flagsChanged:
             if isActive && !holdReleased && !fromGesture {
@@ -75,7 +76,7 @@ final class Switcher {
             if consumedKeyUps.remove(keyCode) != nil { return true }
             return isActive
         case .keyDown:
-            let consumed = isActive ? handleActiveKey(keyCode: keyCode, flags: flags, event: event) : handleIdleKey(keyCode: keyCode, flags: flags)
+            let consumed = isActive ? handleActiveKey(keyCode: keyCode, flags: flags, characters: key.characters) : handleIdleKey(keyCode: keyCode, flags: flags)
             if consumed { consumedKeyUps.insert(keyCode) }
             return consumed
         default:
@@ -108,7 +109,7 @@ final class Switcher {
         combo.isSet && combo.keyCode == keyCode && extra == combo.flags
     }
 
-    private func handleActiveKey(keyCode: UInt16, flags: NSEvent.ModifierFlags, event: CGEvent) -> Bool {
+    private func handleActiveKey(keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String?) -> Bool {
         let f = Self.normalize(flags, keyCode: keyCode)
         let sc = shortcut
         let extra = holdReleased ? f : f.subtracting(sc.holdFlags)
@@ -140,7 +141,7 @@ final class Switcher {
                 return true
             }
             if handleArrows(keyCode) { return true }
-            if let chars = NSEvent(cgEvent: event)?.charactersIgnoringModifiers, !chars.isEmpty,
+            if let chars = characters, !chars.isEmpty,
                chars.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) {
                 search = (search ?? "") + chars
                 applySearch()
@@ -298,7 +299,7 @@ final class Switcher {
                 ctx.duration = 0.15
                 panel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
+                Task { @MainActor in
                     guard let self, !self.isActive else { return }
                     self.panel.orderOut(nil)
                     self.panel.alphaValue = 1
@@ -443,10 +444,8 @@ final class Switcher {
     private func installOutsideClickMonitor() {
         guard outsideClickMonitor == nil else { return }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, self.isActive else { return }
-                if !NSMouseInRect(NSEvent.mouseLocation, self.panel.frame, false) { self.cancel() }
-            }
+            guard let self, self.isActive else { return }
+            if !NSMouseInRect(NSEvent.mouseLocation, self.panel.frame, false) { self.cancel() }
         }
     }
 

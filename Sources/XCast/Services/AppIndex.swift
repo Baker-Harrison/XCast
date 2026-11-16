@@ -1,6 +1,6 @@
 import AppKit
 
-struct AppEntry: Hashable {
+struct AppEntry: Hashable, Sendable {
     let path: String
     let name: String
     let bundleIdentifier: String?
@@ -9,6 +9,7 @@ struct AppEntry: Hashable {
 }
 
 /// Finds installed applications.
+@MainActor
 final class AppIndex {
     private(set) var apps: [AppEntry] = [] { didSet { version &+= 1 } }
     /// Changes whenever `apps` does, so callers can cache what they build from it.
@@ -25,9 +26,9 @@ final class AppIndex {
         guard !isReloading else { return }
         isReloading = true
         lastReload = Date()
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let found = AppIndex.scan()
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor in
                 guard let self else { return }
                 self.apps = found
                 self.isReloading = false
@@ -36,7 +37,7 @@ final class AppIndex {
         }
     }
 
-    private static var searchDirectories: [URL] {
+    nonisolated private static var searchDirectories: [URL] {
         let fm = FileManager.default
         var dirs = [
             URL(fileURLWithPath: "/Applications"),
@@ -50,7 +51,7 @@ final class AppIndex {
         return dirs
     }
 
-    private static func scan() -> [AppEntry] {
+    nonisolated private static func scan() -> [AppEntry] {
         var results: [String: AppEntry] = [:]
         var seenBundleIDs = Set<String>()
 
@@ -94,6 +95,7 @@ final class AppIndex {
 
 /// Caches Finder icons so list scrolling stays smooth.
 /// Bounded: file-search results would otherwise keep every icon ever shown in memory.
+@MainActor
 enum IconCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()

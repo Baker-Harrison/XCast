@@ -4,6 +4,7 @@ import CoreGraphics
 #endif
 @testable import XCastCore
 
+@MainActor
 final class FuzzyMatcherTests: XCTestCase {
     func testExactAndPrefixRankAboveSubstring() throws {
         let exact = try XCTUnwrap(FuzzyMatcher.match("safari", in: "Safari"))
@@ -40,6 +41,7 @@ final class FuzzyMatcherTests: XCTestCase {
     }
 }
 
+@MainActor
 final class CalculatorTests: XCTestCase {
     private func value(_ s: String) -> Double? { Calculator.evaluate(s)?.value }
 
@@ -86,6 +88,7 @@ final class CalculatorTests: XCTestCase {
     }
 }
 
+@MainActor
 final class UnitConverterTests: XCTestCase {
     func testLength() throws {
         let c = try XCTUnwrap(Calculator.evaluate("10 km to mi"))
@@ -114,6 +117,7 @@ final class UnitConverterTests: XCTestCase {
     }
 }
 
+@MainActor
 final class FrecencyTests: XCTestCase {
     func testRecentAndFrequentRankHigher() {
         var store = FrecencyStore()
@@ -127,6 +131,7 @@ final class FrecencyTests: XCTestCase {
     }
 }
 
+@MainActor
 final class ClipboardHistoryTests: XCTestCase {
     func testDeduplicatesAndOrders() {
         var history = ClipboardHistory(limit: 10)
@@ -170,6 +175,7 @@ final class ClipboardHistoryTests: XCTestCase {
     }
 }
 
+@MainActor
 final class PlaceholderTests: XCTestCase {
     private var context: PlaceholderContext {
         PlaceholderContext(date: Date(timeIntervalSince1970: 0), clipboard: "CLIP",
@@ -203,6 +209,7 @@ final class PlaceholderTests: XCTestCase {
     }
 }
 
+@MainActor
 final class QuickLinkTests: XCTestCase {
     func testURLEncoding() {
         let link = QuickLink(name: "G", keyword: "g", urlTemplate: "https://example.com/?q={query}")
@@ -220,6 +227,7 @@ final class QuickLinkTests: XCTestCase {
     }
 }
 
+@MainActor
 final class ScriptCommandTests: XCTestCase {
     func testParsesMetadata() throws {
         let script = """
@@ -257,6 +265,7 @@ final class ScriptCommandTests: XCTestCase {
     }
 }
 
+@MainActor
 final class WindowLayoutTests: XCTestCase {
     let screen = CGRect(x: 0, y: 25, width: 1440, height: 875)
     let window = CGRect(x: 100, y: 100, width: 600, height: 400)
@@ -280,6 +289,7 @@ final class WindowLayoutTests: XCTestCase {
     }
 }
 
+@MainActor
 final class EmojiTests: XCTestCase {
     func testCatalogAndSearch() {
         XCTAssertGreaterThan(EmojiCatalog.all.count, 500)

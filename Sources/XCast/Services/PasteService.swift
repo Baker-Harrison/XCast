@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 /// Copies text and pastes it into the frontmost app by synthesizing ⌘V.
+@MainActor
 enum PasteService {
 
     static func copy(_ text: String) {

@@ -4,6 +4,7 @@ import XCastCore
 import XCastKit
 
 /// The main search: apps, commands, scripts, quick links, calculator and fallbacks.
+@MainActor
 final class RootScreen: LauncherScreen {
     let title = "XCast"
     let searchPlaceholder = "Search for apps and commands…"
@@ -21,13 +22,11 @@ final class RootScreen: LauncherScreen {
         self.environment = environment
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            workspaceObservers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.runningPaths = nil
-            })
+            workspaceObservers.append(MainThread.observe(name, in: center) { [weak self] in self?.runningPaths = nil })
         }
     }
 
-    deinit {
+    isolated deinit {
         workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
     }
 
@@ -293,6 +292,7 @@ final class RootScreen: LauncherScreen {
 }
 
 /// Running a script command, including asking for arguments and confirmation.
+@MainActor
 enum ScriptRunnerFlow {
     static func start(_ script: ScriptCommand, environment: AppEnvironment, vm: LauncherViewModel) {
         if !script.arguments.isEmpty {

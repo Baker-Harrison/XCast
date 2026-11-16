@@ -33,6 +33,7 @@ struct LayoutMetrics {
         return m
     }
 
+    @MainActor
     func itemSize(for w: Window, showTitles: Bool) -> NSSize {
         switch style {
         case .thumbnails:
@@ -51,6 +52,7 @@ struct LayoutMetrics {
 
 /// Pre-rendered bitmaps for icons and SF Symbols, so item views show them as layer contents
 /// instead of re-rasterizing an NSImage into a backing store every time the switcher opens.
+@MainActor
 enum ImageCache {
     private static var symbols: [String: CGImage] = [:]
 

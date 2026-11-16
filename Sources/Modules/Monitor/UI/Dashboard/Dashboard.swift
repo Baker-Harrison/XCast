@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 private struct HeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+    static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
@@ -156,7 +156,6 @@ private struct CPUSection: View {
 
     var body: some View {
         let s = store.sample
-        let r = store.reader
         MetricRow(kind: .cpu, fraction: s.total, value: Fmt.percent(s.total), status: Health.cpu(store)) {
             graph([GraphSeries(values: store.system.values, color: Palette.cpuSystem),
                    GraphSeries(values: store.user.values, color: Palette.cpuUser)], stacked: true)
@@ -167,7 +166,7 @@ private struct CPUSection: View {
             if let t = sensors.sample.cpu { Row("Temperature", Fmt.temperature(t, unit: settings.config.tempUnit)) }
             Row("Load (1 / 5 / 15 min)", s.loadAverage.map { String(format: "%.2f", $0) }.joined(separator: "  "))
             Row("Uptime", Fmt.duration(s.uptime))
-            Row("Chip", "\(r.modelName) · \(r.physicalCores) cores")
+            Row("Chip", "\(ChipInfo.modelName) · \(ChipInfo.physicalCores) cores")
             GroupLabel("Using the most CPU")
             CompactProcesses(rows: store.processes) { String(format: "%.1f%%", $0.cpu) }
         }

@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import Combine
 
 // MARK: - Option enums
@@ -7,109 +8,109 @@ protocol Labeled: CaseIterable, Hashable, Codable, RawRepresentable where RawVal
     var label: String { get }
 }
 
-enum AppsToShow: Int, Labeled {
+enum AppsToShow: Int, Labeled, Sendable {
     case all, activeApp, nonActiveApps
     var label: String { ["All apps", "Active app", "Non-active apps"][rawValue] }
 }
 
-enum SpacesToShow: Int, Labeled {
+enum SpacesToShow: Int, Labeled, Sendable {
     case all, visible, nonVisible
     var label: String { ["All Spaces", "Visible Spaces", "Non-visible Spaces"][rawValue] }
 }
 
-enum ScreensToShow: Int, Labeled {
+enum ScreensToShow: Int, Labeled, Sendable {
     case all, showingSwitcher
     var label: String { ["All screens", "Screen showing the switcher"][rawValue] }
 }
 
-enum ShowPolicy: Int, Labeled {
+enum ShowPolicy: Int, Labeled, Sendable {
     case show, hide, showAtEnd
     var label: String { ["Show", "Hide", "Show at the end"][rawValue] }
 }
 
-enum OrderBy: Int, Labeled {
+enum OrderBy: Int, Labeled, Sendable {
     case recentlyFocused, recentlyCreated, alphabeticalApp, alphabeticalTitle, spaceOrder
     var label: String { ["Recently Focused First", "Recently Created First", "Alphabetical Order (App Name)", "Alphabetical Order (Window Title)", "Space Order"][rawValue] }
 }
 
-enum TabsPolicy: Int, Labeled {
+enum TabsPolicy: Int, Labeled, Sendable {
     case separateWindowPerTab, singleWindowForAllTabs
     var label: String { ["Show separate window for each tab", "Show single window for all tabs"][rawValue] }
 }
 
-enum WindowGrouping: Int, Labeled {
+enum WindowGrouping: Int, Labeled, Sendable {
     case allWindows, onePerApp
     var label: String { ["Show all windows", "Show one window per app"][rawValue] }
 }
 
-enum ReleaseAction: Int, Labeled {
+enum ReleaseAction: Int, Labeled, Sendable {
     case focusSelected, doNothing
     var label: String { ["Focus selected window", "Do nothing (keep open)"][rawValue] }
 }
 
-enum SwitcherStyle: Int, Labeled {
+enum SwitcherStyle: Int, Labeled, Sendable {
     case thumbnails, appIcons, titles
     var label: String { ["Thumbnails", "App Icons", "Titles"][rawValue] }
     var symbol: String { ["rectangle.grid.2x2", "app.dashed", "list.bullet.rectangle"][rawValue] }
 }
 
-enum SwitcherSize: Int, Labeled {
+enum SwitcherSize: Int, Labeled, Sendable {
     case small, medium, large, auto
     var label: String { ["Small", "Medium", "Large", "Auto Size"][rawValue] }
 }
 
-enum Theme: Int, Labeled {
+enum Theme: Int, Labeled, Sendable {
     case system, light, dark
     var label: String { ["System", "Light", "Dark"][rawValue] }
 }
 
-enum TitleContent: Int, Labeled {
+enum TitleContent: Int, Labeled, Sendable {
     case windowTitle, appName, appNameAndWindowTitle
     var label: String { ["Window Title", "Application Name", "Application Name - Window Title"][rawValue] }
 }
 
-enum TitleTruncation: Int, Labeled {
+enum TitleTruncation: Int, Labeled, Sendable {
     case start, middle, end
     var label: String { ["Start", "Middle", "End"][rawValue] }
     var lineBreak: NSLineBreakMode { [.byTruncatingHead, .byTruncatingMiddle, .byTruncatingTail][rawValue] }
 }
 
-enum ShowOnScreen: Int, Labeled {
+enum ShowOnScreen: Int, Labeled, Sendable {
     case activeScreen, screenWithMouse, screenWithMenuBar
     var label: String { ["Active screen", "Screen including mouse", "Screen including menu bar"][rawValue] }
 }
 
-enum CursorFollowsFocus: Int, Labeled {
+enum CursorFollowsFocus: Int, Labeled, Sendable {
     case never, always, differentScreen
     var label: String { ["Never", "Always", "Only on different screen"][rawValue] }
 }
 
-enum Gesture: Int, Labeled {
+enum Gesture: Int, Labeled, Sendable {
     case disabled, threeFingerHorizontal, threeFingerVertical, fourFingerHorizontal, fourFingerVertical
     var label: String { ["Disabled", "3-finger Horizontal Swipe", "3-finger Vertical Swipe", "4-finger Horizontal Swipe", "4-finger Vertical Swipe"][rawValue] }
     var fingers: Int { [0, 3, 3, 4, 4][rawValue] }
     var isVertical: Bool { self == .threeFingerVertical || self == .fourFingerVertical }
 }
 
-enum MenubarIcon: Int, Labeled {
+enum MenubarIcon: Int, Labeled, Sendable {
     case standard, outlined, filled, hidden
     var label: String { ["Standard", "Outlined", "Filled", "Hidden (use XCast’s menu)"][rawValue] }
     var symbol: String? { ["rectangle.on.rectangle", "square.on.square.dashed", "rectangle.on.rectangle.fill", nil][rawValue] }
 }
 
-enum ExceptionHide: Int, Labeled {
+enum ExceptionHide: Int, Labeled, Sendable {
     case dontHide, always, whenNoOpenWindow
     var label: String { ["Don't hide", "Always", "When no open window"][rawValue] }
 }
 
-enum ExceptionIgnore: Int, Labeled {
+enum ExceptionIgnore: Int, Labeled, Sendable {
     case never, always, whenFullscreen
     var label: String { ["Never", "Always", "When fullscreen"][rawValue] }
 }
 
 // MARK: - Shortcut config
 
-struct ShortcutConfig: Codable, Hashable, Identifiable {
+struct ShortcutConfig: Codable, Hashable, Identifiable, Sendable {
     var id = UUID()
     var enabled = true
     var holdModifiers: UInt = NSEvent.ModifierFlags.option.rawValue
@@ -159,7 +160,7 @@ struct ShortcutConfig: Codable, Hashable, Identifiable {
     }
 }
 
-struct ExceptionRule: Codable, Hashable, Identifiable {
+struct ExceptionRule: Codable, Hashable, Identifiable, Sendable {
     var id = UUID()
     var bundleId: String
     var titleContains: String = ""
@@ -191,7 +192,7 @@ struct ExceptionRule: Codable, Hashable, Identifiable {
 
 // MARK: - Settings
 
-struct Settings: Codable, Equatable {
+struct Settings: Codable, Equatable, Sendable {
     // Controls
     var shortcuts: [ShortcutConfig] = ShortcutConfig.defaults()
     var previousModifiers: UInt = NSEvent.ModifierFlags.shift.rawValue
@@ -288,6 +289,7 @@ struct Settings: Codable, Equatable {
     }
 }
 
+@MainActor
 final class Preferences: ObservableObject {
     static let shared = Preferences()
     static let maxShortcuts = 9

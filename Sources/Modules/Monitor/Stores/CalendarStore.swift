@@ -1,5 +1,6 @@
 import Foundation
 import EventKit
+import XCastKit
 
 struct CalendarEvent: Identifiable, Equatable {
     let id: String
@@ -10,6 +11,7 @@ struct CalendarEvent: Identifiable, Equatable {
     let colorHex: String
 }
 
+@MainActor
 final class CalendarStore: ObservableObject {
     static let shared = CalendarStore()
     private let store = EKEventStore()
@@ -25,9 +27,7 @@ final class CalendarStore: ObservableObject {
     func start() {
         guard observer == nil else { return }
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
-        observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
-            self?.reload()
-        }
+        observer = MainThread.observe(.EKEventStoreChanged, object: store) { [weak self] in self?.reload() }
     }
 
     func stop() {

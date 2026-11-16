@@ -1,6 +1,7 @@
 import XCTest
 @testable import XCastCore
 
+@MainActor
 final class ClipboardFastPathTests: XCTestCase {
     func testVisibleContentMatchesTrimming() {
         for s in ["", " ", "\n\t ", "\u{00A0}", "\u{2028}", "a", "  a  ", "\u{200B}", "é", " \n x"] {
@@ -18,6 +19,7 @@ final class ClipboardFastPathTests: XCTestCase {
     }
 }
 
+@MainActor
 final class BackgroundSaveTests: XCTestCase {
     func testCoalescedBackgroundSaveWritesLatestValue() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

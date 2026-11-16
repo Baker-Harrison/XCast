@@ -42,7 +42,7 @@ final class StatusController: NSObject, NSMenuDelegate {
     @objc private func showSwitcher() {
         // Let the menu finish closing first, so the switcher isn't dismissed by its click.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            MainActor.assumeIsolated { Switcher.shared.showFromMenu() }
+            Switcher.shared.showFromMenu()
         }
     }
 

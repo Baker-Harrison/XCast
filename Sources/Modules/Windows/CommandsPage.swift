@@ -442,7 +442,7 @@ struct ShortcutPill: View {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             let keyCode = e.keyCode
             let flags = e.modifierFlags
-            MainActor.assumeIsolated { handle(keyCode: keyCode, flags: flags) }
+            handle(keyCode: keyCode, flags: flags)
             return nil
         }
     }

@@ -1,52 +1,66 @@
 import AppKit
+import Synchronization
+import XCastKit
 
-/// Runs on the tap's own thread. Ordinary typing never waits on XCast's main thread: only keys
-/// that could matter to the switcher (a trigger key with its hold modifier, or anything while the
-/// switcher is open) hop to the main thread to be handled.
+struct TapKey: Sendable {
+    let type: CGEventType
+    let keyCode: UInt16
+    let flags: CGEventFlags
+    let characters: String?
+}
+
 private func keyboardTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    let gate = EventTaps.gate
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        if let tap = EventTaps.shared.keyboardTap { CGEvent.tapEnable(tap: tap, enable: true) }
+        gate.reenableKeyboardTap()
         return Unmanaged.passUnretained(event)
     }
-    let gate = EventTaps.gate
     let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
     guard gate.needsMain(type: type, keyCode: keyCode, flags: event.flags) else { return Unmanaged.passUnretained(event) }
-    nonisolated(unsafe) let ev = event
+    let key = TapKey(type: type, keyCode: keyCode, flags: event.flags,
+                     characters: type == .keyDown ? NSEvent(cgEvent: event)?.charactersIgnoringModifiers : nil)
     let consume = DispatchQueue.main.sync {
-        MainActor.assumeIsolated { Switcher.shared.handle(type: type, event: ev) }
+        MainThread.fromMainRunLoop { Switcher.shared.handle(key) }
     }
     gate.record(type: type, keyCode: keyCode, consumed: consume)
     return consume ? nil : Unmanaged.passUnretained(event)
 }
 
-/// The little the keyboard tap's thread needs to know, kept in sync by the main thread.
-final class TapGate: @unchecked Sendable {
-    private let lock = NSLock()
-    private var active = false
-    private var paused = false
-    /// Trigger key code → the hold modifiers of each shortcut that uses it.
-    private var triggers: [UInt16: [CGEventFlags]] = [:]
-    private var consumedKeyUps = Set<UInt16>()
+final class TapGate: Sendable {
+    private struct State {
+        var active = false
+        var paused = false
+        var triggers: [UInt16: [CGEventFlags]] = [:]
+        var consumedKeyUps = Set<UInt16>()
+        var keyboardTap: CFMachPort?
+    }
 
-    func setActive(_ value: Bool) { lock.withLock { active = value } }
-    func setPaused(_ value: Bool) { lock.withLock { paused = value } }
+    private let state = Mutex(State())
+
+    func setActive(_ value: Bool) { state.withLock { $0.active = value } }
+    func setPaused(_ value: Bool) { state.withLock { $0.paused = value } }
+    func setKeyboardTap(_ tap: CFMachPort?) { state.withLock { $0.keyboardTap = tap } }
+
+    func reenableKeyboardTap() {
+        if let tap = state.withLock({ $0.keyboardTap }) { CGEvent.tapEnable(tap: tap, enable: true) }
+    }
 
     func setTriggers(_ shortcuts: [ShortcutConfig]) {
         var map: [UInt16: [CGEventFlags]] = [:]
         for sc in shortcuts where sc.enabled && sc.nextKey.isSet {
             map[sc.nextKey.keyCode, default: []].append(Self.cgFlags(sc.holdFlags))
         }
-        lock.withLock { triggers = map }
+        state.withLock { $0.triggers = map }
     }
 
     func needsMain(type: CGEventType, keyCode: UInt16, flags: CGEventFlags) -> Bool {
-        lock.withLock {
-            if paused { return false }
-            if active { return true }
+        state.withLock { s in
+            if s.paused { return false }
+            if s.active { return true }
             switch type {
-            case .keyUp: return consumedKeyUps.contains(keyCode)
+            case .keyUp: return s.consumedKeyUps.contains(keyCode)
             case .keyDown:
-                guard let holds = triggers[keyCode] else { return false }
+                guard let holds = s.triggers[keyCode] else { return false }
                 return holds.contains { flags.contains($0) }
             default: return false
             }
@@ -54,9 +68,9 @@ final class TapGate: @unchecked Sendable {
     }
 
     func record(type: CGEventType, keyCode: UInt16, consumed: Bool) {
-        lock.withLock {
-            if type == .keyDown && consumed { consumedKeyUps.insert(keyCode) }
-            if type == .keyUp { consumedKeyUps.remove(keyCode) }
+        state.withLock { s in
+            if type == .keyDown && consumed { s.consumedKeyUps.insert(keyCode) }
+            if type == .keyUp { s.consumedKeyUps.remove(keyCode) }
         }
     }
 
@@ -70,25 +84,33 @@ final class TapGate: @unchecked Sendable {
     }
 }
 
+struct TouchSample: Sendable {
+    let id: ObjectIdentifier
+    let isActive: Bool
+    let position: CGPoint
+}
+
 private func gestureTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        if let tap = EventTaps.shared.gestureTap { CGEvent.tapEnable(tap: tap, enable: true) }
-        return Unmanaged.passUnretained(event)
+    let disabled = type == .tapDisabledByTimeout || type == .tapDisabledByUserInput
+    let touches = disabled ? [] : (NSEvent(cgEvent: event)?.allTouches() ?? []).map {
+        TouchSample(id: ObjectIdentifier($0.identity as AnyObject),
+                    isActive: $0.phase != .ended && $0.phase != .cancelled,
+                    position: $0.normalizedPosition)
     }
-    if let ns = NSEvent(cgEvent: event) {
-        MainActor.assumeIsolated { GestureRecognizer.shared.handle(ns) }
+    MainThread.fromMainRunLoop {
+        if disabled { EventTaps.shared.reenableGestureTap() } else { GestureRecognizer.shared.handle(touches) }
     }
     return Unmanaged.passUnretained(event)
 }
 
+@MainActor
 final class EventTaps {
     static let shared = EventTaps()
-    static let gate = TapGate()
-    fileprivate(set) var keyboardTap: CFMachPort?
-    fileprivate(set) var gestureTap: CFMachPort?
+    nonisolated static let gate = TapGate()
+    private var keyboardTap: CFMachPort?
+    private var gestureTap: CFMachPort?
     private var keyboardSource: CFRunLoopSource?
     private var gestureSource: CFRunLoopSource?
-    /// Set while the user records a shortcut in Settings so keystrokes reach the recorder.
     var paused = false { didSet { Self.gate.setPaused(paused) } }
 
     var isRunning: Bool { keyboardTap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
@@ -102,12 +124,10 @@ final class EventTaps {
                   let src = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return false }
             keyboardTap = tap
             keyboardSource = src
-            // The tap gets its own thread, so a busy main thread never delays typing in other apps.
-            // Invalidating the tap in stop() removes its only source, which ends the thread.
-            nonisolated(unsafe) let t = tap, s = src
+            Self.gate.setKeyboardTap(tap)
             let thread = Thread {
-                CFRunLoopAddSource(CFRunLoopGetCurrent(), s, .commonModes)
-                CGEvent.tapEnable(tap: t, enable: true)
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), src, .commonModes)
+                CGEvent.tapEnable(tap: tap, enable: true)
                 CFRunLoopRun()
             }
             thread.name = "XCast Window Switcher keyboard tap"
@@ -121,17 +141,21 @@ final class EventTaps {
         return true
     }
 
-    /// Disables and removes both taps.
     func stop() {
         if let tap = keyboardTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             if let src = keyboardSource { CFRunLoopSourceInvalidate(src) }
             CFMachPortInvalidate(tap)
         }
+        Self.gate.setKeyboardTap(nil)
         keyboardTap = nil
         keyboardSource = nil
         removeGestureTap()
         paused = false
+    }
+
+    fileprivate func reenableGestureTap() {
+        if let tap = gestureTap { CGEvent.tapEnable(tap: tap, enable: true) }
     }
 
     private func removeGestureTap() {
@@ -169,11 +193,10 @@ final class GestureRecognizer {
     private var triggered = false
     private let step: CGFloat = 0.08
 
-    func handle(_ event: NSEvent) {
+    func handle(_ touches: [TouchSample]) {
         let gesture = Preferences.shared.s.gesture
         guard gesture != .disabled else { return }
-        let touches = event.allTouches()
-        let active = touches.filter { $0.phase != .ended && $0.phase != .cancelled }
+        let active = touches.filter(\.isActive)
         if active.isEmpty {
             if triggered { Switcher.shared.gestureEnded() }
             reset()
@@ -187,10 +210,9 @@ final class GestureRecognizer {
         var delta: CGFloat = 0
         var current: [ObjectIdentifier: CGPoint] = [:]
         for t in active {
-            let key = ObjectIdentifier(t.identity as AnyObject)
-            current[key] = t.normalizedPosition
-            if let start = startPositions[key] {
-                delta += gesture.isVertical ? (t.normalizedPosition.y - start.y) : (t.normalizedPosition.x - start.x)
+            current[t.id] = t.position
+            if let start = startPositions[t.id] {
+                delta += gesture.isVertical ? (t.position.y - start.y) : (t.position.x - start.x)
             }
         }
         delta /= CGFloat(active.count)

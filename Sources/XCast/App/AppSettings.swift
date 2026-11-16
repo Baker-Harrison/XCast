@@ -8,6 +8,7 @@ extension Notification.Name {
 }
 
 /// User preferences, persisted in `UserDefaults`.
+@MainActor
 final class AppSettings: ObservableObject {
     private let defaults = UserDefaults.standard
 

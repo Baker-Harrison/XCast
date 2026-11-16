@@ -3,6 +3,7 @@ import Combine
 import XCastCore
 
 /// Loads script commands from the scripts folder and runs them.
+@MainActor
 final class ScriptCommandStore: ObservableObject {
     @Published private(set) var commands: [ScriptCommand] = []
     private let settings: AppSettings
@@ -28,13 +29,13 @@ final class ScriptCommandStore: ObservableObject {
 
     func reload() {
         let dir = directory
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             let found = ScriptCommandStore.scan(dir)
-            DispatchQueue.main.async { [weak self] in self?.commands = found }
+            Task { @MainActor in self?.commands = found }
         }
     }
 
-    private static func scan(_ dir: URL) -> [ScriptCommand] {
+    nonisolated private static func scan(_ dir: URL) -> [ScriptCommand] {
         let fm = FileManager.default
         guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
                                              options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
@@ -50,7 +51,7 @@ final class ScriptCommandStore: ObservableObject {
         return commands.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
-    func run(_ command: ScriptCommand, arguments: [String], completion: @escaping (ProcessRunner.Output) -> Void) {
+    func run(_ command: ScriptCommand, arguments: [String], completion: @escaping @MainActor @Sendable (ProcessRunner.Output) -> Void) {
         let isExecutable = FileManager.default.isExecutableFile(atPath: command.path)
         let commandLine = ScriptCommandParser.commandLine(for: command, isExecutable: isExecutable, arguments: arguments)
         let scriptDir = URL(fileURLWithPath: command.path).deletingLastPathComponent()

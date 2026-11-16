@@ -1,6 +1,8 @@
 import AppKit
+import XCastKit
 import ApplicationServices
 
+@MainActor
 final class Application {
     let runningApp: NSRunningApplication
     let pid: pid_t
@@ -15,13 +17,7 @@ final class Application {
     /// Last time `WindowManager.refreshForShow` re-read this app over AX (main thread).
     var lastAXRefresh: CFAbsoluteTime = 0
 
-    /// Serial queue for every blocking AX call to this app, so a slow or hung app can't stall the
-    /// main thread (and with it the keyboard event tap) or delay other apps.
-    let queue: DispatchQueue
-    // Confined to `queue`:
-    var observer: AXObserver?
-    var observedWindows = Set<CGWindowID>()
-    private var backoffUntil: CFAbsoluteTime = 0
+    let ax: AppAXChannel
 
     init(_ app: NSRunningApplication) {
         runningApp = app
@@ -31,10 +27,8 @@ final class Application {
         name = app.localizedName ?? app.bundleIdentifier ?? "Unknown"
         isHidden = app.isHidden
         isRegular = app.activationPolicy == .regular
-        queue = DispatchQueue(label: "ax.app.\(pid)", qos: .userInitiated, target: Application.axTarget)
+        ax = AppAXChannel(pid: pid, element: axApp)
     }
-
-    private static let axTarget = DispatchQueue(label: "ax.apps", qos: .userInitiated, attributes: .concurrent)
 
     /// Cached: NSRunningApplication re-fetches these from LaunchServices (a synchronous XPC round-trip)
     /// on every run-loop turn. Kept current by WindowManager from workspace notifications.
@@ -43,17 +37,6 @@ final class Application {
     lazy var icon: NSImage = runningApp.icon ?? NSWorkspace.shared.icon(for: .application)
     /// Rendered icon bitmaps by pixel size (main thread, see `ImageCache`).
     var iconCache: [Int: CGImage] = [:]
-
-    /// Runs AX work on this app's queue. Apps that take too long to answer are skipped for a while
-    /// by optional work (`optional: true`), e.g. the periodic re-validation before showing the switcher.
-    func ax(optional: Bool = false, _ work: @escaping () -> Void) {
-        queue.async { [self] in
-            let start = CFAbsoluteTimeGetCurrent()
-            if optional && start < backoffUntil { return }
-            work()
-            if CFAbsoluteTimeGetCurrent() - start > 0.5 { backoffUntil = CFAbsoluteTimeGetCurrent() + 30 }
-        }
-    }
 
     /// XPC services (e.g. Safari's per-tab "Web Content" processes) are reported as running apps but never
     /// own switchable windows, and many don't answer AX requests at all (every call times out).
@@ -67,6 +50,7 @@ final class Application {
     }
 }
 
+@MainActor
 final class Window: Identifiable {
     /// 0 for windowless-app placeholders.
     let windowId: CGWindowID
@@ -88,7 +72,7 @@ final class Window: Identifiable {
     /// The size cap the current thumbnail was captured for.
     var thumbnailMaxHeight: CGFloat = 0
 
-    var id: String { windowId == 0 ? "app-\(app.pid)" : "win-\(windowId)" }
+    nonisolated var id: String { windowId == 0 ? "app-\(app.pid)" : "win-\(windowId)" }
     var isWindowless: Bool { windowId == 0 }
 
     init(windowId: CGWindowID, axElement: AXUIElement?, app: Application) {
@@ -157,11 +141,13 @@ final class Window: Identifiable {
             return
         }
         let wid = windowId
+        let pid = app.pid
+        let running = app.runningApp
         let wasMinimized = isMinimized
         DispatchQueue.global(qos: .userInteractive).async {
             if wasMinimized { ax.set(kAXMinimizedAttribute, kCFBooleanFalse) }
-            if !PrivateAPI.focus(pid: app.pid, windowId: wid) {
-                DispatchQueue.main.async { app.runningApp.activate() }
+            if !PrivateAPI.focus(pid: pid, windowId: wid) {
+                Task { @MainActor in running.activate() }
             }
             ax.perform(kAXRaiseAction)
         }
@@ -169,8 +155,9 @@ final class Window: Identifiable {
 
     func close() {
         guard let ax = axElement else { quitApp(); return }
+        let fullscreen = isFullscreen
         DispatchQueue.global(qos: .userInteractive).async {
-            if self.isFullscreen { ax.set("AXFullScreen", kCFBooleanFalse) }
+            if fullscreen { ax.set("AXFullScreen", kCFBooleanFalse) }
             ax.button(kAXCloseButtonAttribute)?.perform(kAXPressAction)
         }
     }
@@ -178,9 +165,10 @@ final class Window: Identifiable {
     func toggleMinimize() {
         guard let ax = axElement else { return }
         let target = !isMinimized
+        let fullscreen = isFullscreen
         isMinimized = target
         DispatchQueue.global(qos: .userInteractive).async {
-            if target && self.isFullscreen {
+            if target && fullscreen {
                 // Can't minimize a fullscreen window directly: exit fullscreen first.
                 ax.set("AXFullScreen", kCFBooleanFalse)
                 Thread.sleep(forTimeInterval: 0.8)
@@ -192,8 +180,9 @@ final class Window: Identifiable {
     func toggleFullscreen() {
         guard let ax = axElement else { return }
         let target = !isFullscreen
+        let minimized = isMinimized
         DispatchQueue.global(qos: .userInteractive).async {
-            if self.isMinimized { ax.set(kAXMinimizedAttribute, kCFBooleanFalse) }
+            if minimized { ax.set(kAXMinimizedAttribute, kCFBooleanFalse) }
             ax.set("AXFullScreen", target ? kCFBooleanTrue : kCFBooleanFalse)
         }
     }

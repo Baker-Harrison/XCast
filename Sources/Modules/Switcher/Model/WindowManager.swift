@@ -1,21 +1,90 @@
 import AppKit
+import XCastKit
 import ApplicationServices
+import Synchronization
 
 private func axCallback(_ observer: AXObserver, _ element: AXUIElement, _ notification: CFString, _ refcon: UnsafeMutableRawPointer?) {
     let name = notification as String
     let pid = pid_t(Int(bitPattern: refcon))
-    WindowManager.shared.handle(notification: name, element: element, pid: pid)
+    MainThread.fromMainRunLoop { WindowManager.shared.handle(notification: name, element: element, pid: pid) }
+}
+
+final class AppAXChannel: Sendable {
+    let pid: pid_t
+    let element: AXUIElement
+    private let queue: DispatchQueue
+    private let state = Mutex(ChannelState())
+
+    private struct ChannelState {
+        var observer: AXObserver?
+        var observedWindows = Set<CGWindowID>()
+        var backoffUntil: CFAbsoluteTime = 0
+    }
+
+    private static let target = DispatchQueue(label: "ax.apps", qos: .userInitiated, attributes: .concurrent)
+
+    init(pid: pid_t, element: AXUIElement) {
+        self.pid = pid
+        self.element = element
+        queue = DispatchQueue(label: "ax.app.\(pid)", qos: .userInitiated, target: Self.target)
+    }
+
+    var hasObserver: Bool { state.withLock { $0.observer != nil } }
+
+    func run(optional: Bool = false, _ work: @escaping @Sendable (AppAXChannel) -> Void) {
+        queue.async { [self] in
+            let start = CFAbsoluteTimeGetCurrent()
+            if optional && start < state.withLock({ $0.backoffUntil }) { return }
+            work(self)
+            let end = CFAbsoluteTimeGetCurrent()
+            if end - start > 0.5 { state.withLock { $0.backoffUntil = end + 30 } }
+        }
+    }
+
+    func attachObserver(notifications: [String]) {
+        guard !hasObserver else { return }
+        var observer: AXObserver?
+        guard AXObserverCreate(pid, axCallback, &observer) == .success, let obs = observer else { return }
+        let refcon = UnsafeMutableRawPointer(bitPattern: Int(pid))
+        var ok = false
+        for n in notifications where AXObserverAddNotification(obs, element, n as CFString, refcon) == .success { ok = true }
+        guard ok else { return }
+        state.withLock { $0.observer = obs }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+    }
+
+    func detachObserver() {
+        guard let obs = state.withLock({ s -> AXObserver? in
+            let o = s.observer
+            s.observer = nil
+            return o
+        }) else { return }
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+    }
+
+    func observeWindow(_ window: AXUIElement, wid: CGWindowID, notifications: [String]) {
+        guard let obs = state.withLock({ s -> AXObserver? in
+            guard let o = s.observer, s.observedWindows.insert(wid).inserted else { return nil }
+            return o
+        }) else { return }
+        let refcon = UnsafeMutableRawPointer(bitPattern: Int(pid))
+        for n in notifications { AXObserverAddNotification(obs, window, n as CFString, refcon) }
+    }
+
+    func forgetWindow(_ wid: CGWindowID) {
+        state.withLock { _ = $0.observedWindows.remove(wid) }
+    }
 }
 
 /// Hashable wrapper so AX elements can key a dictionary (CFHash/CFEqual are local, no IPC).
-struct AXKey: Hashable {
+struct AXKey: Hashable, Sendable {
     let element: AXUIElement
     static func == (a: AXKey, b: AXKey) -> Bool { CFEqual(a.element, b.element) }
     func hash(into h: inout Hasher) { h.combine(CFHash(element)) }
 }
 
 /// Attributes of a window read off the main thread.
-struct WindowSnapshot {
+struct WindowSnapshot: Sendable {
     let element: AXUIElement
     let wid: CGWindowID
     let title: String
@@ -40,6 +109,7 @@ struct WindowSnapshot {
 /// target app that can block for up to the AX timeout) runs on that app's own serial queue. Window
 /// geometry, layers and visibility come from the window server in one batched call when the switcher
 /// opens, instead of observing every move/resize.
+@MainActor
 final class WindowManager {
     static let shared = WindowManager()
 
@@ -77,24 +147,27 @@ final class WindowManager {
         AX.setGlobalTimeout(1.0)
         Spaces.refresh()
         let nc = NSWorkspace.shared.notificationCenter
-        observerTokens.append(nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] n in
-            if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { self?.addApp(app, initial: false) }
+        let runningApp: @Sendable (Notification) -> NSRunningApplication? = {
+            $0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+        }
+        observerTokens.append(MainThread.observe(NSWorkspace.didLaunchApplicationNotification, in: nc, extract: runningApp) { [weak self] app in
+            if let app { self?.addApp(app, initial: false) }
         })
-        observerTokens.append(nc.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] n in
-            if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { self?.removeApp(app.processIdentifier) }
+        observerTokens.append(MainThread.observe(NSWorkspace.didTerminateApplicationNotification, in: nc, extract: runningApp) { [weak self] app in
+            if let app { self?.removeApp(app.processIdentifier) }
         })
-        observerTokens.append(nc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
-            if let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { self?.appActivated(app) }
+        observerTokens.append(MainThread.observe(NSWorkspace.didActivateApplicationNotification, in: nc, extract: runningApp) { [weak self] app in
+            if let app { self?.appActivated(app) }
         })
-        observerTokens.append(nc.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+        observerTokens.append(MainThread.observe(NSWorkspace.activeSpaceDidChangeNotification, in: nc) { [weak self] in
             Spaces.refresh()
             self?.refreshFromWindowServer()
         })
-        for n in [NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
-            observerTokens.append(nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] n in
-                guard let self, let running = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      let app = self.apps[running.processIdentifier] else { return }
-                app.isHidden = n.name == NSWorkspace.didHideApplicationNotification
+        for name in [NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
+            let hidden = name == NSWorkspace.didHideApplicationNotification
+            observerTokens.append(MainThread.observe(name, in: nc, extract: runningApp) { [weak self] running in
+                guard let self, let running, let app = self.apps[running.processIdentifier] else { return }
+                app.isHidden = hidden
                 self.notifyChange()
             })
         }
@@ -148,8 +221,11 @@ final class WindowManager {
         discoverWindows(app, bruteForce: initial)
         // Freshly launched apps often aren't AX-ready yet; retry a few times.
         if !initial {
-            for delay in [0.5, 1.5, 4.0] {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            Task { [weak self] in
+                var elapsed = 0.0
+                for delay in [0.5, 1.5, 4.0] {
+                    try? await Task.sleep(for: .seconds(delay - elapsed))
+                    elapsed = delay
                     guard let self, let a = self.apps[pid], a === app else { return }
                     self.observe(a)
                     self.discoverWindows(a, bruteForce: false)
@@ -162,58 +238,37 @@ final class WindowManager {
     private func removeApp(_ pid: pid_t) {
         prohibited.removeValue(forKey: pid)
         guard let app = apps.removeValue(forKey: pid) else { return }
-        app.queue.async {
-            if let obs = app.observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode) }
-            app.observer = nil
-        }
+        app.ax.run { $0.detachObserver() }
         for (wid, w) in windows where w.app === app { removeWindow(wid, reason: "app quit") }
         notifyChange()
     }
 
-    /// Creates the app's AX observer (no-op if it already exists). Runs on the app's queue.
     private func observe(_ app: Application) {
-        app.ax {
-            guard app.observer == nil else { return }
-            var observer: AXObserver?
-            guard AXObserverCreate(app.pid, axCallback, &observer) == .success, let obs = observer else { return }
-            let refcon = UnsafeMutableRawPointer(bitPattern: Int(app.pid))
-            var ok = false
-            for n in Self.appNotifications where AXObserverAddNotification(obs, app.axApp, n as CFString, refcon) == .success { ok = true }
-            guard ok else { return }
-            app.observer = obs
-            CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
-        }
-    }
-
-    /// Subscribes to a window's notifications once. Runs on the app's queue.
-    private static func observeWindow(_ el: AXUIElement, wid: CGWindowID, app: Application) {
-        guard let obs = app.observer, app.observedWindows.insert(wid).inserted else { return }
-        let refcon = UnsafeMutableRawPointer(bitPattern: Int(app.pid))
-        for n in windowNotifications { AXObserverAddNotification(obs, el, n as CFString, refcon) }
+        let notifications = Self.appNotifications
+        app.ax.run { $0.attachObserver(notifications: notifications) }
     }
 
     private func discoverWindows(_ app: Application, bruteForce: Bool) {
         let running = app.runningApp
-        app.ax { [weak self] in
+        let windowNotifications = Self.windowNotifications
+        app.ax.run { [weak self] channel in
             var snaps: [WindowSnapshot] = []
             var seen = Set<CGWindowID>()
-            for w in app.axApp.windows where w.isActualWindow(app: running) {
+            for w in channel.element.windows where w.isActualWindow(app: running) {
                 if let wid = w.windowId, seen.insert(wid).inserted { snaps.append(WindowSnapshot(w, wid: wid)) }
             }
             if bruteForce, PrivateAPI.canCreateRemoteTokens, running.activationPolicy == .regular {
-                // Windows on other Spaces aren't returned by kAXWindowsAttribute; enumerate element ids.
                 let deadline = CFAbsoluteTimeGetCurrent() + 0.15
                 for elementId in UInt64(0)..<1000 {
                     if CFAbsoluteTimeGetCurrent() > deadline { break }
-                    guard let el = PrivateAPI.axElement(pid: app.pid, elementId: elementId) else { continue }
+                    guard let el = PrivateAPI.axElement(pid: channel.pid, elementId: elementId) else { continue }
                     guard el.isActualWindow(app: running), let wid = el.windowId, seen.insert(wid).inserted else { continue }
                     snaps.append(WindowSnapshot(el, wid: wid))
                 }
             }
-            for s in snaps { Self.observeWindow(s.element, wid: s.wid, app: app) }
-            if Self.debug { NSLog("discovered \(snaps.count) windows for \(app.name) bruteForce=\(bruteForce) observer=\(app.observer != nil)") }
+            for s in snaps { channel.observeWindow(s.element, wid: s.wid, notifications: windowNotifications) }
             guard !snaps.isEmpty else { return }
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 guard let self, self.apps[app.pid] === app else { return }
                 for s in snaps { self.register(s, app: app) }
                 self.notifyChange()
@@ -237,21 +292,18 @@ final class WindowManager {
         return w
     }
 
-    static let debug = ProcessInfo.processInfo.environment["ALTTAB_DEBUG"] != nil
-
     private func removeWindow(_ wid: CGWindowID, reason: String = "") {
         guard let w = windows.removeValue(forKey: wid) else { return }
-        if Self.debug { NSLog("remove window \(wid) \(w.app.name) '\(w.title)' reason=\(reason)") }
         if let el = w.axElement { byElement.removeValue(forKey: AXKey(element: el)) }
         if w.app.focusedWindowId == wid { w.app.focusedWindowId = nil; w.app.focusKnown = false }
-        let app = w.app
-        app.queue.async { app.observedWindows.remove(wid) }
+        w.app.ax.forgetWindow(wid)
         ThumbnailService.shared.forget(wid)
     }
 
     /// Initial focus order from the current window-server z-order, and creation order from window ids.
     private func seedInitialOrder() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
             guard let self, self.started else { return }
             let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
             let zOrder = onScreen.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value }
@@ -290,9 +342,9 @@ final class WindowManager {
             }
         case kAXTitleChangedNotification:
             guard let wid = byElement[AXKey(element: element)] else { return }
-            app.ax { [weak self] in
+            app.ax.run { [weak self] _ in
                 guard let title = element.title else { return }
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     guard let self, let w = self.windows[wid], w.title != title else { return }
                     w.title = title
                     self.notifyChange()
@@ -318,15 +370,16 @@ final class WindowManager {
     }
 
     /// Reads and registers an unknown AX element off the main thread; `done` gets the window, or nil if it isn't one.
-    private func resolve(_ element: AXUIElement, app: Application, done: @escaping (Window?) -> Void) {
+    private func resolve(_ element: AXUIElement, app: Application, done: @escaping @MainActor @Sendable (Window?) -> Void) {
         let running = app.runningApp
-        app.ax { [weak self] in
+        let windowNotifications = Self.windowNotifications
+        app.ax.run { [weak self] channel in
             var snap: WindowSnapshot?
             if let wid = element.windowId, element.isActualWindow(app: running) {
                 snap = WindowSnapshot(element, wid: wid)
-                Self.observeWindow(element, wid: wid, app: app)
+                channel.observeWindow(element, wid: wid, notifications: windowNotifications)
             }
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 guard let self, self.apps[app.pid] === app else { return }
                 guard let snap else {
                     if self.nonWindows.count > 256 { self.nonWindows.removeAll() }
@@ -371,12 +424,11 @@ final class WindowManager {
         focusCounter += 1
         if let wid = app.focusedWindowId, let w = windows[wid] { bumpFocus(w) }
         notifyChange()
-        // Confirm the focused window over AX (off the main thread).
-        app.ax { [weak self] in
-            let fw = app.axApp.focusedWindow
+        app.ax.run { [weak self] channel in
+            let fw = channel.element.focusedWindow
             let wid = fw?.windowId
             let regular = running.activationPolicy == .regular
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 guard let self, self.apps[pid] === app else { return }
                 if app.isRegular != regular { app.isRegular = regular; self.notifyChange() }
                 guard let fw, let wid else { app.focusedWindowId = nil; app.focusKnown = true; return }
@@ -403,7 +455,7 @@ final class WindowManager {
     private func notifyChange() {
         guard !changeScheduled else { return }
         changeScheduled = true
-        DispatchQueue.main.async { [weak self] in
+        Task { [weak self] in
             self?.changeScheduled = false
             self?.onChange?()
         }
@@ -459,16 +511,17 @@ final class WindowManager {
             let known = byApp[app.pid] ?? []
             let knownIds = Set(known.map(\.0))
             let running = app.runningApp
-            app.ax(optional: true) { [weak self] in
+            let windowNotifications = Self.windowNotifications
+            app.ax.run(optional: true) { [weak self] channel in
                 let hidden = running.isHidden, regular = running.activationPolicy == .regular
                 let updates = known.map { wid, el in (wid, el.title, el.isMinimized, el.isFullscreen) }
                 var fresh: [WindowSnapshot] = []
-                for el in app.axApp.windows {
+                for el in channel.element.windows {
                     guard let wid = el.windowId, !knownIds.contains(wid), el.isActualWindow(app: running) else { continue }
                     fresh.append(WindowSnapshot(el, wid: wid))
-                    Self.observeWindow(el, wid: wid, app: app)
+                    channel.observeWindow(el, wid: wid, notifications: windowNotifications)
                 }
-                DispatchQueue.main.async {
+                Task { @MainActor in
                     guard let self, self.apps[app.pid] === app else { return }
                     var changed = false
                     if app.isHidden != hidden || app.isRegular != regular {
@@ -613,15 +666,16 @@ final class WindowManager {
 }
 
 /// Observes NSWorkspace.runningApplications to catch apps whose activation policy changes after launch.
-final class KVOHelper: NSObject {
+final class KVOHelper: NSObject, Sendable {
     static let shared = KVOHelper()
     override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
         let inserted = change?[.newKey] as? [NSRunningApplication] ?? []
-        DispatchQueue.main.async { WindowManager.shared.runningAppsChanged(inserted: inserted) }
+        Task { @MainActor in WindowManager.shared.runningAppsChanged(inserted: inserted) }
     }
 }
 
 /// Dock badge labels (e.g. unread counts), read from the Dock's accessibility tree.
+@MainActor
 enum Badges {
     private static let queue = DispatchQueue(label: "badges", qos: .utility)
     private static var lastRefresh: CFAbsoluteTime = 0
@@ -648,7 +702,7 @@ enum Badges {
                     }
                 }
             }
-            DispatchQueue.main.async {
+            Task { @MainActor in
                 for app in apps {
                     let path = app.runningApp.bundleURL?.standardizedFileURL.path ?? ""
                     app.badge = labels[path] ?? labels["title:" + app.name]

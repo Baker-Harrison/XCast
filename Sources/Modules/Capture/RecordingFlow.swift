@@ -185,10 +185,8 @@ final class RecordingFlow {
         }
         let r = ScreenRecorder()
         r.onError = { err in
-            MainActor.assumeIsolated {
-                Capture.shared.report(err)
-                Task { await RecordingFlow.shared.stop() }
-            }
+            Capture.shared.report(err)
+            Task { await RecordingFlow.shared.stop() }
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
         let opts = ScreenRecorder.Options(width: Int(size.width), height: Int(size.height), sourceRect: sourceRect,
@@ -202,12 +200,7 @@ final class RecordingFlow {
     /// The UI shows whole seconds, so a 1 Hz timer (with tolerance for wakeup coalescing) is enough.
     private func startTicker() {
         timer?.invalidate()
-        let t = Timer(timeInterval: 1.0, repeats: true) { _ in
-            MainActor.assumeIsolated { RecordingFlow.shared.tick() }
-        }
-        t.tolerance = 0.2
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
+        timer = MainThread.repeating(every: 1, tolerance: 0.2) { RecordingFlow.shared.tick() }
     }
 
     private func tick() {
@@ -396,7 +389,7 @@ final class BorderWindow: NSPanel {
         ignoresMouseEvents = true
         hasShadow = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        MainActor.assumeIsolated { CaptureChrome.mark(self) }
+        CaptureChrome.mark(self)
         let v = NSView(frame: NSRect(origin: .zero, size: r.size))
         v.wantsLayer = true
         shape.path = CGPath(rect: v.bounds.insetBy(dx: 1.5, dy: 1.5), transform: nil)
@@ -439,7 +432,7 @@ final class ClickVisualizer {
             windows.append(w)
         }
         let handler: (NSEvent) -> Void = { e in
-            MainActor.assumeIsolated { self.ripple(right: e.type == .rightMouseDown) }
+            self.ripple(right: e.type == .rightMouseDown)
         }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: handler) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { e in handler(e); return e }) { monitors.append(m) }
@@ -471,7 +464,10 @@ final class ClickVisualizer {
         g.fillMode = .forwards
         g.isRemovedOnCompletion = false
         circle.add(g, forKey: "ripple")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { circle.removeFromSuperlayer() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            circle.removeFromSuperlayer()
+        }
     }
 
     func stop() {
@@ -488,7 +484,7 @@ final class KeystrokeHUD: NSPanel {
     private var monitor: Any?
     private let label = NSTextField(labelWithString: "")
     private let box = NSVisualEffectView()
-    private var hideWork: DispatchWorkItem?
+    private var hideWork: Task<Void, Never>?
     private let screenRef: NSScreen
 
     init(screen: NSScreen) {
@@ -512,7 +508,7 @@ final class KeystrokeHUD: NSPanel {
         alphaValue = 0
         orderFrontRegardless()
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            MainActor.assumeIsolated { self?.show(e) }
+            self?.show(e)
         }
     }
 
@@ -533,11 +529,11 @@ final class KeystrokeHUD: NSPanel {
         label.frame = NSRect(x: 0, y: (h - size.height) / 2, width: w, height: size.height)
         alphaValue = 1
         hideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            NSAnimationContext.runAnimationGroup { $0.duration = 0.3; self?.animator().alphaValue = 0 }
+        hideWork = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled else { return }
+            await NSAnimationContext.runAnimationGroup { $0.duration = 0.3; self?.animator().alphaValue = 0 }
         }
-        hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
     func stop() {

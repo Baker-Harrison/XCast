@@ -2,6 +2,7 @@ import AppKit
 import XCastCore
 
 /// Shared services, created once at launch.
+@MainActor
 final class AppEnvironment {
     static let shared = AppEnvironment()
 

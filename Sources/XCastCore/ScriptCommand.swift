@@ -13,8 +13,8 @@ import Foundation
 ///     # @xcast.argument1 { "type": "text", "placeholder": "Name" }
 ///
 /// `@raycast.*` keys are accepted too, so existing script commands work unchanged.
-public struct ScriptCommand: Equatable, Identifiable, Hashable {
-    public enum Mode: String, Equatable, Hashable {
+public struct ScriptCommand: Equatable, Identifiable, Hashable, Sendable {
+    public enum Mode: String, Equatable, Hashable, Sendable {
         /// Output is shown in a full view inside the launcher.
         case fullOutput
         /// The last line of output is shown in a toast/HUD.
@@ -25,7 +25,7 @@ public struct ScriptCommand: Equatable, Identifiable, Hashable {
         case inline
     }
 
-    public struct Argument: Equatable, Hashable {
+    public struct Argument: Equatable, Hashable, Sendable {
         public var placeholder: String
         public var isOptional: Bool
         public var isSecure: Bool
@@ -67,7 +67,7 @@ public struct ScriptCommand: Equatable, Identifiable, Hashable {
     }
 }
 
-public enum ScriptCommandParser {
+public enum ScriptCommandParser: Sendable {
 
     /// Parses script metadata. Returns `nil` if the file has no title.
     public static func parse(contents: String, path: String) -> ScriptCommand? {

@@ -21,7 +21,7 @@ public final class MonitorModule: XCastModule {
 
     private var settings: AppSettings { .shared }
 
-    public nonisolated init() {}
+    public init() {}
 
     // MARK: Lifecycle
 
@@ -45,7 +45,7 @@ public final class MonitorModule: XCastModule {
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] visible in
-                MainActor.assumeIsolated { self?.presenter?.setStatusItemVisible(visible) }
+                self?.presenter?.setStatusItemVisible(visible)
             }
             .store(in: &cancellables)
     }
@@ -434,7 +434,7 @@ public final class MonitorModule: XCastModule {
     nonisolated static func executablePath(_ pid: pid_t) -> String? {
         var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return nil }
-        return String(cString: buf)
+        return String(decoding: buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     private func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String,
@@ -491,8 +491,8 @@ private final class MenuController: NSObject, NSMenuDelegate {
         return item
     }
 
-    nonisolated func menuNeedsUpdate(_ menu: NSMenu) {
-        MainActor.assumeIsolated { build(menu) }
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        build(menu)
     }
 
     private func build(_ menu: NSMenu) {

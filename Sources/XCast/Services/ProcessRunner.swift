@@ -2,7 +2,7 @@ import Foundation
 
 /// Runs external processes off the main thread.
 enum ProcessRunner {
-    struct Output {
+    struct Output: Sendable {
         let status: Int32
         let output: String
         var succeeded: Bool { status == 0 }
@@ -10,9 +10,9 @@ enum ProcessRunner {
 
     static func run(_ commandLine: [String],
                     currentDirectory: URL? = nil,
-                    completion: @escaping (Output) -> Void) {
+                    completion: @escaping @MainActor @Sendable (Output) -> Void) {
         guard let executable = commandLine.first else {
-            completion(Output(status: -1, output: "Empty command"))
+            Task { @MainActor in completion(Output(status: -1, output: "Empty command")) }
             return
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -43,12 +43,12 @@ enum ProcessRunner {
             } catch {
                 result = Output(status: -1, output: error.localizedDescription)
             }
-            DispatchQueue.main.async { completion(result) }
+            Task { @MainActor in completion(result) }
         }
     }
 
     /// Runs an AppleScript through `osascript`.
-    static func appleScript(_ source: String, completion: @escaping (Output) -> Void = { _ in }) {
+    static func appleScript(_ source: String, completion: @escaping @MainActor @Sendable (Output) -> Void = { _ in }) {
         run(["/usr/bin/osascript", "-e", source], completion: completion)
     }
 }

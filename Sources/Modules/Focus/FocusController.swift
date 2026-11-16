@@ -44,13 +44,13 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
             .sink { [weak self] _ in
                 // objectWillChange fires before the change lands; read the new values next turn.
                 DispatchQueue.main.async {
-                    MainActor.assumeIsolated { self?.refreshAll() }
+                    self?.refreshAll()
                 }
             }
             .store(in: &cancellables)
         // Ticks only need to touch the menu bar text, not rebuild anything else.
         model.ticker
-            .sink { [weak self] _ in MainActor.assumeIsolated { self?.refreshStatus() } }
+            .sink { [weak self] _ in self?.refreshStatus() }
             .store(in: &cancellables)
 
         installMonitors()
@@ -58,7 +58,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         refreshAll()
         if let prompt = model.pendingPrompt {
             DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated { self?.present(prompt) }
+                self?.present(prompt)
             }
         }
     }
@@ -153,16 +153,13 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         window.setFrameAutosaveName("XCast.FocusTimer")
         if !window.setFrameUsingName("XCast.FocusTimer") { window.center() }
         window.keyHandler = { [weak self] event in
-            MainActor.assumeIsolated { self?.handleKey(event) ?? false }
+            self?.handleKey(event) ?? false
         }
         installHeaderMenuButton(on: window)
-        occlusionObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, let window = self.mainWindow, window.occlusionState.contains(.visible) else { return }
-                self.model.now = Date()
-                self.model.objectWillChange.send()
-            }
+        occlusionObserver = MainThread.observe(NSWindow.didChangeOcclusionStateNotification, object: window) { [weak self] in
+            guard let self, let window = self.mainWindow, window.occlusionState.contains(.visible) else { return }
+            self.model.now = Date()
+            self.model.objectWillChange.send()
         }
         mainWindow = window
         applyWindowSettings()
@@ -201,12 +198,10 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         // Drop the stats tree once closed; it is rebuilt on demand.
         guard let window = notification.object as? NSWindow, window === statsWindow else { return }
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.statsWindow === window else { return }
-                window.contentViewController = nil
-                self.statsWindow = nil
-            }
+        Task { [weak self] in
+            guard let self, self.statsWindow === window else { return }
+            window.contentViewController = nil
+            self.statsWindow = nil
         }
     }
 
@@ -242,27 +237,24 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     private func present(_ prompt: Prompt) {
         guard !promptOpen, !tearingDown else { return }
         showTimer()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, !self.tearingDown, !self.promptOpen, let window = self.mainWindow else { return }
-                self.promptOpen = true
-                let alert = NSAlert()
-                alert.messageText = prompt.title
-                alert.informativeText = prompt.detail
-                alert.addButton(withTitle: prompt.primary)
-                alert.addButton(withTitle: "5 More Minutes")
-                alert.addButton(withTitle: "Stop")
-                alert.beginSheetModal(for: window) { [weak self] response in
-                    MainActor.assumeIsolated {
-                        guard let self, !self.tearingDown else { return }
-                        self.promptOpen = false
-                        self.model.pendingPrompt = nil
-                        switch response {
-                        case .alertFirstButtonReturn: self.model.respond(.primary)
-                        case .alertSecondButtonReturn: self.model.respond(.snooze)
-                        default: self.model.respond(.stop)
-                        }
-                    }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let self, !self.tearingDown, !self.promptOpen, let window = self.mainWindow else { return }
+            self.promptOpen = true
+            let alert = NSAlert()
+            alert.messageText = prompt.title
+            alert.informativeText = prompt.detail
+            alert.addButton(withTitle: prompt.primary)
+            alert.addButton(withTitle: "5 More Minutes")
+            alert.addButton(withTitle: "Stop")
+            alert.beginSheetModal(for: window) { [weak self] response in
+                guard let self, !self.tearingDown else { return }
+                self.promptOpen = false
+                self.model.pendingPrompt = nil
+                switch response {
+                case .alertFirstButtonReturn: self.model.respond(.primary)
+                case .alertSecondButtonReturn: self.model.respond(.snooze)
+                default: self.model.respond(.stop)
                 }
             }
         }
@@ -300,9 +292,9 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
                     panel.setFrameOrigin(NSPoint(x: screen.maxX - side - 8, y: screen.maxY - side - 4))
                 }
                 floaterObserver = NotificationCenter.default.addObserver(
-                    forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] note in
-                    MainActor.assumeIsolated {
-                        guard let self, let panel = note.object as? NSPanel, panel === self.floater else { return }
+                    forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
+                    Task { @MainActor in
+                        guard let self, let panel = self.floater else { return }
                         self.model.rememberFloater(origin: panel.frame.origin)
                     }
                 }
@@ -332,7 +324,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         hotKey = nil
         guard let combo = preset.combo else { return }
         hotKey = HotKey(combo: combo) { [weak self] in
-            MainActor.assumeIsolated { self?.showTimer() }
+            self?.showTimer()
         }
         if hotKey == nil { NSLog("XCast Focus Timer: could not register \(combo.displayString)") }
     }
@@ -341,20 +333,18 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         // Holding Option turns the timer window's Stop buttons into Pause.
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             let down = event.modifierFlags.contains(.option)
-            MainActor.assumeIsolated {
-                if let model = self?.model, model.optionDown != down { model.optionDown = down }
-            }
+            if let model = self?.model, model.optionDown != down { model.optionDown = down }
             return event
         }
         // Blocked apps are hidden when you switch to them during a focus session.
-        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
-            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+        workspaceObserver = MainThread.observe(
+            NSWorkspace.didActivateApplicationNotification, in: NSWorkspace.shared.notificationCenter,
+            extract: { note in (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier }
+        ) { [weak self] pid in
+            guard let pid, let app = NSRunningApplication(processIdentifier: pid),
                   app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
-            MainActor.assumeIsolated {
-                if self?.model.shouldHide(bundleID: app.bundleIdentifier, name: app.localizedName) == true {
-                    app.hide()
-                }
+            if self?.model.shouldHide(bundleID: app.bundleIdentifier, name: app.localizedName) == true {
+                app.hide()
             }
         }
     }

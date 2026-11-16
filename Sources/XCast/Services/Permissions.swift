@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import XCastKit
 
+@MainActor
 enum Permissions {
     /// Whether XCast may control other apps (needed for pasting, window
     /// management and snippet expansion).

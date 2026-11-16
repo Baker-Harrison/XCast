@@ -4,6 +4,7 @@ import XCastKit
 
 /// The dashboard in a small floating panel under the menu bar, opened from XCast's menu or
 /// the launcher.
+@MainActor
 final class DashboardPanel: NSObject, NSWindowDelegate {
     /// How long a closed dashboard keeps its view tree before it is released.
     static let teardownDelay: TimeInterval = 30
@@ -117,6 +118,7 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
 }
 
 /// Owns System Monitor's stats in XCast's menu bar item (when they're on) and the dashboard panel.
+@MainActor
 final class DashboardPresenter {
     static weak var shared: DashboardPresenter?
     private var labelShown = false

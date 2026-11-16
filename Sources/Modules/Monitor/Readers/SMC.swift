@@ -1,16 +1,16 @@
 import Foundation
+import XCastKit
 import CMonitor
 
 /// Thin wrapper over the C SMC bridge. Not thread-safe: call from the sampler queue only.
 final class SMC {
-    static let shared = SMC()
 
     private var info: [String: (size: UInt32, type: String)] = [:]
     private var missing = Set<String>()
     private(set) lazy var keys: [String] = loadKeys()
     let isAvailable: Bool
 
-    private init() {
+    init() {
         isAvailable = smc_open() == 0
     }
 
@@ -22,7 +22,7 @@ final class SMC {
         var buf = [CChar](repeating: 0, count: 5)
         for i in 0..<count {
             if smc_key_at_index(i, &buf) == 0 {
-                result.append(String(cString: buf))
+                result.append(String(nulTerminated: buf))
             }
         }
         return result
@@ -39,7 +39,7 @@ final class SMC {
             missing.insert(key)
             return nil
         }
-        let m = (size, String(cString: type))
+        let m = (size, String(nulTerminated: type))
         info[key] = m
         return m
     }

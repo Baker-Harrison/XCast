@@ -4,7 +4,7 @@ import SwiftUI
 /// Something a module adds to the launcher.
 /// An extra thing to do with a command, listed in the launcher's ⌘K panel.
 /// A keyboard shortcut for a module action in the launcher ("c" with ⌘ = ⌘C, "\u{7F}" = ⌫).
-public struct ModuleShortcut {
+public struct ModuleShortcut: Sendable {
     public var key: String
     public var modifiers: NSEvent.ModifierFlags
     public init(_ key: String, _ modifiers: NSEvent.ModifierFlags) {

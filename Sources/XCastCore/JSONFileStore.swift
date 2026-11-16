@@ -1,7 +1,8 @@
 import Foundation
+import Synchronization
 
 /// Minimal JSON persistence for Codable values.
-public struct JSONFileStore {
+public struct JSONFileStore: Sendable {
     public let directory: URL
 
     public init(directory: URL) {
@@ -29,10 +30,9 @@ public struct JSONFileStore {
     /// Saves off the calling thread. Saves of the same file within a moment of each other collapse
     /// into one write of the latest value (editing a snippet writes once, not once per keystroke).
     /// `JSONFileStore.flushPendingWrites()` writes anything still queued.
-    public func saveInBackground<T: Encodable>(_ value: T, to name: String) {
-        let box = UncheckedBox(value)
+    public func saveInBackground<T: Encodable & Sendable>(_ value: T, to name: String) {
         let store = self
-        BackgroundWriter.shared.enqueue(url(for: name)) { store.save(box.value, to: name) }
+        BackgroundWriter.shared.enqueue(url(for: name)) { store.save(value, to: name) }
     }
 
     /// Writes every queued background save now. Call before quitting.
@@ -56,35 +56,26 @@ public struct JSONFileStore {
     }
 }
 
-/// Carries a value that is only read on the writer queue after the caller hands it over.
-private struct UncheckedBox<T>: @unchecked Sendable {
-    let value: T
-    init(_ value: T) { self.value = value }
-}
-
-/// One serial queue for all JSON writes, coalescing by file.
-private final class BackgroundWriter: @unchecked Sendable {
+private final class BackgroundWriter: Sendable {
     static let shared = BackgroundWriter()
     private let queue = DispatchQueue(label: "xcast.json-writes", qos: .utility)
-    private let lock = NSLock()
-    private var pending: [URL: @Sendable () -> Void] = [:]
+    private let pending = Mutex<[URL: @Sendable () -> Void]>([:])
     private static let delay: TimeInterval = 0.3
 
     func enqueue(_ url: URL, _ write: @escaping @Sendable () -> Void) {
-        let isFirst = lock.withLock { () -> Bool in
+        let isFirst = pending.withLock { pending in
             let first = pending[url] == nil
             pending[url] = write
             return first
         }
         guard isFirst else { return }
         queue.asyncAfter(deadline: .now() + Self.delay) { [self] in
-            let w = lock.withLock { pending.removeValue(forKey: url) }
-            w?()
+            pending.withLock { $0.removeValue(forKey: url) }?()
         }
     }
 
     func flush() {
-        let all = lock.withLock { () -> [@Sendable () -> Void] in
+        let all = pending.withLock { pending in
             let writes = Array(pending.values)
             pending.removeAll()
             return writes

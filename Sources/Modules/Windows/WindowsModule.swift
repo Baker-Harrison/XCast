@@ -20,7 +20,7 @@ public final class WindowsModule: XCastModule {
     private var store: Store { .shared }
     private var engine: WindowEngine { .shared }
 
-    public nonisolated init() {}
+    public init() {}
 
     // MARK: Lifecycle
 
@@ -31,7 +31,7 @@ public final class WindowsModule: XCastModule {
         // objectWillChange fires before the change lands, so re-register on the next turn of the run loop.
         store.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { _ in MainActor.assumeIsolated { HotKeyCenter.shared.reload() } }
+            .sink { _ in HotKeyCenter.shared.reload() }
             .store(in: &cancellables)
         DragSnapper.shared.start()
         GreenButtonMenu.shared.start()

@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Thumbnails of file contents from Quick Look (images, GIFs, movies, PDFs…), made off the main
 /// thread and cached, so lists of captures show the actual pictures.
+@MainActor
 enum FilePreviewCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()

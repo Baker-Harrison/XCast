@@ -3,6 +3,7 @@ import SwiftUI
 import XCastCore
 
 /// The commands XCast ships with.
+@MainActor
 enum BuiltInCommands {
 
     static func all(environment: AppEnvironment) -> [ResultItem] {

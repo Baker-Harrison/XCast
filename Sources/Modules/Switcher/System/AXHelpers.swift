@@ -75,7 +75,7 @@ enum AX {
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
     static func promptForTrust() {
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(opts)
     }
 

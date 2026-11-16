@@ -53,6 +53,7 @@ final class SettingsState: ObservableObject {
 }
 
 /// Hosts the settings window.
+@MainActor
 final class SettingsWindowController {
     private var window: NSWindow?
     private let state = SettingsState()
@@ -110,7 +111,7 @@ struct SettingsView: View {
                 }
                 Section("Modules") {
                     ForEach(registry.modules, id: \.id) { module in
-                        let info = MainActor.assumeIsolated { (module.id, module.name, module.symbol, module.color) }
+                        let info = (module.id, module.name, module.symbol, module.color)
                         SidebarLabel(title: info.1, symbol: info.2, color: info.3,
                                      dimmed: !registry.enabledIDs.contains(info.0))
                             .tag(SettingsTab.module(info.0))
@@ -153,7 +154,7 @@ struct SettingsView: View {
             AboutView(registry: registry)
                 .navigationTitle("About")
         case .module(let id):
-            if let module = registry.modules.first(where: { m in MainActor.assumeIsolated { m.id } == id }) {
+            if let module = registry.modules.first(where: { m in m.id == id }) {
                 ModulePageView(module: module, registry: registry)
                     .id(id)
             }
@@ -487,7 +488,7 @@ struct ModulePageView: View {
     @ObservedObject var registry: ModuleRegistry
 
     var body: some View {
-        let info = MainActor.assumeIsolated { (module.id, module.name, module.summary, module.symbol, module.color) }
+        let info = (module.id, module.name, module.summary, module.symbol, module.color)
         let enabled = registry.enabledIDs.contains(info.0)
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
@@ -511,7 +512,7 @@ struct ModulePageView: View {
             .padding(.vertical, 16)
             Divider()
             if enabled {
-                if let view = MainActor.assumeIsolated({ module.settingsView() }) {
+                if let view = module.settingsView() {
                     view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 } else {
                     Text("No settings.").foregroundStyle(.secondary)
@@ -549,12 +550,10 @@ struct PermissionsSettingsView: View {
             .accessibility: Need(permission: .accessibility,
                                  reasons: [("XCast", "Paste into apps, manage windows and expand snippets.", true)])
         ]
-        MainActor.assumeIsolated {
-            for module in registry.active {
-                for p in module.permissions {
-                    byPermission[p.permission, default: Need(permission: p.permission, reasons: [])]
-                        .reasons.append((module.name, p.reason, p.required))
-                }
+        for module in registry.active {
+            for p in module.permissions {
+                byPermission[p.permission, default: Need(permission: p.permission, reasons: [])]
+                    .reasons.append((module.name, p.reason, p.required))
             }
         }
         return Permission.allCases.compactMap { byPermission[$0] }
@@ -592,7 +591,7 @@ private struct PermissionRow: View {
     }
 
     var body: some View {
-        let status = MainActor.assumeIsolated { permission.status }
+        let status = permission.status
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.blue.gradient)
@@ -616,11 +615,11 @@ private struct PermissionRow: View {
                     HStack(spacing: 8) {
                         Button("Open System Settings") { permission.openSystemSettings() }
                         if permission.canReset {
-                            Button("Reset") { MainActor.assumeIsolated { permission.reset() } }
+                            Button("Reset") { permission.reset() }
                                 .help("Removes XCast from this list in System Settings and asks again")
                         }
                         if permission.needsRelaunchAfterGranting {
-                            Button("Relaunch XCast") { MainActor.assumeIsolated { Permission.relaunch() } }
+                            Button("Relaunch XCast") { Permission.relaunch() }
                         }
                     }
                     .controlSize(.small)
@@ -638,7 +637,7 @@ private struct PermissionRow: View {
                     .foregroundStyle(.orange)
                     .font(.system(size: 12, weight: .medium))
             case .notDetermined:
-                Button("Allow…") { MainActor.assumeIsolated { permission.request() } }
+                Button("Allow…") { permission.request() }
                     .buttonStyle(.borderedProminent)
             }
         }

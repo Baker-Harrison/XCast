@@ -4,6 +4,7 @@ import XCastKit
 /// XCast's one menu bar item. Modules don't get their own: they publish a live status
 /// (recording, focus countdown, keep-awake) and the most important one replaces XCast's icon.
 /// The menu is built each time it opens, so it never goes stale and costs nothing while closed.
+@MainActor
 final class MenuBarController: NSObject, NSMenuDelegate {
     private var item: NSStatusItem?
     private var statuses: [String: MenuBarStatus] = [:]
@@ -97,8 +98,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         self.item = item
         shown = nil
         if let window = item.button?.window {
-            occlusionObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+            occlusionObserver = MainThread.observe(NSWindow.didChangeOcclusionStateNotification, object: window) { [weak self] in
                 self?.updateVisibleStatus()
             }
         }

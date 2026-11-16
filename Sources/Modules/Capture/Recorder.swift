@@ -2,27 +2,11 @@ import AVFoundation
 import ScreenCaptureKit
 import ImageIO
 import UniformTypeIdentifiers
+import Synchronization
 
-/// Records an SCStream to an MP4 using AVAssetWriter. Supports pause/resume, system audio and microphone.
-final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    private let q = DispatchQueue(label: "xcast.capture.recorder")
-    private var stream: SCStream?
-    private var writer: AVAssetWriter?
-    private var vIn: AVAssetWriterInput?
-    private var aIn: AVAssetWriterInput?
-    private var mIn: AVAssetWriterInput?
-    private var started = false
-    private var paused = false
-    private var offset = CMTime.zero
-    private var pauseStart = CMTime.invalid
-    private var resumeAt = CMTime.zero
-    private var lastAdjustedPTS = CMTime.zero
-    private var lastSeenPTS = CMTime.zero
-    private var frameDuration = CMTime(value: 1, timescale: 60)
-    private(set) var url: URL?
-    var onError: ((Error) -> Void)?
-
-    struct Options {
+@MainActor
+final class ScreenRecorder {
+    struct Options: Sendable {
         var width: Int
         var height: Int
         var sourceRect: CGRect?
@@ -33,9 +17,15 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         var quality: Int
     }
 
+    private var stream: SCStream?
+    private var sink: RecordingSink?
+    private let queue = DispatchQueue(label: "xcast.capture.recorder")
+    private(set) var url: URL?
+    var onError: (@MainActor @Sendable (Error) -> Void)?
+
     func start(filter: SCContentFilter, options o: Options, url: URL) async throws {
         self.url = url
-        frameDuration = CMTime(value: 1, timescale: CMTimeScale(o.fps))
+        let frameDuration = CMTime(value: 1, timescale: CMTimeScale(o.fps))
         let w = o.width & ~1, h = o.height & ~1
         let cfg = SCStreamConfiguration()
         cfg.width = w
@@ -43,8 +33,6 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         if let r = o.sourceRect { cfg.sourceRect = r }
         cfg.minimumFrameInterval = frameDuration
         cfg.showsCursor = o.showsCursor
-        // Native 4:2:0 YUV: what the H.264/HEVC encoder consumes, so no per-frame BGRA→YUV conversion
-        // and ~60% less memory per queued frame.
         cfg.queueDepth = 5
         cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         cfg.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
@@ -56,6 +44,60 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         cfg.captureMicrophone = o.microphone
 
         try? FileManager.default.removeItem(at: url)
+        let sink = try RecordingSink(url: url, width: w, height: h, options: o, frameDuration: frameDuration) { [weak self] error in
+            Task { @MainActor in self?.onError?(error) }
+        }
+        let s = SCStream(filter: filter, configuration: cfg, delegate: sink)
+        try s.addStreamOutput(sink, type: .screen, sampleHandlerQueue: queue)
+        if o.systemAudio { try s.addStreamOutput(sink, type: .audio, sampleHandlerQueue: queue) }
+        if o.microphone { try s.addStreamOutput(sink, type: .microphone, sampleHandlerQueue: queue) }
+        self.sink = sink
+        stream = s
+        try await s.startCapture()
+    }
+
+    func pause() { sink?.pause() }
+    func resume() { sink?.resume() }
+
+    func stop() async throws -> URL {
+        if let s = stream { try? await s.stopCapture() }
+        stream = nil
+        guard let sink, let url else { throw CaptureError.failed("Recorder not running") }
+        self.sink = nil
+        try await sink.finish()
+        return url
+    }
+
+    func cancel() async {
+        if let s = stream { try? await s.stopCapture() }
+        stream = nil
+        sink?.cancel()
+        sink = nil
+        if let url { try? FileManager.default.removeItem(at: url) }
+    }
+}
+
+final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable {
+    private struct State {
+        let writer: AVAssetWriter
+        let video: AVAssetWriterInput
+        let audio: AVAssetWriterInput?
+        let microphone: AVAssetWriterInput?
+        var started = false
+        var paused = false
+        var offset = CMTime.zero
+        var pauseStart = CMTime.invalid
+        var resumeAt = CMTime.zero
+        var lastAdjustedPTS = CMTime.zero
+        var lastSeenPTS = CMTime.zero
+    }
+
+    private let state: Mutex<State>
+    private let frameDuration: CMTime
+    private let onError: @Sendable (Error) -> Void
+
+    init(url: URL, width w: Int, height h: Int, options o: ScreenRecorder.Options, frameDuration: CMTime,
+         onError: @escaping @Sendable (Error) -> Void) throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let useHEVC = w > 4096 || h > 2304
         let bppf: Double = [0.06, 0.12, 0.25][max(0, min(2, o.quality))]
@@ -66,7 +108,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             AVVideoMaxKeyFrameIntervalKey: o.fps * 2,
         ]
         if !useHEVC { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
-        let vSettings: [String: Any] = [
+        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: useHEVC ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
             AVVideoWidthKey: w,
             AVVideoHeightKey: h,
@@ -76,126 +118,122 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
-        ]
-        let v = AVAssetWriterInput(mediaType: .video, outputSettings: vSettings)
-        v.expectsMediaDataInRealTime = true
-        writer.add(v)
-        vIn = v
+        ])
+        video.expectsMediaDataInRealTime = true
+        writer.add(video)
+        var audio: AVAssetWriterInput?
         if o.systemAudio {
             let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 192_000,
             ])
             a.expectsMediaDataInRealTime = true
             writer.add(a)
-            aIn = a
+            audio = a
         }
+        var microphone: AVAssetWriterInput?
         if o.microphone {
             let m = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000,
             ])
             m.expectsMediaDataInRealTime = true
             writer.add(m)
-            mIn = m
+            microphone = m
         }
         guard writer.startWriting() else { throw writer.error ?? CaptureError.failed("Could not start writer") }
-        self.writer = writer
-
-        let s = SCStream(filter: filter, configuration: cfg, delegate: self)
-        try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: q)
-        if o.systemAudio { try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: q) }
-        if o.microphone { try s.addStreamOutput(self, type: .microphone, sampleHandlerQueue: q) }
-        stream = s
-        try await s.startCapture()
+        state = Mutex(State(writer: writer, video: video, audio: audio, microphone: microphone))
+        self.frameDuration = frameDuration
+        self.onError = onError
     }
 
-    private var hostNow: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
+    private static var hostNow: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
     func pause() {
-        q.async {
-            guard !self.paused else { return }
-            self.paused = true
-            self.pauseStart = self.hostNow
+        state.withLock { s in
+            guard !s.paused else { return }
+            s.paused = true
+            s.pauseStart = Self.hostNow
         }
     }
 
     func resume() {
-        q.async {
-            guard self.paused else { return }
-            let now = self.hostNow
-            if self.started, self.pauseStart.isValid { self.offset = self.offset + (now - self.pauseStart) }
-            self.resumeAt = now
-            self.paused = false
+        state.withLock { s in
+            guard s.paused else { return }
+            let now = Self.hostNow
+            if s.started, s.pauseStart.isValid { s.offset = s.offset + (now - s.pauseStart) }
+            s.resumeAt = now
+            s.paused = false
         }
     }
 
-    func stop() async throws -> URL {
-        if let s = stream { try? await s.stopCapture() }
-        stream = nil
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            q.async {
-                self.vIn?.markAsFinished()
-                self.aIn?.markAsFinished()
-                self.mIn?.markAsFinished()
-                c.resume()
+    func finish() async throws {
+        let frame = frameDuration
+        let ready = state.withLock { s -> Bool in
+            s.video.markAsFinished()
+            s.audio?.markAsFinished()
+            s.microphone?.markAsFinished()
+            guard s.started && s.writer.status == .writing else {
+                s.writer.cancelWriting()
+                return false
             }
+            s.writer.endSession(atSourceTime: CMTimeMaximum(s.lastAdjustedPTS + frame, s.lastSeenPTS))
+            return true
         }
-        guard let writer, let url else { throw CaptureError.failed("Recorder not running") }
-        if started && writer.status == .writing {
-            writer.endSession(atSourceTime: CMTimeMaximum(lastAdjustedPTS + frameDuration, lastSeenPTS))
-            await writer.finishWriting()
-            if writer.status == .failed { throw writer.error ?? CaptureError.failed("Recording failed") }
-            return url
-        } else {
-            writer.cancelWriting()
-            throw writer.error ?? CaptureError.failed("No frames were recorded")
+        guard ready else { throw state.withLock { $0.writer.error } ?? CaptureError.failed("No frames were recorded") }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            state.withLock { $0.writer.finishWriting { done.resume() } }
         }
+        let failure = state.withLock { s -> String? in
+            guard s.writer.status == .failed else { return nil }
+            return s.writer.error?.localizedDescription ?? "Recording failed"
+        }
+        if let failure { throw CaptureError.failed(failure) }
     }
 
-    func cancel() async {
-        if let s = stream { try? await s.stopCapture() }
-        stream = nil
-        writer?.cancelWriting()
-        if let url { try? FileManager.default.removeItem(at: url) }
+    func cancel() {
+        state.withLock { $0.writer.cancelWriting() }
     }
-
-    // MARK: SCStreamOutput
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard let writer, writer.status == .writing, sb.isValid else { return }
-        switch type {
-        case .screen:
-            let pts = sb.presentationTimeStamp
-            guard !paused, pts >= resumeAt else { return }
-            if started { lastSeenPTS = CMTimeMaximum(lastSeenPTS, pts - offset) }
-            guard isComplete(sb) else { return }
-            if !started {
-                writer.startSession(atSourceTime: pts)
-                started = true
+        guard sb.isValid else { return }
+        let complete = type == .screen ? Self.isComplete(sb) : true
+        state.withLock { s in
+            guard s.writer.status == .writing else { return }
+            switch type {
+            case .screen:
+                let pts = sb.presentationTimeStamp
+                guard !s.paused, pts >= s.resumeAt else { return }
+                if s.started { s.lastSeenPTS = CMTimeMaximum(s.lastSeenPTS, pts - s.offset) }
+                guard complete else { return }
+                if !s.started {
+                    s.writer.startSession(atSourceTime: pts)
+                    s.started = true
+                }
+                guard s.video.isReadyForMoreMediaData, let adj = Self.retimed(sb, offset: s.offset) else { return }
+                s.lastAdjustedPTS = adj.presentationTimeStamp
+                s.lastSeenPTS = CMTimeMaximum(s.lastSeenPTS, s.lastAdjustedPTS)
+                s.video.append(adj)
+            case .audio, .microphone:
+                guard s.started, !s.paused, sb.presentationTimeStamp >= s.resumeAt else { return }
+                guard let input = type == .audio ? s.audio : s.microphone, input.isReadyForMoreMediaData,
+                      let adj = Self.retimed(sb, offset: s.offset) else { return }
+                input.append(adj)
+            @unknown default:
+                break
             }
-            guard let v = vIn, v.isReadyForMoreMediaData, let adj = retimed(sb) else { return }
-            lastAdjustedPTS = adj.presentationTimeStamp
-            lastSeenPTS = CMTimeMaximum(lastSeenPTS, lastAdjustedPTS)
-            v.append(adj)
-        case .audio, .microphone:
-            guard started, !paused, sb.presentationTimeStamp >= resumeAt else { return }
-            guard let input = type == .audio ? aIn : mIn, input.isReadyForMoreMediaData, let adj = retimed(sb) else { return }
-            input.append(adj)
-        @unknown default:
-            break
         }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        DispatchQueue.main.async { self.onError?(error) }
+        onError(error)
     }
 
-    private func isComplete(_ sb: CMSampleBuffer) -> Bool {
+    private static func isComplete(_ sb: CMSampleBuffer) -> Bool {
         guard let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let raw = arr.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return false }
         return status == .complete
     }
 
-    private func retimed(_ sb: CMSampleBuffer) -> CMSampleBuffer? {
+    private static func retimed(_ sb: CMSampleBuffer, offset: CMTime) -> CMSampleBuffer? {
         if offset == .zero { return sb }
         var count: CMItemCount = 0
         CMSampleBufferGetSampleTimingInfoArray(sb, entryCount: 0, arrayToFill: nil, entriesNeededOut: &count)

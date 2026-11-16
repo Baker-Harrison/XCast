@@ -3,7 +3,8 @@ import CoreLocation
 
 /// One-shot location lookups for weather.
 /// State is only touched on the main thread (requests hop there first), hence @unchecked.
-final class LocationProvider: NSObject, CLLocationManagerDelegate, @unchecked Sendable {
+@MainActor
+final class LocationProvider: NSObject, @preconcurrency CLLocationManagerDelegate {
     static let shared = LocationProvider()
     private let manager = CLLocationManager()
     private var continuations: [CheckedContinuation<CLLocation?, Never>] = []

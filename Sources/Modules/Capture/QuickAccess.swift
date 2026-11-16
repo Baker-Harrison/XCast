@@ -27,7 +27,7 @@ final class QuickAccess {
                 ctx.duration = 0.2
                 card.animator().setFrame(f, display: true)
                 card.animator().alphaValue = 0
-            }, completionHandler: { card.orderOut(nil) })
+            }, completionHandler: { Task { @MainActor in card.orderOut(nil) } })
         } else {
             card.orderOut(nil)
         }
@@ -87,7 +87,7 @@ final class QACard: NSPanel {
         hasShadow = true
         isMovable = false
         isReleasedWhenClosed = false
-        MainActor.assumeIsolated { CaptureChrome.mark(self) }
+        CaptureChrome.mark(self)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         cardView = QACardView(frame: NSRect(x: 0, y: 0, width: w, height: h), card: self, item: item)
         contentView = cardView
@@ -99,11 +99,9 @@ final class QACard: NSPanel {
     func startTimer() {
         cancelTimer()
         guard Prefs.qaAutoClose, Prefs.qaAutoCloseSeconds > 0 else { return }
-        timer = Timer.scheduledTimer(withTimeInterval: TimeInterval(Prefs.qaAutoCloseSeconds), repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                QuickAccess.shared.remove(self)
-            }
+        timer = MainThread.once(after: TimeInterval(Prefs.qaAutoCloseSeconds)) { [weak self] in
+            guard let self else { return }
+            QuickAccess.shared.remove(self)
         }
     }
     func cancelTimer() { timer?.invalidate(); timer = nil }

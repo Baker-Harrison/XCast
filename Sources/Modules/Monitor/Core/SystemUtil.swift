@@ -1,7 +1,9 @@
 import Foundation
+import XCastKit
 import IOKit
+import Synchronization
 
-enum Sysctl {
+enum Sysctl: Sendable {
     static func int(_ name: String) -> Int64? {
         var v: Int64 = 0
         var size = MemoryLayout<Int64>.size
@@ -15,11 +17,11 @@ enum Sysctl {
         guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
         var buf = [CChar](repeating: 0, count: size)
         guard sysctlbyname(name, &buf, &size, nil, 0) == 0 else { return nil }
-        return String(cString: buf)
+        return String(nulTerminated: buf)
     }
 }
 
-enum IOKitUtil {
+enum IOKitUtil: Sendable {
     static func forEach(matching name: String, _ body: (io_object_t) -> Void) {
         var iter: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(name), &iter) == KERN_SUCCESS else { return }
@@ -51,7 +53,7 @@ extension Dictionary where Key == String, Value == Any {
     func uint64(_ key: String) -> UInt64? { num(key)?.uint64Value }
 }
 
-enum Shell {
+enum Shell: Sendable {
     /// Runs a command synchronously and returns stdout (nil on failure or timeout).
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 5) -> String? {
         let p = Process()
@@ -63,10 +65,11 @@ enum Shell {
         do { try p.run() } catch { return nil }
         let deadline = DispatchTime.now() + timeout
         let group = DispatchGroup()
+        let output = ShellOutput()
+        let reader = out.fileHandleForReading
         group.enter()
-        var data = Data()
         DispatchQueue.global(qos: .utility).async {
-            data = out.fileHandleForReading.readDataToEndOfFile()
+            output.store(reader.readDataToEndOfFile())
             group.leave()
         }
         if group.wait(timeout: deadline) == .timedOut {
@@ -74,6 +77,12 @@ enum Shell {
             return nil
         }
         p.waitUntilExit()
-        return String(data: data, encoding: .utf8)
+        return String(data: output.data, encoding: .utf8)
     }
+}
+
+final class ShellOutput: Sendable {
+    private let value = Mutex(Data())
+    func store(_ data: Data) { value.withLock { $0 = data } }
+    var data: Data { value.withLock { $0 } }
 }

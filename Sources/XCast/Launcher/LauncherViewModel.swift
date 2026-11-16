@@ -3,9 +3,11 @@ import Carbon.HIToolbox
 import Combine
 import SwiftUI
 import XCastCore
+import XCastKit
 
 /// State and behaviour of the launcher UI: the screen stack, the query,
 /// the selection, the action panel and keyboard handling.
+@MainActor
 final class LauncherViewModel: ObservableObject {
     @Published var query: String = "" {
         didSet {
@@ -123,7 +125,7 @@ final class LauncherViewModel: ObservableObject {
 
     private func startLiveUpdates() {
         liveTimer?.invalidate()
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        liveTimer = MainThread.repeating(every: 1, tolerance: 0.2) { [weak self] in
             guard let self, !self.isActionPanelOpen else { return }
             let hasLiveCard = self.items.contains { item in
                 if case .metric = item.style { return true }
@@ -131,9 +133,6 @@ final class LauncherViewModel: ObservableObject {
             }
             if hasLiveCard { self.refresh() }
         }
-        timer.tolerance = 0.2
-        RunLoop.main.add(timer, forMode: .common)
-        liveTimer = timer
     }
 
     /// Rebuilds everything, including module commands. Typing reuses them instead.

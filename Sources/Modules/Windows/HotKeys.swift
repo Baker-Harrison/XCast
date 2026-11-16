@@ -21,7 +21,7 @@ final class HotKeyCenter: ObservableObject {
         for cmd in st.horizontalCommands + st.verticalCommands {
             guard cmd.kind != .divider, !cmd.isHiddenFeature, cmd.shortcutEnabled, let sc = cmd.shortcut, !seen.contains(sc) else { continue }
             seen.append(sc)
-            if let key = HotKey(combo: sc, handler: { MainActor.assumeIsolated { HotKeyCenter.fire(shortcut: sc) } }) {
+            if let key = HotKey(combo: sc, handler: { HotKeyCenter.fire(shortcut: sc) }) {
                 keys.append(key)
             } else {
                 failed.append(sc)

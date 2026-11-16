@@ -1,6 +1,7 @@
 import AppKit
 
 /// Snapshot of Mission Control Spaces, refreshed on demand.
+@MainActor
 enum Spaces {
     static let cid = CGSMainConnectionID()
 
@@ -44,6 +45,7 @@ enum Spaces {
     static var isSingleSpace: Bool { orderedSpaceIds.count <= 1 }
 }
 
+@MainActor
 enum Screens {
     /// Screen whose frame contains the given AX (top-left origin) rect's center.
     static func screen(forAXRect rect: CGRect) -> NSScreen? {

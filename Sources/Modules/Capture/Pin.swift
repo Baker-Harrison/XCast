@@ -145,7 +145,7 @@ final class PinView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    @objc func closeTapped() { MainActor.assumeIsolated { pin.closePin() } }
+    @objc func closeTapped() { pin.closePin() }
 
     override var mouseDownCanMoveWindow: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -158,7 +158,7 @@ final class PinView: NSView {
     override func mouseExited(with event: NSEvent) { hover = false; closeButton.isHidden = true; needsDisplay = true }
 
     override func mouseDown(with e: NSEvent) {
-        if e.clickCount == 2 { MainActor.assumeIsolated { pin.setZoom(1) } }
+        if e.clickCount == 2 { pin.setZoom(1) }
         else { window?.performDrag(with: e) }
     }
 
@@ -175,9 +175,7 @@ final class PinView: NSView {
     override func magnify(with e: NSEvent) { pin.zoomBy(1 + e.magnification) }
 
     override func rightMouseDown(with e: NSEvent) {
-        MainActor.assumeIsolated {
-            NSMenu.popUpContextMenu(pin.menu(), with: e, for: self)
-        }
+        NSMenu.popUpContextMenu(pin.menu(), with: e, for: self)
     }
 }
 

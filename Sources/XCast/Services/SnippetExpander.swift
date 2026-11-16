@@ -5,6 +5,7 @@ import XCastCore
 
 /// Watches typing system-wide and replaces snippet keywords with their text.
 /// Requires Accessibility access.
+@MainActor
 final class SnippetExpander {
     private let snippets: SnippetStore
     private let settings: AppSettings

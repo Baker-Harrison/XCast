@@ -2,6 +2,7 @@ import Foundation
 
 /// Disables the macOS ⌘⇥ / ⌘` switchers while one of Window Switcher's shortcuts uses them,
 /// and turns them back on when the module stops, XCast quits, or XCast crashes.
+@MainActor
 enum SymbolicHotKeys {
     private static var disabled = Set<SymbolicHotKey>()
     private static var firstRun = true
@@ -32,7 +33,7 @@ enum SymbolicHotKeys {
     }
 
     /// The system shortcuts that must be off for these shortcuts to reach the switcher.
-    static func wantedKeys(for shortcuts: [ShortcutConfig]) -> Set<SymbolicHotKey> {
+    nonisolated static func wantedKeys(for shortcuts: [ShortcutConfig]) -> Set<SymbolicHotKey> {
         var wanted = Set<SymbolicHotKey>()
         for s in shortcuts where s.enabled && s.holdFlags == .command {
             if s.nextKey.keyCode == KeyCode.tab { wanted.formUnion([.commandTab, .commandShiftTab]) }

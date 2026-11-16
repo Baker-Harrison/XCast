@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-struct MemorySample: Equatable {
+struct MemorySample: Equatable, Sendable {
     var total: UInt64 = 0
     var app: UInt64 = 0
     var wired: UInt64 = 0

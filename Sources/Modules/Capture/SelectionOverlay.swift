@@ -1,7 +1,7 @@
 import AppKit
 import XCastKit
 
-enum SelectionPurpose {
+enum SelectionPurpose: Sendable {
     case screenshot, recording, ocr, scrolling, timer
 
     var hint: String {
@@ -44,7 +44,8 @@ final class SelectionController {
     var snapshots: [CGDirectDisplayID: CGImage] = [:]
     var windows: [SelectionWindow] = []
     let windowList: [WindowInfo]
-    private var continuation: CheckedContinuation<SelectionOutcome?, Never>?
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var outcome: SelectionOutcome?
 
     // state
     var activeScreen: NSScreen?
@@ -77,21 +78,18 @@ final class SelectionController {
         // Snapshots are only needed to freeze the screen or feed the magnifier; all displays at once.
         if Prefs.freezeScreen || Prefs.showMagnifier {
             let ids = NSScreen.screens.map(\.displayID)
-            let shots = await withTaskGroup(of: (CGDirectDisplayID, CGImage?).self) { group in
-                for id in ids {
-                    group.addTask { @MainActor in (id, try? await ScreenCapture.captureDisplay(id, showCursor: false)) }
-                }
-                var out: [CGDirectDisplayID: CGImage] = [:]
-                for await (id, img) in group { if let img { out[id] = img } }
-                return out
+            let captures = ids.map { id in Task { (id, try? await ScreenCapture.captureDisplay(id, showCursor: false)) } }
+            for capture in captures {
+                let (id, image) = await capture.value
+                if let image { c.snapshots[id] = image }
             }
-            c.snapshots = shots
             ScreenCapture.prefetchShareable()
         }
-        return await withCheckedContinuation { cont in
-            c.continuation = cont
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            c.continuation = done
             c.show()
         }
+        return c.outcome
     }
 
     private func show() {
@@ -126,9 +124,10 @@ final class SelectionController {
         NSCursor.arrow.set()
         BackgroundCursor.allow(false)
         SelectionController.active = nil
-        let cont = continuation
+        outcome = r.map { SelectionOutcome(result: $0, snapshot: snap) }
+        let done = continuation
         continuation = nil
-        cont?.resume(returning: r.map { SelectionOutcome(result: $0, snapshot: snap) })
+        done?.resume()
     }
 
     // MARK: events (points are screen-local, top-left origin)
@@ -441,7 +440,7 @@ final class SelectionView: NSView {
 /// Two right-aligned lines of digits built from pre-rendered glyph images: updating the numbers only swaps
 /// layer contents, so nothing is rasterized per mouse event.
 final class DigitLabel: CALayer {
-    private static var glyphCache: [CGFloat: [CGImage]] = [:]
+    @MainActor private static var glyphCache: [CGFloat: [CGImage]] = [:]
     private var glyphs: [CGImage] = []
     private var cells: [[CALayer]] = [[], []]
     private let maxDigits = 5
@@ -450,6 +449,7 @@ final class DigitLabel: CALayer {
 
     var size: CGSize { CGSize(width: glyphSize.width * CGFloat(maxDigits) + 4, height: glyphSize.height * 2) }
 
+    @MainActor
     func setup(scale: CGFloat) {
         glyphs = DigitLabel.glyphs(scale: scale)
         if let g = glyphs.first { glyphSize = CGSize(width: CGFloat(g.width) / scale, height: CGFloat(g.height) / scale) }
@@ -480,6 +480,7 @@ final class DigitLabel: CALayer {
         }
     }
 
+    @MainActor
     private static func glyphs(scale: CGFloat) -> [CGImage] {
         if let g = glyphCache[scale] { return g }
         let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)

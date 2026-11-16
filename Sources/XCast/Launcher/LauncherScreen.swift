@@ -3,6 +3,7 @@ import SwiftUI
 
 /// A page in the launcher's navigation stack. The root search is one; Clipboard
 /// History, Snippets, Emoji, File Search etc. are pushed on top of it.
+@MainActor
 protocol LauncherScreen: AnyObject {
     var title: String { get }
     var searchPlaceholder: String { get }

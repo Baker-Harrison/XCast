@@ -2,6 +2,7 @@ import Foundation
 import UserNotifications
 
 /// Threshold-based notifications with hysteresis and cooldowns.
+@MainActor
 final class AlertManager {
     static let shared = AlertManager()
     private var canNotify: Bool { Bundle.main.bundleIdentifier != nil && Bundle.main.bundlePath.hasSuffix(".app") }

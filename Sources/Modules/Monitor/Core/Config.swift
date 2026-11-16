@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-enum ModuleKind: String, Codable, CaseIterable, Identifiable, Hashable {
+enum ModuleKind: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case cpu, gpu, memory, disk, network, sensors, battery, time, weather
 
     var id: String { rawValue }
@@ -35,14 +35,14 @@ enum ModuleKind: String, Codable, CaseIterable, Identifiable, Hashable {
     }
 }
 
-enum TempUnit: String, Codable, CaseIterable, Identifiable {
+enum TempUnit: String, Codable, CaseIterable, Identifiable, Sendable {
     case celsius, fahrenheit
     var id: String { rawValue }
     var label: String { self == .celsius ? "Celsius (°C)" : "Fahrenheit (°F)" }
 }
 
 /// A single value that can be shown in the (one) menu bar item.
-enum MenuMetric: String, Codable, CaseIterable, Identifiable, Hashable {
+enum MenuMetric: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case cpu, gpu, memory, disk, network, cpuTemp, gpuTemp, fan, power, battery, time, weather
 
     var id: String { rawValue }
@@ -98,39 +98,39 @@ enum MenuMetric: String, Codable, CaseIterable, Identifiable, Hashable {
     }
 }
 
-enum MenuBarStyle: String, Codable, CaseIterable, Identifiable {
+enum MenuBarStyle: String, Codable, CaseIterable, Identifiable, Sendable {
     case stacked, inline
     var id: String { rawValue }
     var label: String { self == .stacked ? "Compact (caption above value)" : "Inline (single line)" }
 }
 
-struct MenuBarConfig: Codable, Equatable {
+struct MenuBarConfig: Codable, Equatable, Sendable {
     var showIcon = true
     var style: MenuBarStyle = .stacked
     var metrics: [MenuMetric] = [.cpu, .memory]
 }
 
-struct DiskConfig: Codable, Equatable {
+struct DiskConfig: Codable, Equatable, Sendable {
     var enabled = true
     /// Mount path of the volume summarised in the overview / menu bar; nil = startup disk.
     var volumePath: String? = nil
 }
 
-struct NetworkConfig: Codable, Equatable {
+struct NetworkConfig: Codable, Equatable, Sendable {
     var enabled = true
     var useBits = false
     var fetchPublicIP = true
     var pingHost = "1.1.1.1"
 }
 
-struct TimeConfig: Codable, Equatable {
+struct TimeConfig: Codable, Equatable, Sendable {
     var enabled = true
     var format = "EEE h:mm a"
     var worldClocks: [String] = ["America/Los_Angeles", "Europe/London", "Asia/Tokyo"]
     var showEvents = false
 }
 
-struct WeatherLocation: Codable, Equatable, Hashable, Identifiable {
+struct WeatherLocation: Codable, Equatable, Hashable, Identifiable, Sendable {
     var name: String
     var region: String
     var latitude: Double
@@ -139,18 +139,18 @@ struct WeatherLocation: Codable, Equatable, Hashable, Identifiable {
     var displayName: String { region.isEmpty ? name : "\(name), \(region)" }
 }
 
-struct WeatherConfig: Codable, Equatable {
+struct WeatherConfig: Codable, Equatable, Sendable {
     var enabled = false
     var useCurrentLocation = false
     var location: WeatherLocation? = nil
 }
 
 /// Simple on/off for modules without extra options.
-struct ModuleToggle: Codable, Equatable {
+struct ModuleToggle: Codable, Equatable, Sendable {
     var enabled: Bool
 }
 
-struct AlertsConfig: Codable, Equatable {
+struct AlertsConfig: Codable, Equatable, Sendable {
     var cpuEnabled = false
     var cpuThreshold = 90.0
     var memoryEnabled = false
@@ -164,7 +164,7 @@ struct AlertsConfig: Codable, Equatable {
     var diskFreeThresholdGB = 10.0
 }
 
-struct Config: Codable, Equatable {
+struct Config: Codable, Equatable, Sendable {
     var interval: Double = 2
     var tempUnit: TempUnit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
     var order: [ModuleKind] = ModuleKind.allCases
@@ -255,6 +255,7 @@ extension Config {
     }
 }
 
+@MainActor
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     private static let key = "monitor.config.v2"

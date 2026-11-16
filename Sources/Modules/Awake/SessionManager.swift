@@ -121,10 +121,7 @@ final class SessionManager: ObservableObject {
     private func startTimer() {
         timer?.invalidate()
         tickCount = 0
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        timer?.tolerance = 0.2
+        timer = MainThread.repeating(every: 1, tolerance: 0.2) { [weak self] in self?.tick() }
     }
 
     private func tick() {

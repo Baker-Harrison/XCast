@@ -16,7 +16,7 @@ public final class CaptureModule: XCastModule {
     private var menu: CaptureMenu?
     private var recordingStatus: RecordingStatus?
 
-    public nonisolated init() {}
+    public init() {}
 
     // MARK: Lifecycle
 
@@ -275,8 +275,8 @@ public final class CaptureModule: XCastModule {
     /// Today, Yesterday, Previous 7 Days, then month by month.
     nonisolated static func sectionTitle(_ date: Date, now: Date, cal: Calendar) -> String {
         if cal.isDate(date, inSameDayAs: now) { return "Today" }
-        if cal.isDateInYesterday(date) { return "Yesterday" }
         let startOfToday = cal.startOfDay(for: now)
+        if let startOfYesterday = cal.date(byAdding: .day, value: -1, to: startOfToday), date >= startOfYesterday { return "Yesterday" }
         if let weekAgo = cal.date(byAdding: .day, value: -7, to: startOfToday), date >= weekAgo { return "Previous 7 Days" }
         return date.formatted(.dateTime.month(.wide).year())
     }
@@ -284,8 +284,8 @@ public final class CaptureModule: XCastModule {
     /// The time for today and yesterday, the weekday this week, the date before that.
     nonisolated static func tileTime(_ date: Date, now: Date, cal: Calendar) -> String {
         let time = date.formatted(date: .omitted, time: .shortened)
-        if cal.isDate(date, inSameDayAs: now) || cal.isDateInYesterday(date) { return time }
         let startOfToday = cal.startOfDay(for: now)
+        if let startOfYesterday = cal.date(byAdding: .day, value: -1, to: startOfToday), date >= startOfYesterday { return time }
         if let weekAgo = cal.date(byAdding: .day, value: -7, to: startOfToday), date >= weekAgo {
             return date.formatted(.dateTime.weekday(.wide)) + ", " + time
         }
@@ -390,8 +390,9 @@ enum CaptureActions {
     }
 
     static func afterLauncher(_ work: @escaping @MainActor () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            MainActor.assumeIsolated { work() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            work()
         }
     }
 }

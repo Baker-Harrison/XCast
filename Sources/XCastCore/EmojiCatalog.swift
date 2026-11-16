@@ -1,6 +1,6 @@
 import Foundation
 
-public struct EmojiEntry: Equatable, Hashable, Identifiable {
+public struct EmojiEntry: Equatable, Hashable, Identifiable, Sendable {
     public let character: String
     public let name: String
     public var id: String { character }

@@ -1,8 +1,10 @@
 import AppKit
 import Combine
 import XCastCore
+import XCastKit
 
 /// Watches the general pasteboard and records copied text.
+@MainActor
 final class ClipboardMonitor: ObservableObject {
     @Published private(set) var history: ClipboardHistory
 
@@ -44,12 +46,7 @@ final class ClipboardMonitor: ObservableObject {
         // macOS has no clipboard-change notification, so this polls; once a second with a
         // generous tolerance lets the system batch the wake-up with others. The launcher also
         // checks right before it opens, so history is never visibly behind.
-        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-            self?.poll()
-        }
-        timer.tolerance = 0.5
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        timer = MainThread.repeating(every: 1, tolerance: 0.5) { [weak self] in self?.poll() }
     }
 
     func stop() {

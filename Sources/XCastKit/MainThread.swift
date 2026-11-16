@@ -1,0 +1,58 @@
+import Foundation
+
+@MainActor
+public enum MainThread {
+    public static func repeating(every interval: TimeInterval, tolerance: TimeInterval = 0, firstFire: Date? = nil,
+                                 _ action: @escaping @MainActor () -> Void) -> Timer {
+        schedule(Timer(fire: firstFire ?? Date().addingTimeInterval(interval), interval: interval, repeats: true,
+                       block: block(MainAction(action))), tolerance: tolerance)
+    }
+
+    public static func once(after delay: TimeInterval, tolerance: TimeInterval = 0,
+                            _ action: @escaping @MainActor () -> Void) -> Timer {
+        schedule(Timer(fire: Date().addingTimeInterval(delay), interval: 0, repeats: false,
+                       block: block(MainAction(action))), tolerance: tolerance)
+    }
+
+    public static func observe(_ name: Notification.Name, object: AnyObject? = nil, in center: NotificationCenter = .default,
+                               _ handler: @escaping @MainActor () -> Void) -> NSObjectProtocol {
+        observe(name, object: object, in: center, extract: { _ in true }) { _ in handler() }
+    }
+
+    public static func observe<Value: Sendable>(_ name: Notification.Name, object: AnyObject? = nil,
+                                                in center: NotificationCenter = .default,
+                                                extract: @escaping @Sendable (Notification) -> Value,
+                                                _ handler: @escaping @MainActor (Value) -> Void) -> NSObjectProtocol {
+        let box = MainValueHandler(handler)
+        return center.addObserver(forName: name, object: object, queue: .main) { note in
+            let value = extract(note)
+            MainActor.assumeIsolated { box.run(value) }
+        }
+    }
+
+    public nonisolated static func fromMainRunLoop<T: Sendable>(_ body: @MainActor () -> T) -> T {
+        MainActor.assumeIsolated(body)
+    }
+
+    private static func schedule(_ timer: Timer, tolerance: TimeInterval) -> Timer {
+        timer.tolerance = tolerance
+        RunLoop.main.add(timer, forMode: .common)
+        return timer
+    }
+
+    private static func block(_ action: MainAction) -> @Sendable (Timer) -> Void {
+        { _ in MainActor.assumeIsolated { action.run() } }
+    }
+}
+
+@MainActor
+private final class MainAction {
+    let run: @MainActor () -> Void
+    init(_ run: @escaping @MainActor () -> Void) { self.run = run }
+}
+
+@MainActor
+private final class MainValueHandler<Value: Sendable> {
+    let run: @MainActor (Value) -> Void
+    init(_ run: @escaping @MainActor (Value) -> Void) { self.run = run }
+}

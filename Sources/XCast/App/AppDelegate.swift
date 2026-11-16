@@ -3,7 +3,8 @@ import Combine
 import XCastCore
 import XCastKit
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     private let environment = AppEnvironment.shared
     private var launcher: LauncherWindowController!
     private var settingsWindow: SettingsWindowController!
@@ -17,38 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher = LauncherWindowController(environment: environment)
         settingsWindow = SettingsWindowController(environment: environment)
         environment.openSettings = { [weak self] tab in self?.settingsWindow.show(tab: tab) }
-        XCastHost.openSettings = { [weak self] id in
-            self?.launcher.hide()
-            self?.settingsWindow.show(tab: id.map { .module($0) } ?? .general)
-        }
-        XCastHost.openPermissions = { [weak self] in
-            self?.launcher.hide()
-            self?.settingsWindow.show(tab: .permissions)
-        }
-        XCastHost.showHUD = { message, symbol in HUD.show(message, symbol: symbol) }
-        XCastHost.showLauncher = { [weak self] in self?.launcher.show() }
-        XCastHost.setMenuBarStatus = { [weak self] id, status in
-            if Thread.isMainThread {
-                self?.menuBar.set(status, for: id)
-            } else {
-                DispatchQueue.main.async { self?.menuBar.set(status, for: id) }
-            }
-        }
-        XCastHost.requestPermission = { [weak self] permission, moduleName in
-            MainActor.assumeIsolated {
-                if permission.status == .notDetermined {
-                    permission.request()
-                } else {
-                    HUD.show("\(moduleName) needs \(permission.title). Turn XCast on in System Settings.", symbol: permission.symbol)
-                    self?.settingsWindow.show(tab: .permissions)
-                }
-            }
-        }
         menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
-        XCastHost.isMenuBarStatusVisible = { [weak self] id in self?.menuBar.visibleStatusID == id }
-        XCastHost.previousApp = { [weak self] in
-            self?.launcher.previousApp ?? NSWorkspace.shared.frontmostApplication
-        }
+        XCastHost.install(self)
 
         buildMainMenu()
         registerHotKey()
@@ -69,6 +40,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 HUD.show("XCast is running – press \(self?.environment.settings.launcherHotKey.displayString ?? "⌥Space")",
                          symbol: "command")
             }
+        }
+    }
+
+    func openSettings(_ moduleID: String?) {
+        launcher.hide()
+        settingsWindow.show(tab: moduleID.map { .module($0) } ?? .general)
+    }
+
+    func openPermissions() {
+        launcher.hide()
+        settingsWindow.show(tab: .permissions)
+    }
+
+    func showHUD(_ message: String, symbol: String) { HUD.show(message, symbol: symbol) }
+    func showLauncher() { launcher.show() }
+    func previousApp() -> NSRunningApplication? { launcher.previousApp ?? NSWorkspace.shared.frontmostApplication }
+    func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) { menuBar.set(status, for: moduleID) }
+    func isMenuBarStatusVisible(_ moduleID: String) -> Bool { menuBar.visibleStatusID == moduleID }
+
+    func requestPermission(_ permission: Permission, for moduleName: String) {
+        if permission.status == .notDetermined {
+            permission.request()
+        } else {
+            HUD.show("\(moduleName) needs \(permission.title). Turn XCast on in System Settings.", symbol: permission.symbol)
+            settingsWindow.show(tab: .permissions)
         }
     }
 
@@ -121,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             moduleItems.forEach(menu.addItem)
         }
         menu.addItem(.separator())
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
         menu.addItem(NSMenuItem(title: "Quit XCast", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -133,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         appMenu.addItem(settings)
         appMenu.addItem(.separator())
@@ -175,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.viewModel.push(ClipboardScreen(environment: environment))
     }
 
-    @objc private func openSettings() {
+    @objc private func openSettingsWindow() {
         launcher.hide()
         settingsWindow.show()
     }

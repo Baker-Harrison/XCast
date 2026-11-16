@@ -4,11 +4,11 @@ import Foundation
 /// but "180 cm in ft", "72 f to c", "3 cups in ml", "1.5 gb to mib" are.
 public enum UnitConverter {
 
-    public enum Category: String, CaseIterable {
+    public enum Category: String, CaseIterable, Sendable {
         case length, mass, volume, time, data, speed, area, temperature
     }
 
-    struct UnitDefinition {
+    struct UnitDefinition: Sendable {
         let symbol: String
         let category: Category
         /// Multiplier to the category's base unit (unused for temperature).

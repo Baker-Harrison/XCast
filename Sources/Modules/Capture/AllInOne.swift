@@ -38,9 +38,12 @@ enum AllInOne {
         monitor = nil
     }
 
-    static func run(_ action: @escaping () -> Void) {
+    static func run(_ action: @escaping @MainActor @Sendable () -> Void) {
         close()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { action() }
+        Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            action()
+        }
     }
 }
 
@@ -71,7 +74,7 @@ struct AllInOneView: View {
         .fixedSize()
     }
 
-    func item(_ symbol: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+    func item(_ symbol: String, _ title: String, _ action: @escaping @MainActor @Sendable () -> Void) -> some View {
         Button { AllInOne.run(action) } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 20))

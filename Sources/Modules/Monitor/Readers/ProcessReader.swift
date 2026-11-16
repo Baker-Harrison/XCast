@@ -1,7 +1,8 @@
 import Foundation
+import XCastKit
 import Darwin
 
-struct ProcessRow: Identifiable, Equatable {
+struct ProcessRow: Identifiable, Equatable, Sendable {
     let pid: pid_t
     let name: String
     let cpu: Double        // percent of one core (may exceed 100)
@@ -70,7 +71,7 @@ final class ProcessReader {
         var buf = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         var name = fallback
         if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 {
-            let path = String(cString: buf)
+            let path = String(nulTerminated: buf)
             // Prefer the app bundle name for main app executables.
             if let range = path.range(of: ".app/Contents/MacOS/") {
                 let bundle = path[..<range.lowerBound]

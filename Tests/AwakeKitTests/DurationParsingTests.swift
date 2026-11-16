@@ -1,6 +1,7 @@
 import XCTest
 @testable import AwakeKit
 
+@MainActor
 final class DurationParsingTests: XCTestCase {
     private func parse(_ s: String) -> TimeInterval? { AwakeModule.parseDuration(s) }
 

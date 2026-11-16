@@ -1,16 +1,16 @@
 import Foundation
 import CMonitor
 
-enum SensorSource: String { case hid = "HID", smc = "SMC" }
+enum SensorSource: String, Sendable { case hid = "HID", smc = "SMC" }
 
-struct SensorReading: Identifiable, Equatable {
+struct SensorReading: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
     let value: Double
     let source: SensorSource
 }
 
-struct FanReading: Identifiable, Equatable {
+struct FanReading: Identifiable, Equatable, Sendable {
     let id: Int
     let name: String
     let rpm: Double
@@ -19,7 +19,7 @@ struct FanReading: Identifiable, Equatable {
     var fraction: Double { max > min ? Swift.max(0, Swift.min(1, (rpm - min) / (max - min))) : 0 }
 }
 
-struct SensorsSample: Equatable {
+struct SensorsSample: Equatable, Sendable {
     var temperatures: [SensorReading] = []
     var fans: [FanReading] = []
     var voltages: [SensorReading] = []
@@ -33,7 +33,7 @@ struct SensorsSample: Equatable {
 }
 
 final class SensorsReader {
-    private let smc = SMC.shared
+    private let smc = SMC()
     private var temperatureKeys: [String]?
     private var buffer = [hid_sensor_t](repeating: hid_sensor_t(), count: 256)
 

@@ -1,5 +1,7 @@
 import AppKit
+import XCastKit
 import ScreenCaptureKit
+import Synchronization
 
 /// Streams live frames of the selected window for the "Preview selected window" overlay.
 ///
@@ -9,6 +11,7 @@ import ScreenCaptureKit
 ///   retargeting is debounced so fast Tab-cycling doesn't thrash the capture pipeline.
 /// - Frames are IOSurfaces handed straight to a CALayer (zero-copy). ScreenCaptureKit only emits
 ///   frames when the window's content actually changes, and the rate is capped.
+@MainActor
 final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
     static let shared = LivePreview()
 
@@ -17,16 +20,12 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
 
     private let queue = DispatchQueue(label: "live.preview.frames", qos: .userInteractive)
     private var stream: SCStream?
-    private var pending: DispatchWorkItem?
+    private var pending: Task<Void, Never>?
     private var targetId: CGWindowID?
-    /// Guarded by `lock`: frames are only forwarded once the stream points at this window.
-    private var acceptedId: CGWindowID?
-    private let lock = NSLock()
+    private let acceptedId = Mutex<CGWindowID?>(nil)
     private var generation = 0
 
     private static let maxFPS: Int32 = 60
-    private static let debug = ProcessInfo.processInfo.environment["LIVE_PREVIEW_DEBUG"] != nil
-    private static var frameCount = 0
     private static let retargetDelay: TimeInterval = 0.12
 
     func show(_ w: Window) {
@@ -38,10 +37,12 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
         targetId = w.windowId
         setAccepted(nil)
         pending?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.retarget(to: w) }
-        pending = work
-        // First preview starts immediately; subsequent retargets wait for selection to settle.
-        DispatchQueue.main.asyncAfter(deadline: .now() + (stream == nil ? 0 : Self.retargetDelay), execute: work)
+        let delay = stream == nil ? 0 : Self.retargetDelay
+        pending = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.retarget(to: w)
+        }
     }
 
     func stop() {
@@ -74,7 +75,6 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
                     try await s.startCapture()
                 }
                 if gen == self.generation { self.setAccepted(wid) }
-                if Self.debug { NSLog("live preview streaming wid=\(wid) \(config.width)x\(config.height)") }
             } catch {
                 NSLog("Live preview failed: \(error)")
                 if gen == self.generation { self.stop() }
@@ -98,23 +98,21 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func setAccepted(_ id: CGWindowID?) {
-        lock.lock(); acceptedId = id; lock.unlock()
+        acceptedId.withLock { $0 = id }
     }
 
     // MARK: SCStreamOutput
 
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+    nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, sampleBuffer.isValid else { return }
         // Skip idle/blank frames: only complete frames carry new pixels.
         guard let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
               let rawStatus = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: rawStatus) == .complete,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
               let surfaceRef = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return }
-        lock.lock(); let wid = acceptedId; lock.unlock()
-        guard let wid else { return }
+        guard let wid = acceptedId.withLock({ $0 }) else { return }
         let surface = unsafeBitCast(surfaceRef, to: IOSurface.self)
-        if Self.debug { Self.frameCount += 1; if Self.frameCount % 30 == 1 { NSLog("live preview frames: \(Self.frameCount) wid=\(wid)") } }
-        DispatchQueue.main.async { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self, self.targetId == wid else { return }
             self.onFrame?(surface, wid)
         }
@@ -122,9 +120,10 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
 
     // MARK: SCStreamDelegate
 
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.stream === stream else { return }
+    nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {
+        let stopped = ObjectIdentifier(stream)
+        Task { @MainActor [weak self] in
+            guard let self, let current = self.stream, ObjectIdentifier(current) == stopped else { return }
             self.stream = nil
             self.targetId = nil
             self.setAccepted(nil)

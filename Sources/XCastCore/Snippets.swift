@@ -2,7 +2,7 @@ import Foundation
 
 /// A reusable piece of text. Typing its keyword anywhere (when snippet
 /// expansion is enabled) replaces the keyword with the expanded text.
-public struct Snippet: Codable, Identifiable, Equatable, Hashable {
+public struct Snippet: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var keyword: String

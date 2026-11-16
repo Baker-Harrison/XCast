@@ -36,7 +36,7 @@ func CGSIsSymbolicHotKeyEnabled(_ hotKey: Int32) -> Bool
 let kCGSAllSpacesMask: Int32 = 0x7
 
 /// macOS "symbolic hotkeys" we may need to disable so the system switcher doesn't eat our shortcut.
-enum SymbolicHotKey: Int32, CaseIterable {
+enum SymbolicHotKey: Int32, CaseIterable, Sendable {
     case commandTab = 1
     case commandShiftTab = 2
     case commandKeyAboveTab = 6
@@ -44,12 +44,12 @@ enum SymbolicHotKey: Int32, CaseIterable {
 
 // MARK: - dlsym-resolved functions
 
-private let skyLight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
-private let hiServices = dlopen("/System/Library/Frameworks/ApplicationServices.framework/Frameworks/HIServices.framework/HIServices", RTLD_LAZY)
+private let skyLightPath = "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight"
+private let hiServicesPath = "/System/Library/Frameworks/ApplicationServices.framework/Frameworks/HIServices.framework/HIServices"
 
-private func sym<T>(_ handle: UnsafeMutableRawPointer?, _ name: String, as: T.Type) -> T? {
-    let h = handle ?? UnsafeMutableRawPointer(bitPattern: -2) // RTLD_DEFAULT
-    guard let p = dlsym(h, name) else { return nil }
+private func sym<T>(_ library: String, _ name: String, as: T.Type) -> T? {
+    let handle = dlopen(library, RTLD_LAZY) ?? UnsafeMutableRawPointer(bitPattern: -2)
+    guard let p = dlsym(handle, name) else { return nil }
     return unsafeBitCast(p, to: T.self)
 }
 
@@ -60,10 +60,10 @@ private typealias SLPSSetFrontProcessWithOptionsFn = @convention(c) (UnsafeMutab
 private typealias SLPSPostEventRecordToFn = @convention(c) (UnsafeMutablePointer<ProcessSerialNumberRaw>, UnsafeMutablePointer<UInt8>) -> CGError
 private typealias AXUIElementCreateWithRemoteTokenFn = @convention(c) (CFData) -> Unmanaged<AXUIElement>?
 
-private let getProcessForPIDFn = sym(hiServices, "GetProcessForPID", as: GetProcessForPIDFn.self)
-private let slpsSetFrontProcessWithOptions = sym(skyLight, "_SLPSSetFrontProcessWithOptions", as: SLPSSetFrontProcessWithOptionsFn.self)
-private let slpsPostEventRecordTo = sym(skyLight, "SLPSPostEventRecordTo", as: SLPSPostEventRecordToFn.self)
-private let axCreateWithRemoteToken = sym(hiServices, "_AXUIElementCreateWithRemoteToken", as: AXUIElementCreateWithRemoteTokenFn.self)
+private let getProcessForPIDFn = sym(hiServicesPath, "GetProcessForPID", as: GetProcessForPIDFn.self)
+private let slpsSetFrontProcessWithOptions = sym(skyLightPath, "_SLPSSetFrontProcessWithOptions", as: SLPSSetFrontProcessWithOptionsFn.self)
+private let slpsPostEventRecordTo = sym(skyLightPath, "SLPSPostEventRecordTo", as: SLPSPostEventRecordToFn.self)
+private let axCreateWithRemoteToken = sym(hiServicesPath, "_AXUIElementCreateWithRemoteToken", as: AXUIElementCreateWithRemoteTokenFn.self)
 
 enum PrivateAPI {
     static func psn(for pid: pid_t) -> ProcessSerialNumberRaw? {

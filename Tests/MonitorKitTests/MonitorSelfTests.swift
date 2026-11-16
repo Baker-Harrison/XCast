@@ -4,6 +4,7 @@ import XCTest
 
 /// Behavior pins for formatting, settings, sampling rules, alerts, and parsers
 /// (formerly the standalone app's self-test).
+@MainActor
 final class MonitorSelfTests: XCTestCase {
     private func expect(_ cond: @autoclosure () -> Bool, _ msg: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(cond(), msg, file: file, line: line)

@@ -21,7 +21,7 @@ public final class AwakeModule: XCastModule {
     private var sessions: SessionManager { .shared }
     private var settings: Settings { .shared }
 
-    public nonisolated init() {}
+    public init() {}
 
     // MARK: Lifecycle
 
@@ -36,7 +36,7 @@ public final class AwakeModule: XCastModule {
         settings.$prefs
             .receive(on: DispatchQueue.main)
             .sink { [weak self] prefs in
-                MainActor.assumeIsolated {
+                Task { @MainActor in
                     guard let self else { return }
                     self.status?.refresh()
                     self.setHotKeyEnabled(prefs.hotkeyEnabled)
@@ -51,12 +51,9 @@ public final class AwakeModule: XCastModule {
             }
             .store(in: &cancellables)
 
-        sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated {
-                if Settings.shared.prefs.endSessionOnSleep {
-                    SessionManager.shared.end(reason: "Your Mac went to sleep.")
-                }
+        sleepObserver = MainThread.observe(NSWorkspace.willSleepNotification, in: NSWorkspace.shared.notificationCenter) {
+            if Settings.shared.prefs.endSessionOnSleep {
+                SessionManager.shared.end(reason: "Your Mac went to sleep.")
             }
         }
 
@@ -82,7 +79,7 @@ public final class AwakeModule: XCastModule {
     private func setHotKeyEnabled(_ enabled: Bool) {
         if enabled, hotKey == nil {
             hotKey = HotKey(combo: AwakeHotKey.combo) { [weak self] in
-                MainActor.assumeIsolated { self?.status?.toggleSession() }
+                self?.status?.toggleSession()
             }
             if hotKey == nil { NSLog("XCast Keep Awake: could not register \(AwakeHotKey.displayString)") }
         } else if !enabled {

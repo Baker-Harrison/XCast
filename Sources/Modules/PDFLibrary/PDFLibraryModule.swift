@@ -23,7 +23,7 @@ public final class PDFLibraryModule: XCastModule {
         set { defaults.set(newValue, forKey: "pdfs.accessed") }
     }
 
-    public nonisolated init() {}
+    public init() {}
 
     public func start() {}
     public func stop() {}
@@ -130,31 +130,30 @@ public final class PDFLibraryModule: XCastModule {
 
     private lazy var menuFiller = MenuFiller(module: self)
 
+    @MainActor
     final class MenuFiller: NSObject, NSMenuDelegate {
         weak var module: PDFLibraryModule?
         init(module: PDFLibraryModule) { self.module = module }
 
         func menuNeedsUpdate(_ menu: NSMenu) {
-            MainActor.assumeIsolated {
-                menu.removeAllItems()
-                guard let module else { return }
-                guard module.hasAccessed else {
-                    let item = NSMenuItem(title: "Show Recent PDFs…", action: #selector(showRecents), keyEquivalent: "")
-                    item.target = self
-                    menu.addItem(item)
-                    return
-                }
-                let sets = module.store.studySets()
-                if !sets.isEmpty {
-                    menu.addItem(Self.header("Study Sets"))
-                    for set in sets { menu.addItem(Self.item(set.name, paths: set.paths, target: self)) }
-                    menu.addItem(.separator())
-                }
-                menu.addItem(Self.header("Recent PDFs"))
-                let recents = module.store.recents().prefix(10)
-                if recents.isEmpty { menu.addItem(Self.header("None yet")) }
-                for pdf in recents { menu.addItem(Self.item(pdf.name, paths: [pdf.path], target: self)) }
+            menu.removeAllItems()
+            guard let module else { return }
+            guard module.hasAccessed else {
+                let item = NSMenuItem(title: "Show Recent PDFs…", action: #selector(showRecents), keyEquivalent: "")
+                item.target = self
+                menu.addItem(item)
+                return
             }
+            let sets = module.store.studySets()
+            if !sets.isEmpty {
+                menu.addItem(Self.header("Study Sets"))
+                for set in sets { menu.addItem(Self.item(set.name, paths: set.paths, target: self)) }
+                menu.addItem(.separator())
+            }
+            menu.addItem(Self.header("Recent PDFs"))
+            let recents = module.store.recents().prefix(10)
+            if recents.isEmpty { menu.addItem(Self.header("None yet")) }
+            for pdf in recents { menu.addItem(Self.item(pdf.name, paths: [pdf.path], target: self)) }
         }
 
         private static func header(_ title: String) -> NSMenuItem {
@@ -171,13 +170,13 @@ public final class PDFLibraryModule: XCastModule {
         }
 
         @objc private func showRecents() {
-            MainActor.assumeIsolated { module?.hasAccessed = true }
+            module?.hasAccessed = true
             XCastHost.showLauncher()
         }
 
         @objc private func openPaths(_ sender: NSMenuItem) {
             guard let paths = sender.representedObject as? [String] else { return }
-            MainActor.assumeIsolated { _ = module?.open(paths) }
+            _ = module?.open(paths)
         }
     }
 

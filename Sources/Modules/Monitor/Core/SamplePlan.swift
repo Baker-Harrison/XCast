@@ -2,7 +2,7 @@ import Foundation
 
 /// What a sampling pass needs to read. Built from the menu bar configuration,
 /// enabled alerts, and which dropdown section (if any) is on screen.
-struct SamplePlan: Equatable {
+struct SamplePlan: Equatable, Sendable {
     var cpu = false
     var memory = false
     var gpu = false
@@ -23,7 +23,7 @@ struct SamplePlan: Equatable {
 
 /// Inputs to the sampler planner. Kept separate from AppKit so the rules can be tested
 /// without a status item.
-struct SampleContext: Equatable {
+struct SampleContext: Equatable, Sendable {
     var sampleEverything: Bool
     var labelVisible: Bool
     var metrics: [MenuMetric]
@@ -99,7 +99,7 @@ func alertsNeedPublish(plan: SamplePlan, alerts: AlertsConfig) -> Bool {
         || (alerts.diskEnabled && plan.disk)
 }
 
-enum SamplerTiming {
+enum SamplerTiming: Sendable {
     /// Menu-bar sampling never runs faster than twice a second, matching the previous clamp.
     static func interval(_ requested: Double) -> Double { max(0.5, requested) }
     static func tolerance(_ interval: Double) -> Double { interval * 0.25 }

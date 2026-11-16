@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable {
+public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let id: UUID
     public var text: String
     public var date: Date
@@ -29,7 +29,7 @@ public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable {
 }
 
 /// Clipboard history with de-duplication, pinning and a size limit.
-public struct ClipboardHistory: Codable, Equatable {
+public struct ClipboardHistory: Codable, Equatable, Sendable {
     public private(set) var entries: [ClipboardEntry]
     public var limit: Int {
         didSet { trim() }

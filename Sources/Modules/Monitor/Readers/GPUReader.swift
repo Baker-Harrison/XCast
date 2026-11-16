@@ -1,7 +1,7 @@
 import Foundation
 import IOKit
 
-struct GPUSample: Equatable {
+struct GPUSample: Equatable, Sendable {
     var name = "GPU"
     var utilization: Double = 0       // 0...1
     var renderer: Double? = nil

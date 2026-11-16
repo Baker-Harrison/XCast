@@ -1,6 +1,6 @@
 import Foundation
 
-enum Fmt {
+enum Fmt: Sendable {
     static func percent(_ fraction: Double, digits: Int = 0) -> String {
         let v = max(0, fraction * 100)
         return String(format: "%.\(digits)f%%", v)

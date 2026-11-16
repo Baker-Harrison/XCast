@@ -3,6 +3,7 @@ import XCastKit
 @testable import WindowsKit
 
 /// The standalone app's --selftest geometry and table checks, without needing a real screen.
+@MainActor
 final class GeometryTests: XCTestCase {
     private let vis = CGRect(x: 0, y: 25, width: 1728, height: 1059)
     private var horizontal: [Command] { DefaultCommands.horizontal.map(Command.init(def:)) }

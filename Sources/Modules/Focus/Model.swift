@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import Combine
 import Foundation
 
@@ -637,19 +638,16 @@ final class FocusModel: ObservableObject {
         now = current
         let reference = current.timeIntervalSinceReferenceDate
         let next = (reference - offset).rounded(.up) + offset + 0.02
-        let fresh = Timer(fire: Date(timeIntervalSinceReferenceDate: next), interval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+        timer = MainThread.repeating(every: 1, tolerance: 0.15, firstFire: Date(timeIntervalSinceReferenceDate: next)) { [weak self] in
+            self?.tick()
         }
-        fresh.tolerance = 0.15
-        RunLoop.main.add(fresh, forMode: .common)
-        timer = fresh
     }
 
     private func goalChanged() {
         guard ready else { return }
         goalSave?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.saveSettings() }
+            self?.saveSettings()
         }
         goalSave = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
@@ -951,7 +949,7 @@ final class FocusModel: ObservableObject {
 
     private func saveSessions() {
         guard let sessionsURL else { return }
-        nonisolated(unsafe) let snapshot = sessions
+        let snapshot = sessions
         Self.sessionsIO.async {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601

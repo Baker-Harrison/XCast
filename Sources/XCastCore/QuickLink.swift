@@ -3,7 +3,7 @@ import Foundation
 /// A named URL (or file path / app URL scheme), optionally with a `{query}`
 /// placeholder. Typing `<keyword> <text>` in the root search runs it directly,
 /// e.g. `gh swiftui` → GitHub search for "swiftui".
-public struct QuickLink: Codable, Identifiable, Equatable, Hashable {
+public struct QuickLink: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var keyword: String

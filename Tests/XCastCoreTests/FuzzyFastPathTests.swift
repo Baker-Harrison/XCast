@@ -2,6 +2,7 @@ import XCTest
 @testable import XCastCore
 
 /// The ASCII fast path must rank exactly like the Character path it replaces.
+@MainActor
 final class FuzzyFastPathTests: XCTestCase {
     func testASCIIWordStartsMatchCharacterRules() {
         for s in ["Visual Studio Code", "GitHub Desktop", "iTerm2", "Xcode 16", "file_name-v2.txt", "camelCaseWord", "A", "  lead", "ABCdef", "x86_64"] {

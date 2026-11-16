@@ -1,7 +1,7 @@
 import AppKit
 import UniformTypeIdentifiers
 
-enum ImageFormat: String, CaseIterable, Identifiable {
+enum ImageFormat: String, CaseIterable, Identifiable, Sendable {
     case png, jpg, heic, tiff
     var id: String { rawValue }
     var ext: String { rawValue }
@@ -16,7 +16,7 @@ enum ImageFormat: String, CaseIterable, Identifiable {
     }
 }
 
-enum QAPosition: String, CaseIterable, Identifiable {
+enum QAPosition: String, CaseIterable, Identifiable, Sendable {
     case left, right
     var id: String { rawValue }
 }
@@ -65,7 +65,7 @@ enum K {
 }
 
 enum Prefs {
-    static let d = UserDefaults.standard
+    static var d: UserDefaults { .standard }
 
     /// Where the standalone app kept its settings (bundle id of the old app).
     static let legacyDomain = "com.xshot.app"

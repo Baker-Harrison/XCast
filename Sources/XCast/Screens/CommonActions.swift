@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import XCastCore
 
 /// Reusable actions.
+@MainActor
 enum CommonActions {
     static func copy(_ text: String, title: String = "Copy to Clipboard", shortcut: KeyShortcut? = .commandShift("c")) -> ItemAction {
         ItemAction(title, symbol: "doc.on.doc", shortcut: shortcut) { vm in vm.copy(text) }
