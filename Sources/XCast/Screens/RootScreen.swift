@@ -327,14 +327,14 @@ enum ScriptRunnerFlow {
             if vm.isAtRoot { vm.push(output) } else { vm.replaceTop(with: output) }
             environment.scripts.run(script, arguments: arguments) { result in
                 output.finish(with: result.output)
-                if !result.succeeded { vm.showToast("Script exited with code \(result.status)", style: .failure) }
+                if !result.succeeded { vm.showToast(result.failureSummary, style: .failure) }
             }
         case .silent:
             vm.close()
             environment.scripts.run(script, arguments: arguments) { result in
                 let line = ScriptCommandParser.lastLine(of: result.output)
                 if !result.succeeded {
-                    HUD.show(line ?? "Script failed", symbol: "exclamationmark.triangle.fill")
+                    HUD.show(result.timedOut ? result.failureSummary : (line ?? "Script failed"), symbol: "exclamationmark.triangle.fill")
                 } else if let line {
                     HUD.show(line)
                 }
@@ -343,7 +343,7 @@ enum ScriptRunnerFlow {
             if !vm.isAtRoot { vm.popToRoot() }
             vm.showToast("Running \(script.title)…", style: .info)
             environment.scripts.run(script, arguments: arguments) { result in
-                let line = ScriptCommandParser.lastLine(of: result.output) ?? (result.succeeded ? "Done" : "Failed")
+                let line = result.timedOut ? result.failureSummary : (ScriptCommandParser.lastLine(of: result.output) ?? (result.succeeded ? "Done" : "Failed"))
                 if vm.controller?.isVisible == true {
                     vm.showToast(line, style: result.succeeded ? .success : .failure)
                 } else {
