@@ -1,4 +1,5 @@
 import XCastCore
+import XCastKit
 
 @MainActor
 enum RootRanking {
@@ -7,6 +8,10 @@ enum RootRanking {
     static let learnedAliasThreshold = 0.3
 
     static func rank(_ items: [ResultItem], query: String, usage: UsageRecorder) -> [ResultItem] {
+        Signpost.measure("rank") { rankItems(items, query: query, usage: usage) }
+    }
+
+    private static func rankItems(_ items: [ResultItem], query: String, usage: UsageRecorder) -> [ResultItem] {
         let prepared = FuzzyMatcher.Query(query)
         let (boosts, learned) = usage.rankingSignals(query: query)
         var scored: [(item: ResultItem, score: Double)] = []

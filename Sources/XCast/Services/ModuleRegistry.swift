@@ -58,12 +58,20 @@ final class ModuleRegistry: ObservableObject {
         }
     }
 
-    func startEnabled(hostedBy host: XCastHosting) {
+    func startEnabled(hostedBy host: XCastHosting, staggered: Bool = false) {
         XCastHost.install(host)
-        for module in modules where enabledIDs.contains(module.id) && !started.contains(module.id) {
-            module.start()
-            started.insert(module.id)
+        let pending = modules.filter { enabledIDs.contains($0.id) && !started.contains($0.id) }
+        guard staggered else {
+            pending.forEach(startIfNeeded)
+            return
         }
+        for module in pending { MainThread.next { [weak self] in self?.startIfNeeded(module) } }
+    }
+
+    private func startIfNeeded(_ module: XCastModule) {
+        guard enabledIDs.contains(module.id), !started.contains(module.id) else { return }
+        module.start()
+        started.insert(module.id)
     }
 
     func releaseMemory() { modules.forEach { $0.releaseMemory() } }

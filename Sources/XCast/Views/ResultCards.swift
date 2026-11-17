@@ -2,6 +2,15 @@ import AppKit
 import SwiftUI
 import XCastKit
 
+extension ResultRow: @MainActor Equatable {
+    static func == (lhs: ResultRow, rhs: ResultRow) -> Bool {
+        lhs.isSelected == rhs.isSelected && lhs.compact == rhs.compact
+            && lhs.item.id == rhs.item.id && lhs.item.title == rhs.item.title
+            && lhs.item.subtitle == rhs.item.subtitle && lhs.item.accessory == rhs.item.accessory
+            && lhs.item.icon == rhs.item.icon && lhs.item.style == rhs.item.style
+    }
+}
+
 struct ResultRow: View {
     let item: ResultItem
     let isSelected: Bool

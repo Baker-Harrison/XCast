@@ -176,7 +176,7 @@ struct ResultListView: View {
                         }
                         ForEach(section.items) { item in
                             SelectableRow(selection: viewModel.selection, itemID: item.id) { isSelected in
-                                ResultRow(item: item, isSelected: isSelected, compact: compact)
+                                ResultRow(item: item, isSelected: isSelected, compact: compact).equatable()
                             }
                                 .id(item.id)
                                 .contentShape(Rectangle())

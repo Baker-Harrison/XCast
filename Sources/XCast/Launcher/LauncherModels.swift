@@ -67,7 +67,7 @@ struct ItemDetail {
     var view: AnyView?
 }
 
-enum ItemStyle {
+enum ItemStyle: Equatable {
     case standard
     case calculation(expression: String, expressionCaption: String, resultCaption: String)
     case metric(value: String, caption: String, symbol: String, color: Color)

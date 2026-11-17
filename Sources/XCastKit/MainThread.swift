@@ -63,6 +63,10 @@ public enum MainThread {
         return result.withLock { $0 } ?? fallback
     }
 
+    public nonisolated static func fromAnyThread(_ body: @escaping @MainActor @Sendable () -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated(body) }
+    }
+
     public nonisolated static func fromMainRunLoop<T: Sendable>(_ body: @MainActor () -> T) -> T {
         MainActor.assumeIsolated(body)
     }

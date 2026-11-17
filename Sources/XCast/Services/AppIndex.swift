@@ -94,7 +94,10 @@ final class AppIndex {
         for dir in searchDirectories { walk(dir, depth: 0) }
         consider(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
 
-        return results.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return results.values.sorted {
+            let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+            return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
+        }
     }
 }
 

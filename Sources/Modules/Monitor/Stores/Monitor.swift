@@ -1,6 +1,7 @@
 import Foundation
 import Darwin
 import Combine
+import XCastKit
 
 struct MonitorPass: Sendable {
     let shadow: MonitorShadow
@@ -33,7 +34,7 @@ final class Monitor {
 
     private(set) var viewers = MonitorViewers()
     var dropdownOpen: Bool { viewers.isOpen }
-    var sampleEverything = false
+    var sampleEverything = false { didSet { if sampleEverything { resumeIfSuspended() } } }
     var onSample: (() -> Void)?
 
     func start() {
@@ -54,6 +55,17 @@ final class Monitor {
                 }
             }
             .store(in: &cancellables)
+        AppSettings.shared.$config
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in Task { @MainActor in self?.resumeIfSuspended() } }
+            .store(in: &cancellables)
+        tick()
+    }
+
+    private func resumeIfSuspended() {
+        guard !cancellables.isEmpty, timer == nil else { return }
+        schedule(AppSettings.shared.config.interval)
         tick()
     }
 
@@ -98,6 +110,7 @@ final class Monitor {
         change(&after)
         guard after != before else { return }
         viewers = after
+        resumeIfSuspended()
         if after.launcherOpen != before.launcherOpen { schedule(AppSettings.shared.config.interval) }
         guard after.isOpen else { return }
         guard !before.isOpen else {
@@ -166,12 +179,23 @@ final class Monitor {
         ))
     }
 
-    func labelBecameVisible() { tick() }
+    func labelBecameVisible() {
+        resumeIfSuspended()
+        tick()
+    }
 
     private func tick() {
         guard !busy else { return }
+        Signpost.measure("monitorTick") { startPass() }
+    }
+
+    private func startPass() {
         let plan = makePlan()
-        guard plan.needsSample else { return }
+        guard plan.needsSample else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
         busy = true
         let config = AppSettings.shared.config
         let dropdown = dropdownOpen || sampleEverything

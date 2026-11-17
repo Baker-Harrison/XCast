@@ -62,6 +62,10 @@ final class LauncherViewModel: ObservableObject {
     var previousApp: NSRunningApplication? { controller?.previousApp }
 
     func prepareForShow() {
+        Signpost.measure("prepareForShow") { prepareForShowBody() }
+    }
+
+    private func prepareForShowBody() {
         popToRoot()
         if !query.isEmpty { query = "" }
         environment.appIndex.reloadIfStale()

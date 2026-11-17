@@ -45,4 +45,20 @@ struct ModuleRegistryTests {
 
         #expect(module.hostAtStart === host)
     }
+
+    @Test func staggeredStartDefersModulesUntilTheNextTurnThenStartsThem() async {
+        let module = HostObservingModule()
+        let host = RecordingHost()
+        let registry = ModuleRegistry(modules: [module])
+        defer {
+            registry.stopAll()
+            PreferenceStore.standard.removeObject(forKey: "module.\(module.id).enabled")
+        }
+
+        registry.startEnabled(hostedBy: host, staggered: true)
+        #expect(module.hostAtStart == nil)
+
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(module.hostAtStart != nil)
+    }
 }

@@ -100,7 +100,7 @@ private func gestureTapCallback(proxy: CGEventTapProxy, type: CGEventType, event
                     isActive: $0.phase != .ended && $0.phase != .cancelled,
                     position: $0.normalizedPosition)
     }
-    MainThread.fromMainRunLoop {
+    MainThread.fromAnyThread {
         if disabled { EventTaps.shared.reenableGestureTap() } else { GestureRecognizer.shared.handle(touches) }
     }
     return Unmanaged.passUnretained(event)
@@ -165,7 +165,7 @@ final class EventTaps {
     private func removeGestureTap() {
         guard let tap = gestureTap else { return }
         CGEvent.tapEnable(tap: tap, enable: false)
-        if let src = gestureSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes) }
+        if let src = gestureSource { CFRunLoopSourceInvalidate(src) }
         CFMachPortInvalidate(tap)
         gestureTap = nil
         gestureSource = nil
@@ -177,11 +177,17 @@ final class EventTaps {
             let mask = CGEventMask(NSEvent.EventTypeMask.gesture.rawValue)
             guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
                                               eventsOfInterest: mask, callback: gestureTapCallback, userInfo: nil) else { return }
-            let src = CFMachPortCreateRunLoopSource(nil, tap, 0)
-            CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
-            CGEvent.tapEnable(tap: tap, enable: true)
+            guard let src = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return }
             gestureTap = tap
             gestureSource = src
+            let thread = Thread {
+                CFRunLoopAddSource(CFRunLoopGetCurrent(), src, .commonModes)
+                CGEvent.tapEnable(tap: tap, enable: true)
+                CFRunLoopRun()
+            }
+            thread.name = "XCast Window Switcher gesture tap"
+            thread.qualityOfService = .userInitiated
+            thread.start()
         } else if !wanted {
             removeGestureTap()
         }
