@@ -33,17 +33,7 @@ public struct JSONFileStore: Sendable {
 
     @discardableResult
     func quarantineCorruptFile(named name: String, reason: Error, date: Date = Date()) -> URL? {
-        let stamp = Int(date.timeIntervalSince1970)
-        let destination = url(for: "\(name).corrupt-\(stamp)")
-        do {
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.moveItem(at: url(for: name), to: destination)
-            Self.log.error("Quarantined unreadable \(name, privacy: .public): \(reason.localizedDescription, privacy: .public)")
-            return destination
-        } catch {
-            Self.log.error("Could not quarantine \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
+        CorruptFileQuarantine.quarantine(url(for: name), reason: reason, date: date)
     }
 
     private static let log = Logger(subsystem: "app.xcast", category: "storage")

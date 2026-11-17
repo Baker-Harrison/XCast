@@ -33,7 +33,7 @@ let package = Package(
         ),
         .target(
             name: "CaptureKit",
-            dependencies: ["XCastKit"],
+            dependencies: ["XCastKit", "XCastCore"],
             path: "Sources/Modules/Capture",
             linkerSettings: [
                 .linkedFramework("Carbon"),

@@ -1,4 +1,5 @@
 import AppKit
+import XCastCore
 import XCastKit
 import Synchronization
 import AVFoundation
@@ -54,8 +55,14 @@ final class History: ObservableObject {
     }
 
     private func load() {
-        guard let d = try? Data(contentsOf: indexURL),
-            let list = try? JSONDecoder().decode([CaptureItem].self, from: d) else { return }
+        guard let d = try? Data(contentsOf: indexURL) else { return }
+        let list: [CaptureItem]
+        do {
+            list = try JSONDecoder().decode([CaptureItem].self, from: d)
+        } catch {
+            CorruptFileQuarantine.quarantine(indexURL, reason: error)
+            return
+        }
         items = list.filter { FileManager.default.fileExists(atPath: url($0).path) }
     }
 
