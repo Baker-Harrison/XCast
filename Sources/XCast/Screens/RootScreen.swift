@@ -74,18 +74,7 @@ final class RootScreen: LauncherScreen {
             sections.append(ResultSection(id: "direct", title: nil, items: direct))
         }
 
-        var scored: [(item: ResultItem, score: Double)] = []
-        let prepared = FuzzyMatcher.Query(query)
-        for item in searchable {
-            guard let match = FuzzyMatcher.bestScore(prepared, candidates: [item.title] + item.keywords) else { continue }
-            let total = match + 0.3 * environment.frecency.score(for: item.id)
-            if total > 0.2 { scored.append((item: item, score: total)) }
-        }
-        scored.sort { lhs, rhs in
-            if lhs.score == rhs.score { return lhs.item.title < rhs.item.title }
-            return lhs.score > rhs.score
-        }
-        let ranked: [ResultItem] = scored.prefix(40).map { $0.item }
+        let ranked = RootRanking.rank(searchable, query: query, usage: environment.usage)
         if !ranked.isEmpty {
             sections.append(ResultSection(id: "results", title: "Results", items: ranked))
         }
@@ -96,7 +85,7 @@ final class RootScreen: LauncherScreen {
 
     private func emptyQuerySections(_ searchable: [ResultItem]) -> [ResultSection] {
         let byID = Dictionary(searchable.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let suggestionIDs = environment.frecency.store.topIDs(limit: 8)
+        let suggestionIDs = environment.usage.predictions(limit: 6)
         let suggestions = suggestionIDs.compactMap { byID[$0] }.map(Self.asRow)
         let suggested = Set(suggestions.map(\.id))
 
@@ -181,7 +170,7 @@ final class RootScreen: LauncherScreen {
                 })
             }
             actions.append(ItemAction("Reset Ranking", symbol: "arrow.counterclockwise") { vm in
-                vm.environment.frecency.remove("app:\(app.path)")
+                vm.environment.usage.remove("app:\(app.path)")
                 vm.showToast("Ranking reset")
                 vm.refresh()
             })

@@ -50,6 +50,17 @@ struct GeneralSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Search") {
+                Toggle("Personalized ranking", isOn: $settings.personalizedRankingEnabled)
+                HStack {
+                    Text("Learns from what you type, when you launch and what you were using. Stored only on this Mac.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Clear Learned Data") { AppEnvironment.shared.usage.clearLearnedData() }
+                }
+            }
+
             Section("File Search") {
                 Toggle("Only search my home folder", isOn: $settings.fileSearchInHomeOnly)
             }

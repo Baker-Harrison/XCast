@@ -11,7 +11,7 @@ final class AppEnvironment {
     let snippets: SnippetStore
     let quickLinks: QuickLinkStore
     let scripts: ScriptCommandStore
-    let frecency: FrecencyRecorder
+    let usage: UsageRecorder
     let modules: ModuleRegistry
     private(set) var snippetExpander: SnippetExpander?
 
@@ -24,7 +24,7 @@ final class AppEnvironment {
         snippets = SnippetStore()
         quickLinks = QuickLinkStore()
         scripts = ScriptCommandStore(settings: settings)
-        frecency = FrecencyRecorder()
+        usage = UsageRecorder(settings: settings)
         modules = ModuleRegistry()
     }
 
