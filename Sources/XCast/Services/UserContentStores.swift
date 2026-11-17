@@ -58,25 +58,3 @@ final class QuickLinkStore: ObservableObject {
     var searchLinks: [QuickLink] { links.filter(\.needsQuery) }
 }
 
-@MainActor
-final class FrecencyRecorder {
-    private(set) var store: FrecencyStore
-    private let files = JSONFileStore.applicationSupport
-    private static let fileName = "frecency.json"
-
-    init() {
-        store = files.load(FrecencyStore.self, from: FrecencyRecorder.fileName) ?? FrecencyStore()
-    }
-
-    func record(_ id: String) {
-        store.record(id)
-        files.saveInBackground(store, to: FrecencyRecorder.fileName)
-    }
-
-    func remove(_ id: String) {
-        store.remove(id)
-        files.saveInBackground(store, to: FrecencyRecorder.fileName)
-    }
-
-    func score(for id: String) -> Double { store.score(for: id) }
-}

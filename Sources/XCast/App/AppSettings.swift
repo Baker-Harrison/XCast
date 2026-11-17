@@ -36,6 +36,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(fileSearchInHomeOnly, forKey: Keys.fileSearchHome) }
     }
 
+    @Published var personalizedRankingEnabled: Bool {
+        didSet { defaults.set(personalizedRankingEnabled, forKey: Keys.personalizedRanking) }
+    }
+
     private enum Keys {
         static let hotKey = "launcherHotKey"
         static let clipboardEnabled = "clipboardHistoryEnabled"
@@ -44,6 +48,7 @@ final class AppSettings: ObservableObject {
         static let menuBarIcon = "showMenuBarIcon"
         static let scriptDirectory = "scriptDirectoryPath"
         static let fileSearchHome = "fileSearchInHomeOnly"
+        static let personalizedRanking = "personalizedRankingEnabled"
     }
 
     static var defaultScriptDirectory: String {
@@ -56,7 +61,8 @@ final class AppSettings: ObservableObject {
             Keys.clipboardLimit: 300,
             Keys.snippetExpansion: false,
             Keys.menuBarIcon: true,
-            Keys.fileSearchHome: true
+            Keys.fileSearchHome: true,
+            Keys.personalizedRanking: true
         ])
         if let data = defaults.data(forKey: Keys.hotKey),
         let combo = try? JSONDecoder().decode(HotKeyCombo.self, from: data) {
@@ -70,5 +76,6 @@ final class AppSettings: ObservableObject {
         showMenuBarIcon = defaults.bool(forKey: Keys.menuBarIcon)
         scriptDirectoryPath = defaults.string(forKey: Keys.scriptDirectory) ?? AppSettings.defaultScriptDirectory
         fileSearchInHomeOnly = defaults.bool(forKey: Keys.fileSearchHome)
+        personalizedRankingEnabled = defaults.bool(forKey: Keys.personalizedRanking)
     }
 }

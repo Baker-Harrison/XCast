@@ -213,7 +213,7 @@ final class LauncherViewModel: ObservableObject {
     func perform(_ action: ItemAction, on item: ResultItem) {
         closeActionPanel()
         closePreview()
-        if isAtRoot { environment.frecency.record(item.id) }
+        if isAtRoot { environment.usage.record(item.id, query: query) }
         action.handler(self)
     }
 
