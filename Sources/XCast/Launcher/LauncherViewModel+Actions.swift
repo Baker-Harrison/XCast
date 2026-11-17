@@ -35,6 +35,19 @@ extension LauncherViewModel {
         }
     }
 
+    func copy(_ image: NSImage) {
+        PasteService.copy(image)
+        closeWithHUD("Copied to Clipboard")
+    }
+
+    func paste(_ image: NSImage) {
+        let target = previousApp
+        close()
+        if !PasteService.paste(image, into: target) {
+            HUD.show("Copied – grant Accessibility access to paste", symbol: "exclamationmark.triangle.fill")
+        }
+    }
+
     func open(_ url: URL) {
         close()
         NSWorkspace.shared.open(url)

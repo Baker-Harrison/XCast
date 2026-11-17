@@ -10,6 +10,23 @@ enum PasteService {
         pasteboard.setString(text, forType: .string)
     }
 
+    static func copy(_ image: NSImage) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([image])
+    }
+
+    @discardableResult
+    static func paste(_ image: NSImage, into app: NSRunningApplication?) -> Bool {
+        copy(image)
+        guard Permission.accessibility.ensure(for: "XCast") else { return false }
+        if let app, app != NSRunningApplication.current, !app.isActive {
+            app.activate(options: [])
+        }
+        MainThread.after(0.12) { PasteService.postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand) }
+        return true
+    }
+
     @discardableResult
     static func paste(_ text: String,
                       into app: NSRunningApplication?,

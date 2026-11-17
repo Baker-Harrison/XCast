@@ -8,9 +8,9 @@ final class ClipboardScreen: LauncherScreen {
     let searchPlaceholder = "Search clipboard history…"
     let showsDetailPane = true
     var onUpdate: (() -> Void)?
-    private let environment: AppEnvironment
+    fileprivate let environment: AppEnvironment
 
-    private static let relativeFormatter: RelativeDateTimeFormatter = {
+    fileprivate static let relativeFormatter: RelativeDateTimeFormatter = {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .short
         return f
@@ -42,6 +42,7 @@ final class ClipboardScreen: LauncherScreen {
 
     private func item(_ entry: ClipboardEntry) -> ResultItem {
         let clipboard = environment.clipboard
+        if entry.isImage { return imageItem(entry) }
         let isURL = URLDetector.url(from: entry.text) != nil
         let icon: ItemIcon = isURL ? .symbol("link", .blue) : .symbol("text.alignleft", .orange)
         var metadata: [(label: String, value: String)] = []
@@ -78,6 +79,36 @@ final class ClipboardScreen: LauncherScreen {
                           icon: entry.isPinned ? .symbol("pin.fill", .orange) : icon,
                           accessory: ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: Date()),
                           detail: ItemDetail(text: entry.text, isMonospaced: false, metadata: metadata),
+                          actions: actions)
+    }
+}
+
+extension ClipboardScreen {
+    fileprivate func imageItem(_ entry: ClipboardEntry) -> ResultItem {
+        let clipboard = environment.clipboard
+        let path = clipboard.imageURL(for: entry)?.path
+        var metadata: [(label: String, value: String)] = []
+        if let source = entry.sourceApp { metadata.append((label: "Application", value: source)) }
+        metadata.append((label: "Copied", value: ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: Date())))
+        var actions: [ItemAction] = []
+        if let image = clipboard.image(for: entry) {
+            actions.append(ItemAction("Paste to Active App", symbol: "doc.on.clipboard") { vm in vm.paste(image) })
+            actions.append(ItemAction("Copy to Clipboard", symbol: "doc.on.doc") { vm in vm.copy(image) })
+        }
+        if let path { actions.append(CommonActions.revealInFinder(path)) }
+        actions.append(ItemAction(entry.isPinned ? "Unpin Entry" : "Pin Entry", symbol: entry.isPinned ? "pin.slash" : "pin",
+                                  shortcut: .commandShift("p")) { vm in
+            clipboard.togglePin(entry.id)
+            vm.refresh()
+        })
+        actions.append(ItemAction("Delete Entry", symbol: "trash", shortcut: .control("x"), isDestructive: true) { vm in
+            clipboard.remove(entry.id)
+            vm.refresh()
+        })
+        return ResultItem(id: "clip:\(entry.id)", title: entry.title, subtitle: nil,
+                          icon: path.map { .preview($0) } ?? .symbol("photo", .purple),
+                          accessory: ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: Date()),
+                          detail: ItemDetail(text: entry.text, metadata: metadata, previewPath: path),
                           actions: actions)
     }
 }

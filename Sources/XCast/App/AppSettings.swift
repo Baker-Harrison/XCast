@@ -23,6 +23,12 @@ final class AppSettings: ObservableObject {
     @Published var clipboardHistoryLimit: Int {
         didSet { defaults.set(clipboardHistoryLimit, forKey: Keys.clipboardLimit) }
     }
+    @Published var clipboardCapturesImages: Bool {
+        didSet { defaults.set(clipboardCapturesImages, forKey: Keys.clipboardImages) }
+    }
+    @Published var clipboardIgnoredApps: String {
+        didSet { defaults.set(clipboardIgnoredApps, forKey: Keys.clipboardIgnoredApps) }
+    }
     @Published var snippetExpansionEnabled: Bool {
         didSet { defaults.set(snippetExpansionEnabled, forKey: Keys.snippetExpansion) }
     }
@@ -44,6 +50,8 @@ final class AppSettings: ObservableObject {
         static let hotKey = "launcherHotKey"
         static let clipboardEnabled = "clipboardHistoryEnabled"
         static let clipboardLimit = "clipboardHistoryLimit"
+        static let clipboardImages = "clipboardCapturesImages"
+        static let clipboardIgnoredApps = "clipboardIgnoredApps"
         static let snippetExpansion = "snippetExpansionEnabled"
         static let menuBarIcon = "showMenuBarIcon"
         static let scriptDirectory = "scriptDirectoryPath"
@@ -59,6 +67,7 @@ final class AppSettings: ObservableObject {
         defaults.register(defaults: [
             Keys.clipboardEnabled: true,
             Keys.clipboardLimit: 300,
+            Keys.clipboardImages: true,
             Keys.snippetExpansion: false,
             Keys.menuBarIcon: true,
             Keys.fileSearchHome: true,
@@ -72,6 +81,8 @@ final class AppSettings: ObservableObject {
         }
         clipboardHistoryEnabled = defaults.bool(forKey: Keys.clipboardEnabled)
         clipboardHistoryLimit = defaults.integer(forKey: Keys.clipboardLimit)
+        clipboardCapturesImages = defaults.bool(forKey: Keys.clipboardImages)
+        clipboardIgnoredApps = defaults.string(forKey: Keys.clipboardIgnoredApps) ?? ""
         snippetExpansionEnabled = defaults.bool(forKey: Keys.snippetExpansion)
         showMenuBarIcon = defaults.bool(forKey: Keys.menuBarIcon)
         scriptDirectoryPath = defaults.string(forKey: Keys.scriptDirectory) ?? AppSettings.defaultScriptDirectory

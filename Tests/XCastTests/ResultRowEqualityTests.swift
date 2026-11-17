@@ -18,3 +18,12 @@ final class ResultRowEqualityTests: XCTestCase {
                           ResultRow(item: item("A", accessory: "2"), isSelected: false))
     }
 }
+
+@MainActor
+final class ResultRowAccessibilityTests: XCTestCase {
+    func testDescriptionJoinsTitleSubtitleAndAccessorySkippingEmptyParts() {
+        let item = ResultItem(id: "a", title: "Safari", subtitle: "Application", icon: .symbol("safari", .blue),
+                              accessory: "", actions: [])
+        XCTAssertEqual(ResultRow(item: item, isSelected: false).accessibilityDescription, "Safari, Application")
+    }
+}

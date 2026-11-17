@@ -36,6 +36,8 @@ struct GeneralSettingsView: View {
 
             Section("Clipboard History") {
                 Toggle("Record clipboard history", isOn: $settings.clipboardHistoryEnabled)
+                Toggle("Capture copied images", isOn: $settings.clipboardCapturesImages)
+                TextField("Ignored apps", text: $settings.clipboardIgnoredApps, prompt: Text("Comma-separated, e.g. Keychain Access, Terminal"))
                 Picker("Keep up to", selection: $settings.clipboardHistoryLimit) {
                     ForEach([50, 100, 300, 500, 1000], id: \.self) { Text("\($0) entries").tag($0) }
                 }

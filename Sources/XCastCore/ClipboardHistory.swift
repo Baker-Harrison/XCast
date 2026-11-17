@@ -6,14 +6,19 @@ public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable, Sendab
     public var date: Date
     public var sourceApp: String?
     public var isPinned: Bool
+    public var imageFileName: String?
 
-    public init(id: UUID = UUID(), text: String, date: Date = Date(), sourceApp: String? = nil, isPinned: Bool = false) {
+    public init(id: UUID = UUID(), text: String, date: Date = Date(), sourceApp: String? = nil, isPinned: Bool = false,
+                imageFileName: String? = nil) {
+        self.imageFileName = imageFileName
         self.id = id
         self.text = text
         self.date = date
         self.sourceApp = sourceApp
         self.isPinned = isPinned
     }
+
+    public var isImage: Bool { imageFileName != nil }
 
     public var title: String {
         let firstLine = text
@@ -56,6 +61,24 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
         }
         trim()
         return true
+    }
+
+    @discardableResult
+    public mutating func addImage(fileName: String, summary: String, sourceApp: String? = nil, date: Date = Date()) -> Bool {
+        if let index = entries.firstIndex(where: { $0.imageFileName == fileName }) {
+            var existing = entries.remove(at: index)
+            existing.date = date
+            if let sourceApp { existing.sourceApp = sourceApp }
+            entries.insert(existing, at: 0)
+        } else {
+            entries.insert(ClipboardEntry(text: summary, date: date, sourceApp: sourceApp, imageFileName: fileName), at: 0)
+        }
+        trim()
+        return true
+    }
+
+    public var referencedImageFiles: Set<String> {
+        Set(entries.compactMap(\.imageFileName))
     }
 
     static func hasVisibleContent(_ text: String) -> Bool {

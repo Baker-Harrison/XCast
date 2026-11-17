@@ -9,6 +9,7 @@ final class ClipboardMonitor: ObservableObject {
 
     private let settings: AppSettings
     private let files = JSONFileStore.applicationSupport
+    private let imageStore = ClipboardImageStore.standard
     private static let fileName = "clipboard-history.json"
     private var timer: Timer?
     private var lastChangeCount = NSPasteboard.general.changeCount
@@ -56,12 +57,38 @@ final class ClipboardMonitor: ObservableObject {
 
         let types = pasteboard.types?.map(\.rawValue) ?? []
         if types.contains(where: { ClipboardMonitor.ignoredTypes.contains($0) }) { return }
-        guard let text = pasteboard.string(forType: .string) else { return }
-
         let source = NSWorkspace.shared.frontmostApplication?.localizedName
+        if ClipboardIgnoreList(parsing: settings.clipboardIgnoredApps).ignores(appNamed: source) { return }
+        guard let text = pasteboard.string(forType: .string) else {
+            captureImage(from: pasteboard, source: source)
+            return
+        }
         if history.add(text, sourceApp: source) {
             save()
         }
+    }
+
+    private func captureImage(from pasteboard: NSPasteboard, source: String?) {
+        guard settings.clipboardCapturesImages,
+              let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) else { return }
+        let images = imageStore
+        Task.detached(priority: .utility) { [weak self] in
+            guard let stored = images.store(imageData: data) else { return }
+            await self?.record(stored, source: source)
+        }
+    }
+
+    private func record(_ image: StoredClipboardImage, source: String?) {
+        history.addImage(fileName: image.fileName, summary: image.summary, sourceApp: source)
+        save()
+    }
+
+    func image(for entry: ClipboardEntry) -> NSImage? {
+        entry.imageFileName.flatMap { imageStore.image(named: $0) }
+    }
+
+    func imageURL(for entry: ClipboardEntry) -> URL? {
+        entry.imageFileName.map { imageStore.url(for: $0) }
     }
 
     func remove(_ id: UUID) {
@@ -81,5 +108,8 @@ final class ClipboardMonitor: ObservableObject {
 
     private func save() {
         files.saveInBackground(history, to: ClipboardMonitor.fileName)
+        let referenced = history.referencedImageFiles
+        let images = imageStore
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { images.prune(keeping: referenced) }
     }
 }

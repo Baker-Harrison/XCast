@@ -16,7 +16,19 @@ struct ResultRow: View {
     let isSelected: Bool
     var compact = false
 
+    var accessibilityDescription: String {
+        [item.title, item.subtitle, item.accessory].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     var body: some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityDescription)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch item.style {
         case let .calculation(expression, expressionCaption, resultCaption) where !compact:
             CalculationCard(expression: expression, result: item.title,

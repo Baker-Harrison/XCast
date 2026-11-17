@@ -28,6 +28,9 @@ public enum Calculator {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count < 500 else { return nil }
 
+        if let percentage = PercentagePhrase.evaluate(trimmed) {
+            return Calculation(input: trimmed, value: percentage, kind: .arithmetic)
+        }
         if let conversion = UnitConverter.convert(trimmed) {
             return conversion
         }
