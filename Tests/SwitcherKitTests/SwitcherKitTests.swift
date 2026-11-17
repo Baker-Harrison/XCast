@@ -82,3 +82,25 @@ final class SwitcherLogicTests: XCTestCase {
         XCTAssertTrue(SymbolicHotKeys.wantedKeys(for: [cmdTab]).isEmpty)
     }
 }
+
+@MainActor
+final class TitleReadCoalescerTests: XCTestCase {
+    func testBurstForOneWindowReadsOnce() async throws {
+        let coalescer = TitleReadCoalescer(delay: .milliseconds(20))
+        var reads = 0
+        for _ in 0..<50 { coalescer.schedule(7) { reads += 1 } }
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(reads, 1)
+    }
+
+    func testDifferentWindowsReadIndependentlyAndCanRescheduleAfterwards() async throws {
+        let coalescer = TitleReadCoalescer(delay: .milliseconds(20))
+        var reads: [CGWindowID] = []
+        coalescer.schedule(1) { reads.append(1) }
+        coalescer.schedule(2) { reads.append(2) }
+        try await Task.sleep(for: .milliseconds(120))
+        coalescer.schedule(1) { reads.append(1) }
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(reads.sorted(), [1, 1, 2])
+    }
+}

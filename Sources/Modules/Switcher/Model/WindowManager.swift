@@ -25,7 +25,7 @@ final class WindowManager {
     var prohibited: [pid_t: NSRunningApplication] = [:]
     private(set) var frontPid: pid_t?
     var nonWindows: [AXKey: CFAbsoluteTime] = [:]
-    var pendingTitleReads = Set<CGWindowID>()
+    let titleReads = TitleReadCoalescer()
     var focusCounter = 1
     var creationCounter = 1
     let ownPid = ProcessInfo.processInfo.processIdentifier
@@ -230,12 +230,9 @@ final class WindowManager {
                 notifyChange()
             }
         case kAXTitleChangedNotification:
-            guard let wid = byElement[AXKey(element: element)], pendingTitleReads.insert(wid).inserted else { return }
-            Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(300))
-                guard let self else { return }
-                self.pendingTitleReads.remove(wid)
-                app.ax.run { [weak self] _ in
+            guard let wid = byElement[AXKey(element: element)] else { return }
+            titleReads.schedule(wid) { [weak self] in
+                app.ax.run { _ in
                     guard let title = element.title else { return }
                     Task { @MainActor in
                         guard let self, let w = self.windows[wid], w.title != title else { return }
