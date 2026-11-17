@@ -46,6 +46,19 @@ public struct UsageHistory: Codable, Equatable, Sendable {
         return result
     }
 
+    public func rankingSignals(query: String, context: UsageContext) -> (boosts: [String: Double], learned: [String: Double]) {
+        let normalized = UsageHistory.normalized(query)
+        let all = signals(query: normalized, context: context)
+        var boosts: [String: Double] = [:]
+        var learned: [String: Double] = [:]
+        for (id, signals) in all {
+            let boost = 0.45 * signals.learned + 0.12 * signals.time + 0.12 * signals.app + 0.16 * signals.sequence
+            if boost > 0 { boosts[id] = boost }
+            if !normalized.isEmpty, signals.learned > 0 { learned[id] = signals.learned }
+        }
+        return (boosts, learned)
+    }
+
     public func learnedStrength(query: String, context: UsageContext) -> [String: Double] {
         let normalized = UsageHistory.normalized(query)
         guard !normalized.isEmpty else { return [:] }
@@ -88,6 +101,15 @@ public struct UsageHistory: Codable, Equatable, Sendable {
         let sequenceAnchor = lastEvent.flatMap { context.now.timeIntervalSince($0.date) <= UsageHistory.sequenceWindow ? $0.id : nil }
         let nowHour = context.calendar.component(.hour, from: context.now)
         let nowIsWeekend = context.calendar.isDateInWeekend(context.now)
+        var bucketKinds: [Int: (hour: Int, weekend: Bool)] = [:]
+        func kind(of date: Date) -> (hour: Int, weekend: Bool) {
+            let bucket = Int((date.timeIntervalSinceReferenceDate / 1_800).rounded(.down))
+            if let cached = bucketKinds[bucket] { return cached }
+            let start = Date(timeIntervalSinceReferenceDate: Double(bucket) * 1_800)
+            let value = (context.calendar.component(.hour, from: start), context.calendar.isDateInWeekend(start))
+            bucketKinds[bucket] = value
+            return value
+        }
 
         var accumulators: [String: Accumulator] = [:]
         for event in events {
@@ -97,9 +119,9 @@ public struct UsageHistory: Codable, Equatable, Sendable {
             accumulator.total += decay
             accumulator.count += 1
             accumulator.learned += decay * UsageHistory.queryAffinity(typed: query, recorded: event.query)
-            let hour = context.calendar.component(.hour, from: event.date)
-            let sameDayKind = context.calendar.isDateInWeekend(event.date) == nowIsWeekend
-            accumulator.time += decay * UsageHistory.hourAffinity(hour, nowHour) * (sameDayKind ? 1 : 0.5)
+            let eventKind = kind(of: event.date)
+            let sameDayKind = eventKind.weekend == nowIsWeekend
+            accumulator.time += decay * UsageHistory.hourAffinity(eventKind.hour, nowHour) * (sameDayKind ? 1 : 0.5)
             if let frontApp = context.frontApp, event.frontApp == frontApp { accumulator.app += decay }
             if let sequenceAnchor, event.previousID == sequenceAnchor { accumulator.sequence += decay }
             accumulators[event.id] = accumulator

@@ -14,6 +14,7 @@ final class SessionManager: ObservableObject {
     private var tickCount = 0
     private var lastCursorMove = Date()
     private var lastDriveAlive = Date.distantPast
+    private var probingDownload = false
     private var downloadSize: UInt64 = 0
     private var downloadLastChange = Date()
     private var warnedBeforeEnd = false
@@ -138,13 +139,7 @@ final class SessionManager: ObservableObject {
                 end(reason: "\(name) is no longer running."); return
             }
         case .whileDownloading(let path) where tickCount % 5 == 0:
-            guard let size = Self.fileSize(path) else {
-                end(reason: "Download finished: “\((path as NSString).lastPathComponent)”."); return
-            }
-            if size != downloadSize { downloadSize = size; downloadLastChange = now }
-            else if now.timeIntervalSince(downloadLastChange) > 120 {
-                end(reason: "Download appears to be finished (no progress for 2 minutes)."); return
-            }
+            probeDownload(path, started: s.started)
         default: break
         }
 
@@ -173,6 +168,31 @@ final class SessionManager: ObservableObject {
         onChange?()
     }
 
+    private func probeDownload(_ path: String, started id: Date) {
+        guard !probingDownload else { return }
+        probingDownload = true
+        Task.detached(priority: .utility) {
+            let size = Self.fileSize(path)
+            await MainActor.run { self.applyDownloadProbe(size, path: path, sessionID: id) }
+        }
+    }
+
+    private func applyDownloadProbe(_ size: UInt64?, path: String, sessionID: Date) {
+        probingDownload = false
+        guard let s = session, s.started == sessionID else { return }
+        guard let size else {
+            end(reason: "Download finished: “\((path as NSString).lastPathComponent)”.")
+            return
+        }
+        let now = Date()
+        if size != downloadSize {
+            downloadSize = size
+            downloadLastChange = now
+        } else if now.timeIntervalSince(downloadLastChange) > 120 {
+            end(reason: "Download appears to be finished (no progress for 2 minutes).")
+        }
+    }
+
     private static func nudgeCursor() {
         PowerAssertion.declareUserActivity()
         guard let location = CGEvent(source: nil)?.location else { return }
@@ -181,7 +201,7 @@ final class SessionManager: ObservableObject {
         CGAssociateMouseAndMouseCursorPosition(1)
     }
 
-    private static func fileSize(_ path: String) -> UInt64? {
+    nonisolated private static func fileSize(_ path: String) -> UInt64? {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
         if (attrs[.type] as? FileAttributeType) == .typeDirectory {
             let e = FileManager.default.enumerator(atPath: path)

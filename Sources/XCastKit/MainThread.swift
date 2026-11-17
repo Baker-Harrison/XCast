@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 @MainActor
 public enum MainThread {
@@ -47,6 +48,19 @@ public enum MainThread {
 
     public nonisolated static func blockingOnMain<T: Sendable>(_ body: @MainActor () -> T) -> T {
         DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
+    }
+
+    public nonisolated static func blockingOnMain<T: Sendable>(timeout: TimeInterval, fallback: T,
+                                                               _ body: @escaping @MainActor @Sendable () -> T) -> T {
+        let result = Mutex<T?>(nil)
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async {
+            let value = MainActor.assumeIsolated(body)
+            result.withLock { $0 = value }
+            done.signal()
+        }
+        guard done.wait(timeout: .now() + timeout) == .success else { return fallback }
+        return result.withLock { $0 } ?? fallback
     }
 
     public nonisolated static func fromMainRunLoop<T: Sendable>(_ body: @MainActor () -> T) -> T {

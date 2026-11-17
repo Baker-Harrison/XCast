@@ -130,4 +130,14 @@ final class UsageHistoryTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         XCTAssertEqual(try decoder.decode(UsageHistory.self, from: encoder.encode(history)), history)
     }
+
+    func testRankingSignalsMatchSeparateQueries() {
+        var history = UsageHistory()
+        for day in 1...3 { history.record("chrome", query: "ch", context: context(date(day: day, hour: 10, minute: 20))) }
+        history.record("mail", query: "ma", context: context(date(day: 3, hour: 22, minute: 50), app: "x"))
+        let now = context(date(day: 4, hour: 10, minute: 5))
+        let combined = history.rankingSignals(query: "ch", context: now)
+        XCTAssertEqual(combined.boosts, history.boosts(query: "ch", context: now))
+        XCTAssertEqual(combined.learned, history.learnedStrength(query: "ch", context: now))
+    }
 }

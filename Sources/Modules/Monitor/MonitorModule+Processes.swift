@@ -12,7 +12,8 @@ extension MonitorModule {
                              symbol: byMemory ? "memorychip" : "list.number", color: color,
                              keywords: ["processes", "top", "apps", "kill", "quit", "task manager", "activity monitor",
                                         byMemory ? "memory" : "cpu", byMemory ? "ram" : "usage"] + Self.keywords,
-                             action: .list(title: title, placeholder: "Search processes…") { [weak self] in
+                             action: .liveList(title: title, placeholder: "Search processes…",
+                                               live: ModuleLiveList(refreshInterval: 2, didAppear: {}, didDisappear: {})) { [weak self] in
             self?.processCommands(byMemory: byMemory) ?? []
         })
     }

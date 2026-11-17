@@ -138,6 +138,8 @@ final class Monitor {
         isShowing(kind) && viewers.expanded(dashboard: DashboardState.shared.expanded).contains(kind)
     }
 
+    func topProcesses() async -> [ProcessRow] { await sampler.processes() }
+
     func invalidateVolumes() {
         Task {
             await sampler.invalidateVolumes()
@@ -185,34 +187,38 @@ final class Monitor {
         }
     }
 
+    static func update<Store: AnyObject, Value: Equatable>(_ store: Store, _ path: ReferenceWritableKeyPath<Store, Value>, _ new: Value) {
+        if store[keyPath: path] != new { store[keyPath: path] = new }
+    }
+
     private func apply(_ s: MonitorShadow, procs: [ProcessRow]?, evaluateAlerts: Bool, refreshNetwork: Bool) {
-        cpu.sample = s.cpu
-        cpu.user = s.cpuUser
-        cpu.system = s.cpuSystem
-        cpu.total = s.cpuTotal
-        memory.sample = s.memory
-        memory.usage = s.memUsage
-        memory.pressure = s.memPressure
+        Self.update(cpu, \.sample, s.cpu)
+        Self.update(cpu, \.user, s.cpuUser)
+        Self.update(cpu, \.system, s.cpuSystem)
+        Self.update(cpu, \.total, s.cpuTotal)
+        Self.update(memory, \.sample, s.memory)
+        Self.update(memory, \.usage, s.memUsage)
+        Self.update(memory, \.pressure, s.memPressure)
         if let procs {
             if isExpanded(.cpu) || sampleEverything { cpu.processes = Array(procs.sorted { $0.cpu > $1.cpu }.prefix(8)) }
             if isExpanded(.memory) || sampleEverything { memory.processes = Array(procs.sorted { $0.memory > $1.memory }.prefix(8)) }
         }
-        gpu.sample = s.gpu
-        gpu.history = s.gpuHistory
-        disk.sample = s.disk
-        disk.read = s.diskRead
-        disk.write = s.diskWrite
-        network.sample = s.network
-        network.download = s.netDown
-        network.upload = s.netUp
-        network.sessionIn = s.sessionIn
-        network.sessionOut = s.sessionOut
+        Self.update(gpu, \.sample, s.gpu)
+        Self.update(gpu, \.history, s.gpuHistory)
+        Self.update(disk, \.sample, s.disk)
+        Self.update(disk, \.read, s.diskRead)
+        Self.update(disk, \.write, s.diskWrite)
+        Self.update(network, \.sample, s.network)
+        Self.update(network, \.download, s.netDown)
+        Self.update(network, \.upload, s.netUp)
+        Self.update(network, \.sessionIn, s.sessionIn)
+        Self.update(network, \.sessionOut, s.sessionOut)
         if refreshNetwork && dropdownOpen { network.refreshPublicIP() }
-        sensors.sample = s.sensors
-        sensors.cpuHistory = s.sensorCPU
-        sensors.gpuHistory = s.sensorGPU
-        battery.sample = s.battery
-        battery.history = s.batteryHistory
+        Self.update(sensors, \.sample, s.sensors)
+        Self.update(sensors, \.cpuHistory, s.sensorCPU)
+        Self.update(sensors, \.gpuHistory, s.sensorGPU)
+        Self.update(battery, \.sample, s.battery)
+        Self.update(battery, \.history, s.batteryHistory)
         MenuBarRenderer.shared.refresh()
         tickExtras()
         if evaluateAlerts { onSample?() }

@@ -11,6 +11,7 @@ public final class CaptureModule: XCastModule {
     public let color = Color.pink
 
     private var started = false
+    private let fileInfoCache = CaptureFileInfoCache()
     private var menu: CaptureMenu?
     private var recordingStatus: RecordingStatus?
 
@@ -137,6 +138,11 @@ public final class CaptureModule: XCastModule {
         return list
     }
 
+    public func releaseMemory() {
+        History.shared.purgeCaches()
+        fileInfoCache.removeAll()
+    }
+
     public func results(for query: String) -> [ModuleCommand] {
         guard let seconds = Self.parseTimer(query) else { return [] }
         return [ModuleCommand(id: "timer-\(seconds)", title: "Capture Area in \(seconds) Seconds", subtitle: "Self-Timer",
@@ -146,10 +152,12 @@ public final class CaptureModule: XCastModule {
         })]
     }
 
+    private nonisolated static let timerRegex = try? NSRegularExpression(
+        pattern: #"^(?:self[- ]?timer|timer|(?:screenshot|capture|screen ?shot)\s+in)\s+(\d{1,2})\s*(?:s|secs?|seconds?)?$"#)
+
     nonisolated static func parseTimer(_ query: String) -> Int? {
-        let pattern = #"^(?:self[- ]?timer|timer|(?:screenshot|capture|screen ?shot)\s+in)\s+(\d{1,2})\s*(?:s|secs?|seconds?)?$"#
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        guard let regex = timerRegex,
             let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
             let r = Range(match.range(at: 1), in: text), let n = Int(text[r]), (1...60).contains(n) else { return nil }
         return n
@@ -182,7 +190,8 @@ public final class CaptureModule: XCastModule {
         let now = Date()
         let cal = Calendar.current
         return history.items.map { item in
-            let file = (item.savedURL.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } ?? history.url(item))
+            let info = fileInfoCache.info(for: item, history: history, now: now)
+            let file = info.file
             let kind = Self.kindName(item.kind)
             let size = "\(item.width) × \(item.height)"
             let id = item.id
@@ -244,7 +253,7 @@ public final class CaptureModule: XCastModule {
                 return "Moved to Trash"
             })
             return ModuleCommand(id: "item-\(id.uuidString)", title: Self.tileTime(item.date, now: now, cal: cal),
-                                 subtitle: [size, Self.fileSize(file), kind].compactMap { $0 }.joined(separator: " · "),
+                                 subtitle: [size, info.size, kind].compactMap { $0 }.joined(separator: " · "),
                                  symbol: Self.kindSymbol(item.kind), color: color,
                                  keywords: keywords,
                                  action: item.kind == .image ? .runInLauncher { Self.open(id); return nil } : .run { Self.open(id); return nil },

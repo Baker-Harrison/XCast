@@ -12,6 +12,10 @@ final class ThumbnailService {
     private var backgroundTimer: Timer?
     var onThumbnail: ((CGWindowID) -> Void)?
 
+    func purgeThumbnails() {
+        for w in WindowManager.shared.windows.values where !w.isMinimized { w.thumbnail = nil; w.thumbnailDate = nil }
+    }
+
     func forget(_ wid: CGWindowID) { scWindows.removeValue(forKey: wid) }
 
     func setBackgroundCapture(_ enabled: Bool) {
@@ -19,7 +23,7 @@ final class ThumbnailService {
         backgroundTimer = nil
         guard enabled else { return }
         backgroundTimer = MainThread.repeating(every: 10, tolerance: 3) { [weak self] in
-            guard let self, Permission.screenRecording.isGranted else { return }
+            guard let self, Permission.screenRecording.isGranted, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
             let visible = WindowManager.shared.windows.values.filter { !$0.isMinimized && $0.isOnVisibleSpace && !$0.app.isHidden }
             self.capture(Array(visible), maxPixelHeight: Self.defaultPixelHeight, maxAge: 9)
         }

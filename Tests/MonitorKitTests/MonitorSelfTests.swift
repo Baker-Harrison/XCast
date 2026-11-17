@@ -551,3 +551,13 @@ final class MonitorSelfTests: XCTestCase {
         XCTAssertFalse(MenuBarRenderer.shared.isLabelVisible, "no status item means no menu bar sampling")
     }
 }
+
+final class ProcessReaderTests: XCTestCase {
+    func testSampleListsOwnProcessWithoutSpawning() {
+        let rows = ProcessReader().sample()
+        let me = rows.first { $0.pid == getpid() }
+        XCTAssertNotNil(me)
+        XCTAssertGreaterThan(me?.memory ?? 0, 0)
+        XCTAssertGreaterThan(rows.count, 10)
+    }
+}

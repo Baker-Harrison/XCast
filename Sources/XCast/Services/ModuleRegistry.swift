@@ -66,6 +66,8 @@ final class ModuleRegistry: ObservableObject {
         }
     }
 
+    func releaseMemory() { modules.forEach { $0.releaseMemory() } }
+
     func stopAll() {
         for module in modules where started.contains(module.id) { module.stop() }
         started.removeAll()

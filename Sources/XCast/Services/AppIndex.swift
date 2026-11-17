@@ -23,12 +23,14 @@ final class AppIndex {
         guard !isReloading else { return }
         isReloading = true
         lastReload = Date()
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let found = AppIndex.scan()
+        let known = Dictionary(apps.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let found = AppIndex.scan(known: known)
             Task { @MainActor in
                 guard let self else { return }
-                self.apps = found
                 self.isReloading = false
+                guard found != self.apps else { return }
+                self.apps = found
                 self.onChange?()
             }
         }
@@ -48,13 +50,19 @@ final class AppIndex {
         return dirs
     }
 
-    nonisolated private static func scan() -> [AppEntry] {
+    nonisolated static func scan(known: [String: AppEntry] = [:]) -> [AppEntry] {
         var results: [String: AppEntry] = [:]
         var seenBundleIDs = Set<String>()
 
         func consider(_ url: URL) {
             let path = url.resolvingSymlinksInPath().path
             guard results[path] == nil else { return }
+            if let cached = known[path], let id = cached.bundleIdentifier {
+                guard !seenBundleIDs.contains(id) else { return }
+                seenBundleIDs.insert(id)
+                results[path] = cached
+                return
+            }
             let bundle = Bundle(url: url)
             let bundleID = bundle?.bundleIdentifier
             if let bundleID {
@@ -94,9 +102,11 @@ final class AppIndex {
 enum IconCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 500
+        c.countLimit = 300
         return c
     }()
+
+    static func purge() { cache.removeAllObjects() }
 
     static func icon(forPath path: String) -> NSImage {
         if let cached = cache.object(forKey: path as NSString) { return cached }

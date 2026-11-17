@@ -24,7 +24,7 @@ private func keyboardTapCallback(proxy: CGEventTapProxy, type: CGEventType, even
     let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
     guard gate.needsMain(type: type, keyCode: keyCode, flags: event.flags) else { return Unmanaged.passUnretained(event) }
     let key = TapKey(type: type, keyCode: keyCode, flags: event.flags)
-    let consume = MainThread.blockingOnMain { Switcher.shared.handle(key) }
+    let consume = MainThread.blockingOnMain(timeout: EventTaps.mainWaitLimit, fallback: false) { Switcher.shared.handle(key) }
     gate.record(type: type, keyCode: keyCode, consumed: consume)
     return consume ? nil : Unmanaged.passUnretained(event)
 }
@@ -110,6 +110,7 @@ private func gestureTapCallback(proxy: CGEventTapProxy, type: CGEventType, event
 final class EventTaps {
     static let shared = EventTaps()
     nonisolated static let gate = TapGate()
+    nonisolated static let mainWaitLimit: TimeInterval = 0.25
     private var keyboardTap: CFMachPort?
     private var gestureTap: CFMachPort?
     private var keyboardSource: CFRunLoopSource?

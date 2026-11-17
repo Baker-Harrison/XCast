@@ -34,6 +34,7 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
     }
 
     public static let maxTextLength = 200_000
+    public static let maxTotalBytes = 16_000_000
 
     public init(entries: [ClipboardEntry] = [], limit: Int = 200) {
         self.entries = entries
@@ -95,10 +96,12 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
 
     private mutating func trim() {
         var unpinnedSeen = 0
+        var bytes = 0
         entries = entries.filter { entry in
+            bytes += entry.text.utf8.count
             if entry.isPinned { return true }
             unpinnedSeen += 1
-            return unpinnedSeen <= limit
+            return unpinnedSeen <= limit && bytes <= Self.maxTotalBytes
         }
     }
 }

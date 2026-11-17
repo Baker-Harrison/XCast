@@ -111,6 +111,16 @@ public enum FuzzyMatcher {
         return best
     }
 
+    public static func bestScore(_ query: Query, title: String, keywords: [String]) -> Double? {
+        var best = match(query, in: title)?.score
+        for keyword in keywords {
+            guard let m = match(query, in: keyword) else { continue }
+            let s = m.score * 0.92
+            if best == nil || s > best! { best = s }
+        }
+        return best
+    }
+
     static func lower(_ ch: Character) -> Character {
         ch.lowercased().first ?? ch
     }

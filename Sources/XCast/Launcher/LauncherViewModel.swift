@@ -176,7 +176,7 @@ final class LauncherViewModel: ObservableObject {
 
     func startLiveUpdates() {
         liveTimer?.invalidate()
-        liveTimer = MainThread.repeating(every: 1, tolerance: 0.2) { [weak self] in
+        liveTimer = MainThread.repeating(every: 2, tolerance: 0.4) { [weak self] in
             guard let self, !self.isActionPanelOpen else { return }
             let hasLiveCard = self.items.contains { item in
                 if case .metric = item.style { return true }

@@ -123,6 +123,7 @@ public protocol XCastModule: AnyObject {
     func settingsView() -> AnyView?
     var permissions: [ModulePermission] { get }
     func openSettings()
+    func releaseMemory()
 }
 
 public extension XCastModule {
@@ -131,4 +132,5 @@ public extension XCastModule {
     func settingsView() -> AnyView? { nil }
     var permissions: [ModulePermission] { [] }
     func openSettings() { XCastHost.openSettings(id) }
+    func releaseMemory() {}
 }

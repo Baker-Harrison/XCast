@@ -8,11 +8,10 @@ enum RootRanking {
 
     static func rank(_ items: [ResultItem], query: String, usage: UsageRecorder) -> [ResultItem] {
         let prepared = FuzzyMatcher.Query(query)
-        let boosts = usage.boosts(query: query)
-        let learned = usage.learnedStrength(query: query)
+        let (boosts, learned) = usage.rankingSignals(query: query)
         var scored: [(item: ResultItem, score: Double)] = []
         for item in items {
-            let match = FuzzyMatcher.bestScore(prepared, candidates: [item.title] + item.keywords)
+            let match = FuzzyMatcher.bestScore(prepared, title: item.title, keywords: item.keywords)
             let isLearnedAlias = (learned[item.id] ?? 0) >= learnedAliasThreshold
             guard match != nil || isLearnedAlias else { continue }
             let base = (match ?? 0) + 0.3 * usage.score(for: item.id)

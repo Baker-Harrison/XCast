@@ -196,6 +196,8 @@ public final class SwitcherModule: XCastModule {
                       keywords: keywords, action: .run(run))
     }
 
+    public func releaseMemory() { ThumbnailService.shared.purgeThumbnails() }
+
     public func menuItems() -> [NSMenuItem] {
         guard let status else { return [] }
         return [status.makeEmbeddedMenuItem()]

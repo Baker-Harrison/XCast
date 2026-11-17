@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import XCastCore
 import Combine
 import SwiftUI
@@ -24,8 +25,9 @@ public final class WindowsModule: XCastModule {
         guard menu == nil else { return }
         menu = MenuController()
         HotKeyCenter.shared.reload()
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.0)
         store.objectWillChange
-            .receive(on: RunLoop.main)
+            .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
             .sink { _ in HotKeyCenter.shared.reload() }
             .store(in: &cancellables)
         DragSnapper.shared.start()

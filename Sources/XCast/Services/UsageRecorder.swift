@@ -45,6 +45,10 @@ final class UsageRecorder {
 
     func score(for id: String) -> Double { frecency.score(for: id) }
 
+    func rankingSignals(query: String) -> (boosts: [String: Double], learned: [String: Double]) {
+        isPersonalized ? history.rankingSignals(query: query, context: currentContext()) : ([:], [:])
+    }
+
     func boosts(query: String) -> [String: Double] {
         isPersonalized ? history.boosts(query: query, context: currentContext()) : [:]
     }

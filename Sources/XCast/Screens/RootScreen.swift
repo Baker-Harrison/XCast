@@ -12,6 +12,7 @@ final class RootScreen: LauncherScreen {
     private let environment: AppEnvironment
 
     private var appCache: (version: Int, running: Set<String>, items: [ResultItem])?
+    private var staticCache: (stamp: Date, items: [ResultItem])?
     private var runningPaths: Set<String>?
     private var workspaceObservers: [NSObjectProtocol] = []
 
@@ -127,9 +128,18 @@ final class RootScreen: LauncherScreen {
                           }])
     }
 
+    private static let staticItemsLifetime: TimeInterval = 0.5
+
     private func searchableItems() -> [ResultItem] {
-        appItems() + BuiltInCommands.all(environment: environment) + environment.modules.commandItems()
-            + scriptItems() + quickLinkItems()
+        appItems() + staticItems() + environment.modules.commandItems()
+    }
+
+    private func staticItems() -> [ResultItem] {
+        let now = Date()
+        if let cache = staticCache, now.timeIntervalSince(cache.stamp) < Self.staticItemsLifetime { return cache.items }
+        let items = BuiltInCommands.all(environment: environment) + scriptItems() + quickLinkItems()
+        staticCache = (now, items)
+        return items
     }
 
     private func appItems() -> [ResultItem] {

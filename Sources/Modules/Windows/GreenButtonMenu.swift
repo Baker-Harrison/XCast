@@ -49,9 +49,21 @@ final class GreenButtonMenu {
         pendingWindow = nil
     }
 
+    private var accessibilityStamp = Date.distantPast
+    private var accessibilityCached = false
+
+    private func accessibilityGranted() -> Bool {
+        let now = Date()
+        if now.timeIntervalSince(accessibilityStamp) > 1 {
+            accessibilityCached = Permission.accessibility.isGranted
+            accessibilityStamp = now
+        }
+        return accessibilityCached
+    }
+
     private func moved() {
         let st = Store.shared
-        guard st.showGreenButtonMenu, Permission.accessibility.isGranted else { dismiss(); return }
+        guard st.showGreenButtonMenu, accessibilityGranted() else { dismiss(); return }
         let flags = NSEvent.modifierFlags
         if (st.greenButtonModifier == .control && flags.contains(.control)) || (st.greenButtonModifier == .command && flags.contains(.command)) {
             dismiss(); return

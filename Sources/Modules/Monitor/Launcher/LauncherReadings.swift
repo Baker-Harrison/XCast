@@ -12,7 +12,7 @@ final class LauncherReadings {
     private var publicIPKey = ""
     private var fetchingPublicIP = false
 
-    private let processReader = ProcessReader()
+    private var fetchingProcesses = false
     private var processes: [ProcessRow] = []
     private var processesTaken = Date.distantPast
 
@@ -91,9 +91,15 @@ final class LauncherReadings {
     }
 
     func topProcesses() -> [ProcessRow] {
-        if Date().timeIntervalSince(processesTaken) > 2 {
-            processes = processReader.sample()
-            processesTaken = Date()
+        if !fetchingProcesses, Date().timeIntervalSince(processesTaken) > 2 {
+            fetchingProcesses = true
+            Task { [weak self] in
+                let rows = await Monitor.shared.topProcesses()
+                guard let self else { return }
+                self.processes = rows
+                self.processesTaken = Date()
+                self.fetchingProcesses = false
+            }
         }
         return processes
     }

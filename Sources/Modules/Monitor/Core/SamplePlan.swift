@@ -98,6 +98,6 @@ enum SamplerTiming: Sendable {
     }
     static func tolerance(_ interval: Double) -> Double { interval * 0.25 }
     static let reopenFreshness: TimeInterval = 1
-    static let pingInterval: TimeInterval = 5
-    static let nettopInterval: TimeInterval = 4
+    static let pingInterval: TimeInterval = 10
+    static let nettopInterval: TimeInterval = 8
 }

@@ -13,6 +13,9 @@ final class DragSnapper {
     private var dragging = false
     private var active: (cmd: Command, screen: NSScreen)?
     private var setting: AnyCancellable?
+    private var lastDragHandled = Date.distantPast
+    private var activationAreas: [(command: Command, screen: NSScreen, axis: Axis, rects: [CGRect])] = []
+    private static let dragInterval: TimeInterval = 1.0 / 60
 
     func start() {
         guard setting == nil else { return }
@@ -53,7 +56,7 @@ final class DragSnapper {
     }
 
     private func down() {
-        window = nil; startFrame = nil; dragging = false; active = nil
+        window = nil; startFrame = nil; dragging = false; active = nil; activationAreas = []
         guard Store.shared.snapWindows, Permission.accessibility.isGranted else { return }
         let p = NSEvent.mouseLocation
         guard WindowEngine.canHitTest(cocoaPoint: p) else { return }
@@ -64,14 +67,29 @@ final class DragSnapper {
         window = w; startFrame = f
     }
 
+    private func buildActivationAreas() {
+        let st = Store.shared
+        activationAreas = []
+        for s in NSScreen.screens {
+            let sAxis = WindowEngine.axis(of: s)
+            for c in st.commands(sAxis) where c.kind == .custom && !c.activation.isEmpty && c.activationOff != true {
+                activationAreas.append((c, s, sAxis, c.activation.map { activationRect($0, on: s) }))
+            }
+        }
+    }
+
     private func drag() {
         guard let w = window, let start = startFrame else { return }
+        let nowStamp = Date()
+        guard nowStamp.timeIntervalSince(lastDragHandled) >= Self.dragInterval else { return }
+        lastDragHandled = nowStamp
         let engine = WindowEngine.shared
         if !dragging {
             guard let f = w.frame else { return }
             guard abs(f.minX - start.minX) > 2 || abs(f.minY - start.minY) > 2 else { return }
             dragging = true
             restoreSizeIfNeeded(w, frame: f)
+            buildActivationAreas()
         }
         let loc = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(loc) }) else { return }
@@ -80,15 +98,11 @@ final class DragSnapper {
 
         var hit: Command?
         var activation: [NSScreen: [(CGRect, Bool)]] = [:]
-        for s in NSScreen.screens {
-            let sAxis = WindowEngine.axis(of: s)
-            for c in st.commands(sAxis) where c.kind == .custom && !c.activation.isEmpty && c.activationOff != true {
-                for seg in c.activation {
-                    let r = activationRect(seg, on: s)
-                    let isHit = s == screen && r.contains(loc)
-                    if isHit && sAxis == axis { hit = c }
-                    if st.highlightActivationAreas { activation[s, default: []].append((r, isHit)) }
-                }
+        for area in activationAreas {
+            for r in area.rects {
+                let isHit = area.screen == screen && r.contains(loc)
+                if isHit && area.axis == axis { hit = area.command }
+                if st.highlightActivationAreas { activation[area.screen, default: []].append((r, isHit)) }
             }
         }
         var target: (NSScreen, CGRect)?

@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     private let menuBar = MenuBarController()
     private var hotKey: HotKey?
     private var cancellables = Set<AnyCancellable>()
+    private var memoryPressure: DispatchSourceMemoryPressure?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         environment.bootstrap()
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
 
         buildMainMenu()
         registerHotKey()
+        watchMemoryPressure()
 
         NotificationCenter.default.addObserver(self, selector: #selector(hotKeyChanged),
                                                name: .xcastHotKeyChanged, object: nil)
@@ -76,6 +78,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         launcher.show()
         return true
+    }
+
+    private func watchMemoryPressure() {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler {
+            MainActor.assumeIsolated {
+                IconCache.purge()
+                AppEnvironment.shared.modules.releaseMemory()
+            }
+        }
+        source.resume()
+        memoryPressure = source
     }
 
     @objc private func hotKeyChanged() {

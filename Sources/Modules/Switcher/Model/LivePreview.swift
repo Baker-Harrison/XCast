@@ -16,7 +16,7 @@ final class LivePreview: NSObject, SCStreamOutput, SCStreamDelegate {
     private let acceptedId = Mutex<CGWindowID?>(nil)
     private var generation = 0
 
-    private static let maxFPS: Int32 = 60
+    private static let maxFPS: Int32 = 30
     private static let retargetDelay: TimeInterval = 0.12
 
     func show(_ w: Window) {

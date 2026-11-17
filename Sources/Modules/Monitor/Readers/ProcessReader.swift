@@ -23,23 +23,20 @@ final class ProcessReader {
     }
 
     func sample() -> [ProcessRow] {
+        if previousStamp == 0 {
+            _ = measure()
+            usleep(250_000)
+        }
+        return measure()
+    }
+
+    private func measure() -> [ProcessRow] {
         let now = mach_absolute_time()
         let elapsedNanos = previousStamp > 0 ? Double(now - previousStamp) * ticksToNanos : 0
-
-        var rows: [pid_t: ProcessRow] = [:]
+        var rows: [ProcessRow] = []
         var nextTimes: [pid_t: UInt64] = [:]
 
-        if let out = Shell.run("/bin/ps", ["-Aceo", "pid=,pcpu=,rss=,comm="], timeout: 3) {
-            for line in out.split(separator: "\n") {
-                let parts = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-                guard parts.count == 4, let pid = pid_t(parts[0]), pid > 0 else { continue }
-                let cpu = Double(parts[1]) ?? 0
-                let rss = (UInt64(parts[2]) ?? 0) * 1024
-                rows[pid] = ProcessRow(pid: pid, name: String(parts[3]), cpu: cpu, memory: rss)
-            }
-        }
-
-        for (pid, row) in rows {
+        for pid in Self.allPIDs() where pid > 0 {
             var info = rusage_info_v4()
             let ok = withUnsafeMutablePointer(to: &info) { ptr in
                 ptr.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
@@ -49,17 +46,27 @@ final class ProcessReader {
             guard ok else { continue }
             let time = info.ri_user_time + info.ri_system_time
             nextTimes[pid] = time
-            var cpu = row.cpu
+            var cpu = 0.0
             if let prev = previousTimes[pid], elapsedNanos > 0, time >= prev {
                 cpu = Double(time - prev) * ticksToNanos / elapsedNanos * 100
             }
-            rows[pid] = ProcessRow(pid: pid, name: displayName(pid, fallback: row.name), cpu: cpu, memory: info.ri_phys_footprint)
+            rows.append(ProcessRow(pid: pid, name: displayName(pid, fallback: "Process \(pid)"), cpu: cpu, memory: info.ri_phys_footprint))
         }
 
         previousTimes = nextTimes
         previousStamp = now
-        names = names.filter { rows[$0.key] != nil }
-        return Array(rows.values)
+        let live = Set(nextTimes.keys)
+        names = names.filter { live.contains($0.key) }
+        return rows
+    }
+
+    private static func allPIDs() -> [pid_t] {
+        let capacity = Int(proc_listallpids(nil, 0))
+        guard capacity > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: capacity + 64)
+        let bytes = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.stride))
+        guard bytes > 0 else { return [] }
+        return Array(pids.prefix(Int(bytes) / MemoryLayout<pid_t>.stride))
     }
 
     private func displayName(_ pid: pid_t, fallback: String) -> String {

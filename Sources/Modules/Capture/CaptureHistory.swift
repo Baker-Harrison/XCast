@@ -39,7 +39,7 @@ final class History: ObservableObject {
         }
         thumbDir = dir.appendingPathComponent("thumbs", isDirectory: true)
         try? FileManager.default.createDirectory(at: thumbDir, withIntermediateDirectories: true)
-        thumbCache.countLimit = 120
+        thumbCache.countLimit = 60
         load()
         prune()
     }
@@ -68,6 +68,8 @@ final class History: ObservableObject {
 
     func url(_ item: CaptureItem) -> URL { dir.appendingPathComponent(item.file) }
     private func thumbURL(_ id: UUID) -> URL { thumbDir.appendingPathComponent(id.uuidString + ".jpg") }
+
+    func purgeCaches() { thumbCache.removeAllObjects() }
 
     func flushWrites() { io.sync {} }
 

@@ -49,6 +49,8 @@ actor MonitorSampler {
 
     func snapshot() -> MonitorShadow { shadow }
 
+    func processes() -> [ProcessRow] { processReader.sample() }
+
     func invalidateVolumes() { diskReader.invalidateVolumes() }
 
     func sample(plan: SamplePlan, config: Config, dropdown: Bool) -> MonitorPass? {
