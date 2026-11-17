@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Synchronization
 
 public struct JSONFileStore: Sendable {
@@ -22,8 +23,30 @@ public struct JSONFileStore: Sendable {
         guard let data = try? Data(contentsOf: url(for: name)) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(type, from: data)
+        do {
+            return try decoder.decode(type, from: data)
+        } catch {
+            quarantineCorruptFile(named: name, reason: error)
+            return nil
+        }
     }
+
+    @discardableResult
+    func quarantineCorruptFile(named name: String, reason: Error, date: Date = Date()) -> URL? {
+        let stamp = Int(date.timeIntervalSince1970)
+        let destination = url(for: "\(name).corrupt-\(stamp)")
+        do {
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: url(for: name), to: destination)
+            Self.log.error("Quarantined unreadable \(name, privacy: .public): \(reason.localizedDescription, privacy: .public)")
+            return destination
+        } catch {
+            Self.log.error("Could not quarantine \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    private static let log = Logger(subsystem: "app.xcast", category: "storage")
 
     public func saveInBackground<T: Encodable & Sendable>(_ value: T, to name: String) {
         let store = self
@@ -45,6 +68,7 @@ public struct JSONFileStore: Sendable {
             try data.write(to: url(for: name), options: .atomic)
             return true
         } catch {
+            Self.log.error("Failed to save \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
             return false
         }
     }

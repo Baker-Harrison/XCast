@@ -1,14 +1,23 @@
 import Foundation
+import Synchronization
 
 enum ProcessRunner {
     struct Output: Sendable {
         let status: Int32
         let output: String
         var succeeded: Bool { status == 0 }
+        var timedOut: Bool { status == ProcessRunner.timeoutStatus }
+        var failureSummary: String {
+            timedOut ? "Timed out after \(Int(ProcessRunner.defaultTimeout))s and was stopped" : "Script exited with code \(status)"
+        }
     }
+
+    static let timeoutStatus: Int32 = -2
+    static let defaultTimeout: TimeInterval = 60
 
     static func run(_ commandLine: [String],
                     currentDirectory: URL? = nil,
+                    timeout: TimeInterval = ProcessRunner.defaultTimeout,
                     completion: @escaping @MainActor @Sendable (Output) -> Void) {
         guard let executable = commandLine.first else {
             Task { @MainActor in completion(Output(status: -1, output: "Empty command")) }
@@ -34,9 +43,18 @@ enum ProcessRunner {
             let result: Output
             do {
                 try process.run()
+                let timedOut = Mutex(false)
+                let deadline = DispatchWorkItem {
+                    guard process.isRunning else { return }
+                    timedOut.withLock { $0 = true }
+                    process.terminate()
+                }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: deadline)
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
-                result = Output(status: process.terminationStatus,
+                deadline.cancel()
+                let didTimeOut = timedOut.withLock { $0 }
+                result = Output(status: didTimeOut ? timeoutStatus : process.terminationStatus,
                                 output: String(decoding: data, as: UTF8.self))
             } catch {
                 result = Output(status: -1, output: error.localizedDescription)
