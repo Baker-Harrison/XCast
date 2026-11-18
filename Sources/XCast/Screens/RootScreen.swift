@@ -96,6 +96,9 @@ final class RootScreen: LauncherScreen {
         if let setup = setupItem() {
             sections.append(ResultSection(id: "setup", title: nil, items: [setup]))
         }
+        for highlight in environment.modules.highlightSections() {
+            sections.append(ResultSection(id: "highlight-\(highlight.id)", title: highlight.name, items: highlight.items))
+        }
         sections.append(ResultSection(id: "suggestions", title: "Suggestions", items: suggestions))
         sections.append(ResultSection(id: "commands", title: "Commands", items: commands))
         for module in environment.modules.commandSections() {

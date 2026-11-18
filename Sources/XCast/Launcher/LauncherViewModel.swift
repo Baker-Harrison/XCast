@@ -343,6 +343,11 @@ final class LauncherViewModel: ObservableObject {
         case kVK_ANSI_K where flags == .command:
             toggleActionPanel()
             return true
+        case kVK_Tab where flags.isEmpty:
+            guard let completion = selectedItem?.completion else { return false }
+            query = completion
+            controller?.focusContent()
+            return true
         case kVK_ANSI_Comma where flags == .command:
             openSettings()
             return true

@@ -5,11 +5,11 @@ private let allowedLayers: [String: Set<String>] = [
     "XCastCore": [],
     "XCastKit": [],
     "CMonitor": [],
-    "XCast": ["XCastCore", "XCastKit", "AwakeKit", "CaptureKit", "FocusKit", "MonitorKit", "PDFLibraryKit", "SwitcherKit", "WindowsKit"],
+    "XCast": ["XCastCore", "XCastKit", "AgentsKit", "AwakeKit", "CaptureKit", "FocusKit", "MonitorKit", "PDFLibraryKit", "SwitcherKit", "WindowsKit"],
 ]
 
 private let moduleKits = Set(moduleNames.map { "\($0)Kit" })
-private let moduleNames: Set<String> = ["Awake", "Capture", "Focus", "Monitor", "PDFLibrary", "Switcher", "Windows"]
+private let moduleNames: Set<String> = ["Agents", "Awake", "Capture", "Focus", "Monitor", "PDFLibrary", "Switcher", "Windows"]
 
 private func strippingStrings(_ line: String) -> String {
     line.replacingOccurrences(of: #""(?:[^"\\]|\\.)*""#, with: "\"\"", options: .regularExpression)

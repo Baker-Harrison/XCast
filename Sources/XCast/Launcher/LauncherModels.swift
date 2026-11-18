@@ -86,6 +86,7 @@ struct ResultItem: Identifiable {
     var badge: String?
     var section: String?
     var filePath: String?
+    var completion: String?
 
     init(id: String, title: String, subtitle: String? = nil, icon: ItemIcon, accessory: String? = nil,
          keywords: [String] = [], detail: ItemDetail? = nil, actions: [ItemAction]) {

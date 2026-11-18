@@ -61,6 +61,7 @@ public struct ModuleCommand {
         case list(title: String, placeholder: String, @MainActor () -> [ModuleCommand])
         case grid(title: String, placeholder: String, columns: Int, @MainActor () -> [ModuleCommand])
         case liveList(title: String, placeholder: String, live: ModuleLiveList, @MainActor () -> [ModuleCommand])
+        case search(title: String, placeholder: String, live: ModuleLiveList?, @MainActor (String) -> [ModuleCommand])
     }
 
     public var id: String
@@ -80,13 +81,15 @@ public struct ModuleCommand {
     public var section: String?
     public var badge: String?
     public var actionTitle: String?
+    public var completion: String?
 
     public init(id: String, title: String, subtitle: String? = nil, symbol: String, color: Color,
                 iconPath: String? = nil, keywords: [String] = [], accessory: String? = nil, action: Action,
                 extraActions: [ModuleAction] = [], display: Display = .row, detail: String? = nil,
                 previewPath: String? = nil, section: String? = nil, badge: String? = nil, actionTitle: String? = nil,
-                detailView: (@MainActor () -> AnyView)? = nil) {
+                completion: String? = nil, detailView: (@MainActor () -> AnyView)? = nil) {
         self.detailView = detailView
+        self.completion = completion
         self.actionTitle = actionTitle
         self.previewPath = previewPath
         self.section = section
@@ -119,6 +122,7 @@ public protocol XCastModule: AnyObject {
 
     func commands() -> [ModuleCommand]
     func results(for query: String) -> [ModuleCommand]
+    func launcherHighlights() -> [ModuleCommand]
     func menuItems() -> [NSMenuItem]
     func settingsView() -> AnyView?
     var permissions: [ModulePermission] { get }
@@ -128,6 +132,7 @@ public protocol XCastModule: AnyObject {
 
 public extension XCastModule {
     func results(for query: String) -> [ModuleCommand] { [] }
+    func launcherHighlights() -> [ModuleCommand] { [] }
     func menuItems() -> [NSMenuItem] { [] }
     func settingsView() -> AnyView? { nil }
     var permissions: [ModulePermission] { [] }

@@ -90,11 +90,21 @@ let package = Package(
             dependencies: ["XCastKit"],
             path: "Sources/Modules/PDFLibrary"
         ),
+        .target(
+            name: "AgentsKit",
+            dependencies: ["XCastKit", "XCastCore"],
+            path: "Sources/Modules/Agents",
+            linkerSettings: [
+                .linkedFramework("NaturalLanguage"),
+                .linkedFramework("UserNotifications"),
+            ]
+        ),
         .executableTarget(
             name: "XCast",
             dependencies: [
                 "XCastCore", "XCastKit",
-                "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit"
+                "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit",
+                "AgentsKit"
             ],
             path: "Sources/XCast"
         ),
@@ -146,6 +156,12 @@ let package = Package(
             name: "MonitorKitTests",
             dependencies: ["MonitorKit"],
             path: "Tests/MonitorKitTests"
+        ),
+        .testTarget(
+            name: "AgentsKitTests",
+            dependencies: ["AgentsKit", "XCastCore"],
+            path: "Tests/AgentsKitTests",
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "FocusKitTests",
