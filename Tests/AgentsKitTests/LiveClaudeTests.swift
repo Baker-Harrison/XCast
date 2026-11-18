@@ -12,6 +12,13 @@ struct LiveClaudeTests {
         while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
+    @Test func commandsAndSkillsComeFromTheInstalledCLIWithoutAPrompt() async throws {
+        let executable = try #require(ClaudeCLI.locate(override: ""))
+        let commands = await ClaudeCLI.fetchCommands(executable, in: NSTemporaryDirectory())
+        #expect(commands.contains { $0.name == "compact" })
+        #expect(!commands.filter { $0.isSkill }.isEmpty)
+    }
+
     @Test func realClaudeCodeAsksPermissionWritesAFileAndResumes() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("xcast-live-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

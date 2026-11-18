@@ -114,6 +114,10 @@ final class ModuleRegistry: ObservableObject {
         }
     }
 
+    func fallbackItems(_ query: String) -> [ResultItem] {
+        active.flatMap { module in module.fallbackResults(for: query).map { ModuleItems.item($0, module: module, idPrefix: "fallback:\(module.id)") } }
+    }
+
     func queryItems(_ query: String) -> [ResultItem] {
         active.flatMap { module in module.results(for: query).map { ModuleItems.item($0, module: module) } }
     }

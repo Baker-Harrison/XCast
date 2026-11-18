@@ -82,6 +82,7 @@ public enum AgentTitle {
 public enum AgentLogRecord: Codable, Sendable, Equatable {
     case cli(String)
     case user(String, Date)
+    case message(String, attachments: [AgentAttachment], Date)
     case resolution(requestID: String, PermissionResolution)
     case notice(String, isError: Bool, Date)
 

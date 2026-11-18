@@ -184,7 +184,7 @@ final class LauncherViewModel: ObservableObject {
             guard let self, !self.isActionPanelOpen else { return }
             let hasLiveCard = self.items.contains { item in
                 if case .metric = item.style { return true }
-                return false
+                return item.id.hasPrefix("highlight:")
             }
             if hasLiveCard { self.refresh() }
         }

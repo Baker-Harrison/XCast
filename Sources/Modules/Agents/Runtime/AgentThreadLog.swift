@@ -36,6 +36,9 @@ struct AgentThreadLog: Sendable {
             case .user(let text, let date):
                 lastDate = date
                 transcript.appendUser(text, at: date)
+            case .message(let text, let attachments, let date):
+                lastDate = date
+                transcript.appendUser(text, attachments: attachments, at: date)
             case .resolution(let requestID, let resolution):
                 transcript.resolve(requestID, as: resolution)
             case .notice(let text, let isError, let date):

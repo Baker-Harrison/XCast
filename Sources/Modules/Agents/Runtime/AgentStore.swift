@@ -17,6 +17,9 @@ public final class AgentStore: ObservableObject {
     @Published public var rateLimit: RateLimitSnapshot?
     @Published public private(set) var availability: ClaudeAvailability = .checking
     @Published public private(set) var repositories: [String] = []
+    @Published public private(set) var commandsByFolder: [String: [SlashCommand]]
+    private var fileCache: [String: (date: Date, files: [String])] = [:]
+    private var commandFetches = Set<String>()
     public let preferences: AgentPreferences
     public var focusedThreadID: String?
     public var onChange: () -> Void = {}
@@ -36,6 +39,7 @@ public final class AgentStore: ObservableObject {
         static let documents = "agent-search.json"
         static let folders = "agent-folders.json"
         static let models = "agent-models.json"
+        static let commands = "agent-commands.json"
     }
 
     private let locateClaude: @MainActor (String) -> String?
@@ -47,6 +51,7 @@ public final class AgentStore: ObservableObject {
         self.preferences = preferences
         catalog = files.load(AgentModelCatalog.self, from: FileNames.models) ?? .builtIn
         documents = files.load([String: SearchDocument].self, from: FileNames.documents) ?? [:]
+        commandsByFolder = files.load([String: [SlashCommand]].self, from: FileNames.commands) ?? [:]
         folderUsage = files.load(FrecencyStore.self, from: FileNames.folders) ?? FrecencyStore()
         threads = (files.load([AgentThread].self, from: FileNames.threads) ?? []).map(Self.recoveredAfterRelaunch)
         for thread in threads { semantic.update(threadID: thread.id, text: semanticText(thread)) }
@@ -94,17 +99,52 @@ public final class AgentStore: ObservableObject {
         files.directory.appendingPathComponent("Agents", isDirectory: true).appendingPathComponent("\(id).jsonl")
     }
 
+    public var attachmentsDirectory: URL { files.directory.appendingPathComponent("AgentAttachments", isDirectory: true) }
+
+    public func commands(for folder: String?) -> [SlashCommand] {
+        if let folder, let commands = commandsByFolder[folder] { return commands }
+        return commandsByFolder.values.max { $0.count < $1.count } ?? []
+    }
+
+    public func refreshCommands(for folder: String) {
+        guard let executable = claudeExecutable, commandFetches.insert(folder).inserted else { return }
+        Task { [weak self] in
+            let commands = await ClaudeCLI.fetchCommands(executable, in: folder)
+            self?.commandFetches.remove(folder)
+            if !commands.isEmpty { self?.updateCommands(commands, for: folder) }
+        }
+    }
+
+    func updateCommands(_ commands: [SlashCommand], for folder: String) {
+        guard commandsByFolder[folder] != commands else { return }
+        commandsByFolder[folder] = commands
+        files.saveInBackground(commandsByFolder, to: FileNames.commands)
+    }
+
+    public func projectFiles(in folder: String, completion: @escaping @MainActor ([String]) -> Void) {
+        if let cached = fileCache[folder], Date().timeIntervalSince(cached.date) < 30 {
+            completion(cached.files)
+            return
+        }
+        Task { [weak self] in
+            let found = await ProjectFiles.list(in: folder)
+            self?.fileCache[folder] = (Date(), found)
+            completion(found)
+        }
+    }
+
     @discardableResult
-    public func startThread(in folder: String, prompt: String, options: LaunchOptions) -> AgentThread {
+    public func startThread(in folder: String, prompt: String, attachments: [AgentAttachment] = [], options: LaunchOptions) -> AgentThread {
         let now = Date()
-        var thread = AgentThread(folder: folder, title: AgentTitle.from(prompt: prompt), options: options, createdAt: now)
+        let titleSource = prompt.isEmpty ? (attachments.first?.name ?? "Attachment") : prompt
+        var thread = AgentThread(folder: folder, title: AgentTitle.from(prompt: titleSource), options: options, createdAt: now)
         thread.lastViewedAt = now
         threads.insert(thread, at: 0)
         folderUsage.record(folder, at: now)
         files.saveInBackground(folderUsage, to: FileNames.folders)
         preferences.remember(options, for: folder)
         save()
-        session(for: thread.id)?.send(prompt)
+        session(for: thread.id)?.send(prompt, attachments: attachments)
         thread = self.thread(thread.id) ?? thread
         return thread
     }

@@ -39,10 +39,21 @@ public struct AgentCommandLine: Sendable, Equatable {
 }
 
 public enum AgentMessage {
-    public static func user(_ text: String) -> JSONValue {
-        .object([
+    public static func user(_ text: String, images: [EncodedImage] = []) -> JSONValue {
+        let content: JSONValue
+        if images.isEmpty {
+            content = .string(text)
+        } else {
+            var blocks: [JSONValue] = images.map { image in
+                .object(["type": .string("image"),
+                         "source": .object(["type": .string("base64"), "media_type": .string(image.mediaType), "data": .string(image.base64)])])
+            }
+            if !text.isEmpty { blocks.append(.object(["type": .string("text"), "text": .string(text)])) }
+            content = .array(blocks)
+        }
+        return .object([
             "type": .string("user"),
-            "message": .object(["role": .string("user"), "content": .string(text)]),
+            "message": .object(["role": .string("user"), "content": content]),
             "parent_tool_use_id": .null,
             "session_id": .string(""),
         ])

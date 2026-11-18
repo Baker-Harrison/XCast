@@ -28,7 +28,7 @@ public enum PermissionResolution: String, Codable, Sendable, Equatable {
 
 public struct TranscriptEntry: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable {
-        case user(String)
+        case user(String, attachments: [AgentAttachment])
         case assistant(text: String, messageID: String?, isStreaming: Bool)
         case tool(ToolEntry)
         case permission(PermissionRequest, PermissionResolution?)
@@ -61,7 +61,7 @@ public struct Transcript: Sendable, Equatable {
 
     public var userMessages: [String] {
         entries.compactMap { entry in
-            if case .user(let text) = entry.kind { return text }
+            if case .user(let text, _) = entry.kind { return text }
             return nil
         }
     }
@@ -104,8 +104,8 @@ public struct Transcript: Sendable, Equatable {
         return nil
     }
 
-    public mutating func appendUser(_ text: String, at date: Date) {
-        append(.user(text), at: date)
+    public mutating func appendUser(_ text: String, attachments: [AgentAttachment] = [], at date: Date) {
+        append(.user(text, attachments: attachments), at: date)
     }
 
     public mutating func appendNotice(_ text: String, isError: Bool, at date: Date) {

@@ -35,16 +35,16 @@ public final class AgentSession: ObservableObject {
 
     public var isProcessAlive: Bool { process?.isAlive == true }
 
-    public func send(_ raw: String) {
+    public func send(_ raw: String, attachments: [AgentAttachment] = []) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, let store else { return }
+        guard !text.isEmpty || !attachments.isEmpty, let store else { return }
         if !isProcessAlive, let refusal = store.concurrencyRefusal() {
             addNotice(refusal, isError: true)
             return
         }
         let now = Date()
-        log.append(.user(text, now))
-        transcript.appendUser(text, at: now)
+        log.append(.message(text, attachments: attachments, now))
+        transcript.appendUser(text, attachments: attachments, at: now)
         idleTimer?.invalidate()
         do {
             try ensureProcess()
@@ -53,7 +53,8 @@ public final class AgentSession: ObservableObject {
             store.updateThread(threadID) { $0.state = .failed }
             return
         }
-        process?.send(AgentMessage.user(text))
+        let images = attachments.compactMap(AttachmentIO.encode)
+        process?.send(AgentMessage.user(AgentAttachment.prompt(text, attaching: attachments), images: images))
         isTurnActive = true
         store.updateThread(threadID) { thread in
             thread.state = .running
@@ -144,6 +145,8 @@ public final class AgentSession: ObservableObject {
         ultracodeUnavailable = false
         fastModeUnavailableReason = nil
         sendControl(AgentMessage.initialize(nextRequestID())) { [weak self] ok, payload in
+            let commands = SlashCommand.decode(initializeResponse: payload)
+            if ok, !commands.isEmpty { self?.store?.updateCommands(commands, for: thread.folder) }
             guard ok, thread.options.speed == .fast, let reason = payload["fast_mode_disabled_reason"]?.string else { return }
             self?.fastModeUnavailableReason = reason
         }
@@ -247,6 +250,10 @@ public final class AgentSession: ObservableObject {
         let now = Date()
         log.append(.notice(text, isError: isError, now))
         transcript.appendNotice(text, isError: isError, at: now)
+    }
+
+    func replay(_ event: AgentEvent, at date: Date) {
+        transcript.apply(event, at: date)
     }
 
     func shutdown() {

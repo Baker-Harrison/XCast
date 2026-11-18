@@ -15,6 +15,9 @@ struct ModuleHighlightTests {
             func start() {}
             func stop() {}
             func commands() -> [ModuleCommand] { [] }
+            func fallbackResults(for query: String) -> [ModuleCommand] {
+                [ModuleCommand(id: "ask", title: "Ask about \(query)", symbol: "circle", color: .orange, action: .runInLauncher { nil })]
+            }
             func launcherHighlights() -> [ModuleCommand] {
                 [ModuleCommand(id: "t1", title: "Needs you", symbol: "circle", color: .orange, action: .runInLauncher { nil })]
             }
@@ -23,5 +26,6 @@ struct ModuleHighlightTests {
         let sections = registry.highlightSections()
         #expect(sections.map(\.name) == ["Agents"])
         #expect(sections.first?.items.first?.id == "highlight:test.highlights:t1")
+        #expect(registry.fallbackItems("refactor").map(\.title) == ["Ask about refactor"])
     }
 }

@@ -4,7 +4,7 @@ import XCastKit
 
 final class SubmittingTextView: NSTextView {
     var onSubmit: () -> Void = {}
-    var onEscape: () -> Bool = { false }
+    var onAttachments: (NSPasteboard) -> Bool = { _ in false }
 
     override func keyDown(with event: NSEvent) {
         let flags = event.modifierFlags.intersection([.shift, .option, .control, .command])
@@ -18,22 +18,36 @@ final class SubmittingTextView: NSTextView {
                 return
             }
         }
-        if event.keyCode == 53, onEscape() { return }
         super.keyDown(with: event)
+    }
+
+    override func paste(_ sender: Any?) {
+        if Self.carriesAttachments(NSPasteboard.general), onAttachments(.general) { return }
+        pasteAsPlainText(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if Self.carriesAttachments(sender.draggingPasteboard), onAttachments(sender.draggingPasteboard) { return true }
+        return super.performDragOperation(sender)
+    }
+
+    static func carriesAttachments(_ pasteboard: NSPasteboard) -> Bool {
+        let types = pasteboard.types ?? []
+        return types.contains(.fileURL) || ((types.contains(.png) || types.contains(.tiff)) && !types.contains(.string))
     }
 }
 
 struct ComposerTextView: NSViewRepresentable {
-    @Binding var text: String
+    let text: String
     @Binding var height: CGFloat
     var focusRequest: Int
-    var onSubmit: () -> Void
-    var onEscape: () -> Bool = { false }
+    var cursorRequest: (token: Int, location: Int)?
     var font: NSFont = .systemFont(ofSize: 14)
-    var minimumHeight: CGFloat = ComposerTextView.minimumHeight
-
-    static let minimumHeight: CGFloat = 46
-    static let maximumHeight: CGFloat = 240
+    var minimumHeight: CGFloat = 22
+    var maximumHeight: CGFloat = 220
+    var onChange: (String, Int) -> Void
+    var onSubmit: () -> Void
+    var onAttachments: (NSPasteboard) -> Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -47,10 +61,12 @@ struct ComposerTextView: NSViewRepresentable {
         textView.delegate = context.coordinator
         textView.drawsBackground = false
         textView.isRichText = false
+        textView.importsGraphics = false
         textView.allowsUndo = true
         textView.font = font
         textView.textColor = .labelColor
-        textView.textContainerInset = NSSize(width: 0, height: 2)
+        textView.insertionPointColor = .controlAccentColor
+        textView.textContainerInset = NSSize(width: 0, height: 1)
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
         textView.isVerticallyResizable = true
@@ -58,8 +74,8 @@ struct ComposerTextView: NSViewRepresentable {
         textView.autoresizingMask = [.width]
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
-        textView.onSubmit = onSubmit
-        textView.onEscape = onEscape
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.registerForDraggedTypes([.fileURL, .png, .tiff])
         textView.string = text
         textView.setAccessibilityLabel("Message")
         scrollView.documentView = textView
@@ -68,17 +84,24 @@ struct ComposerTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        context.coordinator.parent = self
-        guard let textView = context.coordinator.textView else { return }
+        let coordinator = context.coordinator
+        coordinator.parent = self
+        guard let textView = coordinator.textView else { return }
         textView.onSubmit = onSubmit
-        textView.onEscape = onEscape
+        textView.onAttachments = onAttachments
+        coordinator.isApplying = true
+        defer { coordinator.isApplying = false }
         if textView.string != text {
             textView.string = text
             textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-            context.coordinator.measure()
+            coordinator.measure()
         }
-        if context.coordinator.lastFocusRequest != focusRequest {
-            context.coordinator.lastFocusRequest = focusRequest
+        if let cursorRequest, coordinator.lastCursorToken != cursorRequest.token {
+            coordinator.lastCursorToken = cursorRequest.token
+            textView.setSelectedRange(NSRange(location: min(cursorRequest.location, (textView.string as NSString).length), length: 0))
+        }
+        if coordinator.lastFocusRequest != focusRequest {
+            coordinator.lastFocusRequest = focusRequest
             MainThread.next { textView.window?.makeFirstResponder(textView) }
         }
     }
@@ -88,20 +111,30 @@ struct ComposerTextView: NSViewRepresentable {
         var parent: ComposerTextView
         weak var textView: SubmittingTextView?
         var lastFocusRequest = -1
+        var lastCursorToken = -1
+        var isApplying = false
 
         init(_ parent: ComposerTextView) { self.parent = parent }
 
         func textDidChange(_ notification: Notification) {
-            guard let textView else { return }
-            parent.text = textView.string
+            report()
             measure()
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            report()
+        }
+
+        private func report() {
+            guard let textView, !isApplying else { return }
+            parent.onChange(textView.string, textView.selectedRange().location)
         }
 
         func measure() {
             guard let textView, let container = textView.textContainer, let layout = textView.layoutManager else { return }
             layout.ensureLayout(for: container)
             let used = layout.usedRect(for: container).height + textView.textContainerInset.height * 2
-            let clamped = min(ComposerTextView.maximumHeight, max(parent.minimumHeight, ceil(used)))
+            let clamped = min(parent.maximumHeight, max(parent.minimumHeight, ceil(used)))
             if abs(parent.height - clamped) > 0.5 { parent.height = clamped }
         }
     }

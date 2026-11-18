@@ -258,7 +258,7 @@ final class RootScreen: LauncherScreen {
     }
 
     private func fallbackItems(_ query: String) -> [ResultItem] {
-        var items: [ResultItem] = []
+        var items = environment.modules.fallbackItems(query)
         for link in environment.quickLinks.searchLinks.prefix(3) {
             guard let url = link.url(for: query) else { continue }
             items.append(ResultItem(id: "fallback:\(link.id)", title: link.name, subtitle: "“\(query)”",

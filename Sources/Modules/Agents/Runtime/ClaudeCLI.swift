@@ -52,6 +52,51 @@ public enum ClaudeCLI {
         return json["loggedIn"]?.bool
     }
 
+    static func fetchCommands(_ executable: String, in folder: String) async -> [SlashCommand] {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: executable)
+                process.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                                     "--no-session-persistence"]
+                process.environment = AgentProcessEnvironment.current
+                process.currentDirectoryURL = URL(fileURLWithPath: folder)
+                let input = Pipe()
+                let output = Pipe()
+                process.standardInput = input
+                process.standardOutput = output
+                process.standardError = Pipe()
+                do { try process.run() } catch {
+                    continuation.resume(returning: [])
+                    return
+                }
+                let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 20, execute: deadline)
+                try? input.fileHandleForWriting.write(contentsOf: Data((AgentMessage.initialize("commands").jsonLine + "\n").utf8))
+                var buffer = Data()
+                var commands: [SlashCommand] = []
+                while true {
+                    let chunk = output.fileHandleForReading.availableData
+                    if chunk.isEmpty { break }
+                    buffer.append(chunk)
+                    while let newline = buffer.firstIndex(of: 0x0A) {
+                        let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
+                        buffer.removeSubrange(buffer.startIndex...newline)
+                        if let json = JSONValue.parse(line), json["type"]?.string == "control_response",
+                           let payload = json["response"]?["response"] {
+                            commands = SlashCommand.decode(initializeResponse: payload)
+                        }
+                    }
+                    if !commands.isEmpty { break }
+                }
+                try? input.fileHandleForWriting.close()
+                process.terminate()
+                deadline.cancel()
+                continuation.resume(returning: commands)
+            }
+        }
+    }
+
     static func generateTitle(_ executable: String, model: String, prompt: String, folder: String) async -> String? {
         let instruction = "Write a 3 to 6 word title for a coding task. Reply with the title only, no quotes.\n\nTask:\n" + String(prompt.prefix(2000))
         let output = await run(executable, ["-p", "--model", model, "--effort", "low", "--tools", "", "--no-session-persistence",
