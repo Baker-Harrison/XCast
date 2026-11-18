@@ -62,6 +62,21 @@ struct MarkdownText: View {
                         .textSelection(.enabled)
                 case .code(_, let code):
                     CodeBlock(text: code)
+                case .table(let header, let rows):
+                    MarkdownTable(header: header, rows: rows)
+                case .list(let items):
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(item.marker).font(.system(size: 13.5)).foregroundStyle(.secondary)
+                                Text(Self.inline(item.text))
+                                    .font(.system(size: 13.5))
+                                    .lineSpacing(3)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -70,6 +85,35 @@ struct MarkdownText: View {
     static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+struct MarkdownTable: View {
+    let header: [String]
+    let rows: [[String]]
+
+    var body: some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 16, verticalSpacing: 6) {
+            GridRow {
+                ForEach(Array(header.enumerated()), id: \.offset) { _, title in
+                    Text(MarkdownText.inline(title)).font(.system(size: 12.5, weight: .semibold))
+                }
+            }
+            Divider().gridCellUnsizedAxes(.horizontal)
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, value in
+                        Text(MarkdownText.inline(value))
+                            .font(.system(size: 12.5))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AgentTheme.codeBackground))
     }
 }
 
