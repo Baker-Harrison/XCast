@@ -156,10 +156,6 @@ enum ModuleItems {
             action = ItemAction(command.actionTitle ?? "Open", symbol: "arrow.right") { vm in
                 vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, live: live, provider: provider))
             }
-        case .search(let title, let placeholder, let live, let provider):
-            action = ItemAction(command.actionTitle ?? "Open", symbol: "arrow.right") { vm in
-                vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, live: live, searching: provider))
-            }
         case .grid(let title, let placeholder, let columns, let provider):
             action = ItemAction("Open", symbol: "arrow.right") { vm in
                 vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module,
@@ -192,7 +188,6 @@ enum ModuleItems {
         item.badge = command.badge
         item.section = command.section
         item.filePath = command.previewPath
-        item.completion = command.completion
         return item
     }
 }
@@ -203,7 +198,6 @@ final class ModuleListScreen: LauncherScreen {
     var onUpdate: (() -> Void)?
     private let module: XCastModule
     private let provider: @MainActor () -> [ModuleCommand]
-    private let searching: (@MainActor (String) -> [ModuleCommand])?
     private var hasDetail = false
     private let live: ModuleLiveList?
     private var refreshTimer: Timer?
@@ -219,18 +213,6 @@ final class ModuleListScreen: LauncherScreen {
         self.layout = layout
         self.live = live
         self.provider = provider
-        self.searching = nil
-    }
-
-    init(title: String, placeholder: String, module: XCastModule, live: ModuleLiveList?,
-         searching: @escaping @MainActor (String) -> [ModuleCommand]) {
-        self.title = title
-        self.searchPlaceholder = placeholder
-        self.module = module
-        self.layout = .list
-        self.live = live
-        self.provider = { [] }
-        self.searching = searching
     }
 
     func didAppear() {
@@ -252,11 +234,6 @@ final class ModuleListScreen: LauncherScreen {
     func sections(for rawQuery: String) -> [ResultSection] {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let prefix = "list:\(title)"
-        if let searching {
-            let commands = searching(rawQuery)
-            hasDetail = commands.contains { $0.detail != nil || $0.detailView != nil }
-            return Self.grouped(commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) })
-        }
         let commands = provider()
         hasDetail = commands.contains { $0.detail != nil || $0.detailView != nil }
         var items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }

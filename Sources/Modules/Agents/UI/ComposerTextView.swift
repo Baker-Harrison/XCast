@@ -29,6 +29,8 @@ struct ComposerTextView: NSViewRepresentable {
     var focusRequest: Int
     var onSubmit: () -> Void
     var onEscape: () -> Bool = { false }
+    var font: NSFont = .systemFont(ofSize: 14)
+    var minimumHeight: CGFloat = ComposerTextView.minimumHeight
 
     static let minimumHeight: CGFloat = 46
     static let maximumHeight: CGFloat = 240
@@ -46,7 +48,7 @@ struct ComposerTextView: NSViewRepresentable {
         textView.drawsBackground = false
         textView.isRichText = false
         textView.allowsUndo = true
-        textView.font = .systemFont(ofSize: 14)
+        textView.font = font
         textView.textColor = .labelColor
         textView.textContainerInset = NSSize(width: 0, height: 2)
         textView.textContainer?.lineFragmentPadding = 0
@@ -99,7 +101,7 @@ struct ComposerTextView: NSViewRepresentable {
             guard let textView, let container = textView.textContainer, let layout = textView.layoutManager else { return }
             layout.ensureLayout(for: container)
             let used = layout.usedRect(for: container).height + textView.textContainerInset.height * 2
-            let clamped = min(ComposerTextView.maximumHeight, max(ComposerTextView.minimumHeight, ceil(used)))
+            let clamped = min(ComposerTextView.maximumHeight, max(parent.minimumHeight, ceil(used)))
             if abs(parent.height - clamped) > 0.5 { parent.height = clamped }
         }
     }

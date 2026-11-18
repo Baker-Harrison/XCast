@@ -39,10 +39,9 @@ struct ViewSnapshotRenderer {
                                     isWorking: false, focusRequest: 0, warning: nil, onSend: {}, onStop: {})
         try render(composer.padding(20).background(Color.black), size: NSSize(width: 760, height: 150), name: "composer")
 
-        let workspace = AgentWorkspace(store: store)
-        workspace.newThreadFolder = "/Users/me/Developer/XCast"
-        try render(AgentWorkspaceView(workspace: workspace), size: NSSize(width: 1180, height: 760), name: "new-thread")
-
+        let deck = AgentDeck(store: store)
+        deck.useFolder("/Users/me/Developer/XCast")
+        try render(AgentDeckView(deck: deck).background(Color(white: 0.14)), size: AgentDeck.size, name: "deck-empty")
         let samples: [(String, AgentRunState, Bool)] = [
             ("Fix capture border inset on Retina", .waitingForYou, false), ("Add agent threads to launcher", .running, false),
             ("Speed up clipboard history search", .idle, true), ("Rename window snapping presets", .idle, false),
@@ -52,11 +51,19 @@ struct ViewSnapshotRenderer {
             store.updateThread(thread.id) { thread in
                 thread.state = state
                 thread.lastMessage = "Updated CaptureChrome.swift and added a test for the Retina inset."
+                thread.touchedFiles = ["/Users/me/Developer/XCast/Sources/XCastKit/CaptureChrome.swift"]
                 if unseen { thread.finishedAt = Date(); thread.lastViewedAt = .distantPast }
             }
         }
-        if let first = store.threads.last { workspace.select(first.id) }
-        try render(AgentWorkspaceView(workspace: workspace), size: NSSize(width: 1180, height: 760), name: "workspace")
+        deck.goHome()
+        try render(AgentDeckView(deck: deck).background(Color(white: 0.14)), size: AgentDeck.size, name: "deck-inbox")
+        deck.prompt = "clipboard"
+        try render(AgentDeckView(deck: deck).background(Color(white: 0.14)), size: AgentDeck.size, name: "deck-search")
+        deck.prompt = ""
+        deck.showFolders()
+        try render(AgentDeckView(deck: deck).background(Color(white: 0.14)), size: AgentDeck.size, name: "deck-folders")
+        if let first = store.threads.last { deck.open(first.id) }
+        try render(AgentDeckView(deck: deck).background(Color(white: 0.14)), size: AgentDeck.size, name: "deck-thread")
 
         var transcript = Transcript()
         let now = Date()
