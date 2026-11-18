@@ -19,6 +19,7 @@ echo "==> Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/XCast" "$APP/Contents/MacOS/XCast"
+cp "$BIN_DIR/XCastProcessHost" "$APP/Contents/MacOS/XCastProcessHost"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 
 echo "==> Generating icon"
@@ -32,6 +33,7 @@ echo "==> Signing"
 if [[ -z "${SIGN_IDENTITY:-}" ]]; then
   SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/"/ {print $2; exit}')"
 fi
+codesign --force --sign "${SIGN_IDENTITY:--}" "$APP/Contents/MacOS/XCastProcessHost"
 codesign --force --deep --sign "${SIGN_IDENTITY:--}" "$APP"
 echo "    signed with: ${SIGN_IDENTITY:-ad-hoc}"
 

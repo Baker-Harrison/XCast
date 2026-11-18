@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import XCastCore
 import XCastKit
 
 public enum PermissionAnswer: Sendable, Equatable {
@@ -132,13 +133,15 @@ public final class AgentSession: ObservableObject {
         guard let executable = store.claudeExecutable else {
             throw AgentProcessError.missingExecutable("~/.local/bin/claude")
         }
+        guard FileManager.default.isExecutableFile(atPath: executable) else {
+            throw AgentProcessError.missingExecutable(executable)
+        }
         let commandLine = AgentCommandLine(executable: executable,
                                            session: thread.hasLaunched ? .resume(thread.sessionID) : .start(thread.sessionID),
                                            options: thread.options)
-        let process = AgentProcess(commandLine: commandLine, folder: thread.folder)
-        process.onLine = { [weak self] line in self?.receive(line) }
-        process.onExit = { [weak self] status, errors in self?.processExited(status: status, errors: errors) }
-        try process.start()
+        let process = makeProcess()
+        process.start(HostedProcessSpec(executable: commandLine.executable, arguments: commandLine.arguments,
+                                        folder: thread.folder, environment: AgentProcessEnvironment.current))
         self.process = process
         runningOptions = thread.options
         stopRequested = false
@@ -160,6 +163,25 @@ public final class AgentSession: ObservableObject {
                 self?.ultracodeUnavailable = payload["applied"]?["ultracode"]?.bool != true
             }
         }
+    }
+
+    private func makeProcess() -> AgentProcess {
+        let process = AgentProcess(key: threadID, client: store?.host ?? AgentHostClient(endpoint: .standard))
+        process.onLine = { [weak self] line in self?.receive(line) }
+        process.onExit = { [weak self] status, errors in self?.processExited(status: status, errors: errors) }
+        return process
+    }
+
+    func reattach() {
+        guard process == nil, let thread = store?.thread(threadID) else { return }
+        transcript = AgentThreadLog.replay(log.load(), expiringPermissions: false)
+        let process = makeProcess()
+        process.attach()
+        self.process = process
+        runningOptions = thread.options
+        stopRequested = false
+        isTurnActive = thread.state == .running || thread.state == .waitingForYou
+        if !isTurnActive { scheduleIdleShutdown() }
     }
 
     private func nextRequestID() -> String {
@@ -259,6 +281,16 @@ public final class AgentSession: ObservableObject {
     func shutdown() {
         idleTimer?.invalidate()
         stopQuietly()
+    }
+
+    func releaseForQuit() {
+        idleTimer?.invalidate()
+        if isTurnActive || !transcript.pendingPermissions.isEmpty {
+            process?.detach()
+        } else {
+            process?.release()
+        }
+        process = nil
     }
 
     func deleteLog() {

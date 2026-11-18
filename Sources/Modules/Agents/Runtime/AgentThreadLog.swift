@@ -26,7 +26,7 @@ struct AgentThreadLog: Sendable {
         try? FileManager.default.removeItem(at: url)
     }
 
-    static func replay(_ records: [AgentLogRecord]) -> Transcript {
+    static func replay(_ records: [AgentLogRecord], expiringPermissions: Bool = true) -> Transcript {
         var transcript = Transcript()
         var lastDate = Date(timeIntervalSince1970: 0)
         for record in records {
@@ -46,7 +46,7 @@ struct AgentThreadLog: Sendable {
                 transcript.appendNotice(text, isError: isError, at: date)
             }
         }
-        transcript.expirePendingPermissions()
+        if expiringPermissions { transcript.expirePendingPermissions() }
         return transcript
     }
 }

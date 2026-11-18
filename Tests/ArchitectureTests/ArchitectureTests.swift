@@ -5,6 +5,7 @@ private let allowedLayers: [String: Set<String>] = [
     "XCastCore": [],
     "XCastKit": [],
     "CMonitor": [],
+    "XCastProcessHost": ["XCastCore"],
     "XCast": ["XCastCore", "XCastKit", "AgentsKit", "AwakeKit", "CaptureKit", "FocusKit", "MonitorKit", "PDFLibraryKit", "SwitcherKit", "WindowsKit"],
 ]
 

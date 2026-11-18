@@ -21,6 +21,7 @@ public final class AgentStore: ObservableObject {
     private var fileCache: [String: (date: Date, files: [String])] = [:]
     private var commandFetches = Set<String>()
     public let preferences: AgentPreferences
+    public let host: AgentHostClient
     public var focusedThreadID: String?
     public var onChange: () -> Void = {}
 
@@ -45,22 +46,27 @@ public final class AgentStore: ObservableObject {
     private let locateClaude: @MainActor (String) -> String?
 
     public init(files: JSONFileStore = .applicationSupport, preferences: AgentPreferences = AgentPreferences(),
+                hostEndpoint: AgentHostEndpoint = .standard,
                 locateClaude: @escaping @MainActor (String) -> String? = { ClaudeCLI.locate(override: $0) }) {
         self.files = files
+        host = AgentHostClient(endpoint: hostEndpoint)
         self.locateClaude = locateClaude
         self.preferences = preferences
         catalog = files.load(AgentModelCatalog.self, from: FileNames.models) ?? .builtIn
         documents = files.load([String: SearchDocument].self, from: FileNames.documents) ?? [:]
         commandsByFolder = files.load([String: [SlashCommand]].self, from: FileNames.commands) ?? [:]
         folderUsage = files.load(FrecencyStore.self, from: FileNames.folders) ?? FrecencyStore()
-        threads = (files.load([AgentThread].self, from: FileNames.threads) ?? []).map(Self.recoveredAfterRelaunch)
+        threads = files.load([AgentThread].self, from: FileNames.threads) ?? []
         for thread in threads { semantic.update(threadID: thread.id, text: semanticText(thread)) }
     }
 
-    private static func recoveredAfterRelaunch(_ thread: AgentThread) -> AgentThread {
-        var thread = thread
-        if thread.state == .running || thread.state == .waitingForYou { thread.state = .interrupted }
-        return thread
+    public func resumeLiveThreads() async {
+        let live = Set(await host.connect() ?? [])
+        for thread in threads where live.contains(thread.id) { session(for: thread.id)?.reattach() }
+        for key in live where thread(key) == nil { host.send(.release(key: key)) }
+        for thread in threads where !live.contains(thread.id) && (thread.state == .running || thread.state == .waitingForYou) {
+            updateThread(thread.id) { $0.state = .interrupted }
+        }
     }
 
     public var claudeExecutable: String? { locateClaude(preferences.claudePath) }
@@ -317,8 +323,9 @@ public final class AgentStore: ObservableObject {
     }
 
     public func shutdown() {
-        sessions.values.forEach { $0.shutdown() }
+        sessions.values.forEach { $0.releaseForQuit() }
         flushDocuments()
         JSONFileStore.flushPendingWrites()
+        host.disconnect()
     }
 }

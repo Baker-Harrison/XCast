@@ -8,6 +8,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "XCast", targets: ["XCast"]),
+        .executable(name: "XCastProcessHost", targets: ["XCastProcessHost"]),
         .library(name: "XCastCore", targets: ["XCastCore"])
     ],
     targets: [
@@ -107,6 +108,11 @@ let package = Package(
                 "AgentsKit"
             ],
             path: "Sources/XCast"
+        ),
+        .executableTarget(
+            name: "XCastProcessHost",
+            dependencies: ["XCastCore"],
+            path: "Sources/XCastProcessHost"
         ),
         .testTarget(
             name: "ArchitectureTests",

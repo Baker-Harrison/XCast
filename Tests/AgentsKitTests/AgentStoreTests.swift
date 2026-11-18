@@ -8,6 +8,7 @@ import XCastKit
 struct AgentStoreTests {
     let directory: URL
     let preferences: AgentPreferences
+    let host = TestAgentHost()
 
     init() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("agents-\(UUID().uuidString)", isDirectory: true)
@@ -22,7 +23,7 @@ struct AgentStoreTests {
     }
 
     func makeStore() -> AgentStore {
-        AgentStore(files: JSONFileStore(directory: directory), preferences: preferences)
+        AgentStore(files: JSONFileStore(directory: directory), preferences: preferences, hostEndpoint: host.endpoint)
     }
 
     func waitUntil(_ condition: () -> Bool) async {
@@ -69,11 +70,65 @@ struct AgentStoreTests {
         store.shutdown()
 
         let reopened = makeStore()
+        await reopened.resumeLiveThreads()
         #expect(reopened.thread(thread.id)?.state == .interrupted)
         let transcript = try #require(reopened.session(for: thread.id)?.transcript)
         #expect(transcript.userMessages == ["Say hello"])
         #expect(transcript.lastAssistantText == "Hello from fake claude")
         #expect(reopened.search("hello").first?.id == thread.id)
+    }
+
+    @Test func aThreadWaitingForPermissionSurvivesTheAppRestarting() async throws {
+        let first = makeStore()
+        let thread = first.startThread(in: directory.path, prompt: "please ask-permission", options: .standard)
+        await waitUntil { first.thread(thread.id)?.state == .waitingForYou }
+        first.shutdown()
+
+        let second = makeStore()
+        await second.resumeLiveThreads()
+        #expect(second.thread(thread.id)?.state == .waitingForYou)
+        let session = try #require(second.session(for: thread.id))
+        #expect(session.isProcessAlive)
+        let request = try #require(session.transcript.pendingPermissions.first)
+        #expect(request.summary == "make")
+        session.answer(request, with: .allow)
+        await waitUntil { second.thread(thread.id)?.lastMessage == "done after permission" }
+        #expect(second.thread(thread.id)?.state == .idle)
+        #expect(session.transcript.pendingPermissions.isEmpty)
+        second.shutdown()
+    }
+
+    @Test func aTurnThatFinishedWhileTheAppWasAwayIsPickedUpOnRelaunch() async throws {
+        let first = makeStore()
+        let thread = first.startThread(in: directory.path, prompt: "please ask-permission", options: .standard)
+        await waitUntil { first.thread(thread.id)?.state == .waitingForYou }
+        let request = try #require(first.session(for: thread.id)?.transcript.pendingPermissions.first)
+        first.session(for: thread.id)?.answer(request, with: .allow)
+        first.shutdown()
+
+        let second = makeStore()
+        await second.resumeLiveThreads()
+        await waitUntil { second.thread(thread.id)?.lastMessage == "done after permission" }
+        #expect(second.thread(thread.id)?.state == .idle)
+        #expect(second.session(for: thread.id)?.isTurnActive == false)
+        let texts = second.session(for: thread.id)?.transcript.entries.count ?? 0
+        let third = makeStore()
+        await third.resumeLiveThreads()
+        #expect(third.session(for: thread.id)?.transcript.entries.count == texts)
+        second.shutdown()
+        third.shutdown()
+    }
+
+    @Test func idleProcessesAreStoppedWhenTheAppQuits() async throws {
+        let first = makeStore()
+        let thread = first.startThread(in: directory.path, prompt: "Say hello", options: .standard)
+        await waitUntil { first.thread(thread.id)?.finishedAt != nil }
+        first.shutdown()
+        try await Task.sleep(for: .milliseconds(600))
+
+        let second = makeStore()
+        let live = await second.host.connect()
+        #expect(live == [])
     }
 
     @Test func aMissingCLIIsReportedInsteadOfCrashing() throws {
