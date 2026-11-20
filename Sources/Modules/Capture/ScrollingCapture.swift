@@ -48,16 +48,13 @@ final class ScrollingCapture {
         if x + size.width > screen.visibleFrame.maxX { x = cocoa.minX - size.width - 14 }
         if x < screen.visibleFrame.minX { x = cocoa.maxX - size.width - 14 }
         let y = min(max(cocoa.maxY - size.height, screen.visibleFrame.minY + 10), screen.visibleFrame.maxY - size.height)
-        let p = NSPanel(contentRect: NSRect(x: x, y: y, width: size.width, height: size.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.level = .statusBar
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = true
-        p.isMovableByWindowBackground = true
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         host.frame = NSRect(origin: .zero, size: size)
-        p.contentView = host
-        CaptureChrome.mark(p)
+        let p = NSPanel.floating(
+            frame: NSRect(x: x, y: y, width: size.width, height: size.height),
+            content: host,
+            movableByBackground: true,
+            isCaptureChrome: true
+        )
         p.orderFrontRegardless()
         panel = p
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in

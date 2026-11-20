@@ -80,15 +80,12 @@ final class RecordingFlow {
         let vf = screen.visibleFrame
         if origin.y < vf.minY + 8 { origin.y = max(rect.minY + 16, vf.minY + 16) }
         origin.x = min(max(origin.x, vf.minX + 8), vf.maxX - size.width - 8)
-        let p = NSPanel(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.level = .statusBar
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.hasShadow = true
-        p.isMovableByWindowBackground = true
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        p.contentView = host
-        CaptureChrome.mark(p)
+        let p = NSPanel.floating(
+            frame: NSRect(origin: origin, size: size),
+            content: host,
+            movableByBackground: true,
+            isCaptureChrome: true
+        )
         p.orderFrontRegardless()
         controls = p
     }

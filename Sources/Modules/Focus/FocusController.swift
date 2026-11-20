@@ -253,19 +253,13 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         if model.showBreakFloater {
             if floater == nil {
                 let side = BreakFloaterView.side
-                let panel = NSPanel(
-                    contentRect: NSRect(x: 0, y: 0, width: side, height: side),
-                    styleMask: [.borderless, .nonactivatingPanel],
-                    backing: .buffered,
-                    defer: false
+                let panel = NSPanel.floating(
+                    frame: NSRect(x: 0, y: 0, width: side, height: side),
+                    level: .floating,
+                    hasShadow: false,
+                    movableByBackground: true
                 )
                 panel.isFloatingPanel = true
-                panel.level = .floating
-                panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-                panel.isMovableByWindowBackground = true
-                panel.backgroundColor = .clear
-                panel.isOpaque = false
-                panel.hasShadow = false
                 panel.hidesOnDeactivate = false
                 panel.isReleasedWhenClosed = false
                 panel.appearance = model.appearance.nsAppearance

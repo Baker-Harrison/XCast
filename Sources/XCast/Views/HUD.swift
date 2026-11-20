@@ -16,17 +16,13 @@ final class HUD {
         hosting.layoutSubtreeIfNeeded()
         let size = hosting.fittingSize
 
-        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
-                            styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.level = .statusBar
-        panel.ignoresMouseEvents = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-        panel.contentView = hosting
-        CaptureChrome.mark(panel)
+        let panel = NSPanel.floating(
+            frame: NSRect(origin: .zero, size: size),
+            content: hosting,
+            collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .transient],
+            ignoresMouseEvents: true,
+            isCaptureChrome: true
+        )
 
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         if let visible = screen?.visibleFrame {

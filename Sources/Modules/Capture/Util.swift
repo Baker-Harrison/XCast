@@ -229,13 +229,7 @@ enum Countdown {
     static func run(seconds: Int, on screen: NSScreen = NSScreen.under()) async -> Bool {
         let size: CGFloat = 160
         let rect = NSRect(x: screen.frame.midX - size / 2, y: screen.frame.midY - size / 2, width: size, height: size)
-        let p = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.level = .screenSaver
-        p.isOpaque = false
-        p.backgroundColor = .clear
-        p.ignoresMouseEvents = true
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        CaptureChrome.mark(p)
+        let p = NSPanel.floating(frame: rect, level: .screenSaver, ignoresMouseEvents: true, isCaptureChrome: true)
         let fx = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: size, height: size))
         fx.material = .hudWindow
         fx.state = .active

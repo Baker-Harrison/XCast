@@ -32,6 +32,16 @@ struct AgentStoreTests {
         }
     }
 
+    func waitUntilHostHoldsNoSessions() async {
+        for _ in 0..<200 {
+            let probe = makeStore()
+            let live = await probe.host.connect()
+            probe.host.disconnect()
+            if live == [] { return }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+    }
+
     @Test func aThreadRunsThroughTheCLIAndIsReadyForReview() async throws {
         let store = makeStore()
         let thread = store.startThread(in: directory.path, prompt: "Say hello", options: .standard)
@@ -68,6 +78,7 @@ struct AgentStoreTests {
         await waitUntil { store.thread(thread.id)?.finishedAt != nil }
         store.updateThread(thread.id) { $0.state = .running }
         store.shutdown()
+        await waitUntilHostHoldsNoSessions()
 
         let reopened = makeStore()
         await reopened.resumeLiveThreads()
@@ -124,7 +135,7 @@ struct AgentStoreTests {
         let thread = first.startThread(in: directory.path, prompt: "Say hello", options: .standard)
         await waitUntil { first.thread(thread.id)?.finishedAt != nil }
         first.shutdown()
-        try await Task.sleep(for: .milliseconds(600))
+        await waitUntilHostHoldsNoSessions()
 
         let second = makeStore()
         let live = await second.host.connect()

@@ -78,6 +78,11 @@ private func hasComment(_ line: String) -> Bool {
         #expect(found.isEmpty, "use real isolation: \(found)")
     }
 
+    @Test func floatingPanelsAreBuiltOnlyThroughTheSharedFactory() {
+        let found = occurrences(of: "NSPanel(contentRect:", allowing: ["FloatingPanel.swift"])
+        #expect(found.isEmpty, "use NSPanel.floating(frame:): \(found)")
+    }
+
     @Test func standardUserDefaultsIsReachedOnlyThroughPreferences() {
         let found = occurrences(of: "UserDefaults.standard", allowing: ["PreferenceStore.swift"])
         #expect(found.isEmpty, "go through Preferences: \(found)")

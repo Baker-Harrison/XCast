@@ -139,9 +139,12 @@ final class GreenButtonMenu {
         let size = host.fittingSize
         let anchor = WindowEngine.fromAX(bf)
         let origin = CGPoint(x: anchor.midX - 26, y: anchor.minY - size.height - 1)
-        let p = NSPanel(contentRect: CGRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.level = .popUpMenu
-        p.contentView = host
+        let p = NSPanel.floating(
+            frame: CGRect(origin: origin, size: size),
+            content: host,
+            level: .popUpMenu,
+            collectionBehavior: []
+        )
         p.orderFrontRegardless()
         panel = p
     }
