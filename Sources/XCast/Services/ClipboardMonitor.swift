@@ -39,14 +39,32 @@ final class ClipboardMonitor: ObservableObject {
             .store(in: &cancellables)
     }
 
+    private var started = false
+
     func start() {
-        guard timer == nil else { return }
-        timer = MainThread.repeating(every: 1, tolerance: 0.5) { [weak self] in self?.poll() }
+        guard !started else { return }
+        started = true
+        settings.$clipboardHistoryEnabled
+            .removeDuplicates()
+            .sink { [weak self] enabled in self?.setPolling(enabled) }
+            .store(in: &cancellables)
     }
 
     func stop() {
+        started = false
         timer?.invalidate()
         timer = nil
+    }
+
+    private func setPolling(_ enabled: Bool) {
+        if enabled {
+            lastChangeCount = NSPasteboard.general.changeCount
+            guard timer == nil else { return }
+            timer = MainThread.repeating(every: 1.5, tolerance: 0.75) { [weak self] in self?.poll() }
+        } else {
+            timer?.invalidate()
+            timer = nil
+        }
     }
 
     func poll() {

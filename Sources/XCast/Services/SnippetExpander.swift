@@ -15,7 +15,13 @@ final class SnippetExpander {
     init(snippets: SnippetStore, settings: AppSettings) {
         self.snippets = snippets
         self.settings = settings
+        let hasKeywords = snippets.$snippets
+            .map { $0.contains { !$0.keyword.isEmpty } }
+            .removeDuplicates()
         settings.$snippetExpansionEnabled
+            .removeDuplicates()
+            .combineLatest(hasKeywords)
+            .map { $0 && $1 }
             .removeDuplicates()
             .sink { [weak self] enabled in self?.setEnabled(enabled) }
             .store(in: &cancellables)

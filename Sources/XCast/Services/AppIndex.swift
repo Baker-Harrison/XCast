@@ -105,7 +105,7 @@ final class AppIndex {
 enum IconCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 300
+        c.countLimit = 120
         return c
     }()
 

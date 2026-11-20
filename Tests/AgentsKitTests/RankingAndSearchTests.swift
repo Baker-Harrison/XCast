@@ -79,6 +79,17 @@ struct RankingAndSearchTests {
         let ranked = ThreadSearch.rank([a, b], query: "zzz qqq", index: index, now: now) { $0 == b.id ? 0.9 : 0.1 }
         #expect(ranked.map(\.id) == [b.id])
     }
+
+    @Test @MainActor func semanticIndexDefersEmbeddingLoadUntilMultiWordSearchAndReleasesOnDemand() {
+        let index = SemanticIndex()
+        index.update(threadID: "a", text: "Fix screenshot border on retina displays")
+        #expect(!index.isLoaded)
+        #expect(index.similarities(to: "screenshot").isEmpty)
+        #expect(!index.isLoaded)
+        _ = index.similarities(to: "retina display")
+        index.releaseMemory()
+        #expect(!index.isLoaded)
+    }
 }
 
 struct FolderSuggestionTests {

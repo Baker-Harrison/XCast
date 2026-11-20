@@ -322,6 +322,12 @@ public final class AgentStore: ObservableObject {
         suggester.expand(typed.trimmingCharacters(in: .whitespaces))
     }
 
+    public func releaseMemory() {
+        semantic.releaseMemory()
+        searchIndex = nil
+        fileCache.removeAll()
+    }
+
     public func shutdown() {
         sessions.values.forEach { $0.releaseForQuit() }
         flushDocuments()

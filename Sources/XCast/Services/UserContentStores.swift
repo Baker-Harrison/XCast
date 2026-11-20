@@ -5,16 +5,24 @@ import XCastCore
 @MainActor
 final class SnippetStore: ObservableObject {
     @Published var snippets: [Snippet] {
-        didSet { store.saveInBackground(snippets, to: SnippetStore.fileName) }
+        didSet {
+            keywords = Self.extractKeywords(from: snippets)
+            store.saveInBackground(snippets, to: SnippetStore.fileName)
+        }
     }
+    private(set) var keywords: [String]
     private let store = JSONFileStore.applicationSupport
     private static let fileName = "snippets.json"
 
     init() {
-        snippets = store.load([Snippet].self, from: SnippetStore.fileName) ?? Snippet.examples
+        let loaded = store.load([Snippet].self, from: SnippetStore.fileName) ?? Snippet.examples
+        snippets = loaded
+        keywords = Self.extractKeywords(from: loaded)
     }
 
-    var keywords: [String] { snippets.map(\.keyword).filter { !$0.isEmpty } }
+    private static func extractKeywords(from snippets: [Snippet]) -> [String] {
+        snippets.map(\.keyword).filter { !$0.isEmpty }
+    }
 
     func snippet(forKeyword keyword: String) -> Snippet? {
         snippets.first { $0.keyword == keyword }

@@ -84,7 +84,7 @@ public final class AgentHostClient {
     private func read(from connection: SocketConnection) {
         Thread.detachNewThread { [weak self] in
             while true {
-                switch connection.readLine(timeout: 1) {
+                switch connection.readLine() {
                 case .line(let line):
                     guard let event = ProcessHostEvent.decode(line) else { continue }
                     MainThread.fromAnyThread { self?.receive(event) }

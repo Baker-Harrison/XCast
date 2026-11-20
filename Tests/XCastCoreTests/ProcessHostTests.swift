@@ -203,4 +203,19 @@ struct ProcessHostTests {
         _ = try running.connect()
         #expect(throws: UnixSocketError.alreadyServed(running.path)) { try UnixSocket.listen(at: running.path) }
     }
+
+    @Test func blockingReadWakesImmediatelyWhenClosed() throws {
+        let running = RunningHost()
+        let client = try running.connect()
+        _ = try client.greet()
+        let connection = client.connection
+        let start = Date()
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 0.05)
+            connection.close()
+        }
+        let result = connection.readLine()
+        #expect(result == .closed)
+        #expect(Date().timeIntervalSince(start) < 1.0)
+    }
 }

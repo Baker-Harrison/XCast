@@ -3,25 +3,57 @@ import NaturalLanguage
 
 @MainActor
 final class SemanticIndex {
-    private lazy var embedding: NLEmbedding? = NLEmbedding.sentenceEmbedding(for: .english)
-    private var vectors: [String: (text: String, vector: [Double])] = [:]
+    private var embedding: NLEmbedding?
+    private var attemptedLoad = false
+    private var texts: [String: String] = [:]
+    private var vectors: [String: [Double]] = [:]
+
+    var isLoaded: Bool { embedding != nil }
 
     func update(threadID: String, text: String) {
-        guard vectors[threadID]?.text != text else { return }
-        guard let vector = embedding?.vector(for: text) else {
-            vectors[threadID] = nil
-            return
-        }
-        vectors[threadID] = (text, vector)
-    }
-
-    func remove(_ threadID: String) {
+        guard texts[threadID] != text else { return }
+        texts[threadID] = text
         vectors[threadID] = nil
     }
 
+    func remove(_ threadID: String) {
+        texts[threadID] = nil
+        vectors[threadID] = nil
+    }
+
+    func releaseMemory() {
+        embedding = nil
+        attemptedLoad = false
+        vectors.removeAll()
+    }
+
+    private func loadedEmbedding() -> NLEmbedding? {
+        if !attemptedLoad {
+            attemptedLoad = true
+            embedding = NLEmbedding.sentenceEmbedding(for: .english)
+        }
+        return embedding
+    }
+
     func similarities(to query: String) -> [String: Double] {
-        guard query.split(separator: " ").count >= 2, let target = embedding?.vector(for: query) else { return [:] }
-        return vectors.mapValues { Self.cosine($0.vector, target) }
+        guard !texts.isEmpty, query.split(separator: " ").count >= 2,
+              let model = loadedEmbedding(),
+              let target = model.vector(for: query) else { return [:] }
+        var scores: [String: Double] = [:]
+        scores.reserveCapacity(texts.count)
+        for (id, text) in texts {
+            let vector: [Double]
+            if let cached = vectors[id] {
+                vector = cached
+            } else if let computed = model.vector(for: text) {
+                vectors[id] = computed
+                vector = computed
+            } else {
+                continue
+            }
+            scores[id] = Self.cosine(vector, target)
+        }
+        return scores
     }
 
     static func cosine(_ a: [Double], _ b: [Double]) -> Double {

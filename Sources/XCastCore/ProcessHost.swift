@@ -92,10 +92,12 @@ public final class ProcessHost: Sendable {
     }
 
     public func stop() {
-        let processes = state.withLock { state in
+        let (processes, client) = state.withLock { state in
             state.stopping = true
-            return state.entries.values.filter { !$0.exited }.map(\.process)
+            let active = state.entries.values.filter { !$0.exited }.map(\.process)
+            return (active, state.client)
         }
+        client?.close()
         processes.forEach { $0.terminate() }
     }
 
@@ -116,7 +118,7 @@ public final class ProcessHost: Sendable {
 
     private func converse(with connection: SocketConnection) {
         while true {
-            switch connection.readLine(timeout: 1) {
+            switch connection.readLine() {
             case .line(let line):
                 if let request = ProcessHostRequest.decode(line) { handle(request, from: connection) }
             case .timedOut:

@@ -50,6 +50,7 @@ final class LauncherWindowController: NSObject {
 
     func show() {
         if !panel.isVisible {
+            viewModel.environment.clipboard.poll()
             let front = NSWorkspace.shared.frontmostApplication
             previousApp = front == NSRunningApplication.current ? previousApp : front
             viewModel.prepareForShow()

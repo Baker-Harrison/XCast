@@ -30,6 +30,11 @@ public final class AgentsModule: XCastModule {
         started = false
     }
 
+    public func releaseMemory() {
+        guard started else { return }
+        store.releaseMemory()
+    }
+
     public func commands() -> [ModuleCommand] {
         let keywords = ["agent", "claude", "code", "thread", "chat", "ai"]
         return [

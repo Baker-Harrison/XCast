@@ -36,7 +36,8 @@ public final class AwakeModule: XCastModule {
                     guard let self else { return }
                     self.status?.refresh()
                     self.setHotKeyEnabled(prefs.hotkeyEnabled)
-                    if prefs.triggersEnabled {
+                    let hasActiveTriggers = prefs.triggersEnabled && prefs.triggers.contains { $0.enabled && !$0.conditions.isEmpty }
+                    if hasActiveTriggers {
                         TriggerEngine.shared.startMonitoring()
                     } else if TriggerEngine.shared.isMonitoring {
                         TriggerEngine.shared.stopMonitoring()

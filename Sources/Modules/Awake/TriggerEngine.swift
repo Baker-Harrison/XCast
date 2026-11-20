@@ -78,8 +78,15 @@ final class TriggerEngine {
             return
         }
 
+        let activeTriggers = prefs.triggers.filter { $0.enabled && !$0.conditions.isEmpty }
+        guard !activeTriggers.isEmpty else {
+            if sessions.session?.isTrigger == true { sessions.end(reason: "Triggers were turned off.") }
+            suppressed.removeAll()
+            return
+        }
+
         let ctx = ProbeContext()
-        let matching = prefs.triggers.filter { $0.matches(ctx) }
+        let matching = activeTriggers.filter { $0.matches(ctx) }
         let matchingIDs = Set(matching.map(\.id))
         suppressed.formIntersection(matchingIDs)
 
