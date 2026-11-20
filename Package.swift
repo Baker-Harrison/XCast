@@ -83,7 +83,7 @@ let package = Package(
         ),
         .target(
             name: "FocusKit",
-            dependencies: ["XCastKit"],
+            dependencies: ["XCastKit", "XCastCore"],
             path: "Sources/Modules/Focus"
         ),
         .target(

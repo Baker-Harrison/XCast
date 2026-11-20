@@ -1,4 +1,5 @@
 import AppKit
+import XCastCore
 import XCastKit
 import Combine
 import Foundation
@@ -56,15 +57,15 @@ final class FocusModel: ObservableObject {
     var floaterY: Double?
 
     let defaults: PreferenceStore
-    let sessionsURL: URL?
+    let sessionsStore: JSONFileStore?
     static let settingsKey = "focus.settings"
     static let runningKey = "focus.running"
     static let legacyDomain = "local.harrison.Tomato2"
     static let legacySettingsKey = "Tomato2.Settings"
 
-    init(defaults: PreferenceStore = .standard, sessionsURL: URL? = FocusStorage.sessionsURL) {
+    init(defaults: PreferenceStore = .standard, sessionsStore: JSONFileStore? = FocusStorage.store) {
         self.defaults = defaults
-        self.sessionsURL = sessionsURL
+        self.sessionsStore = sessionsStore
         let migrated = loadSettings()
         loadSessions()
         restoreRunning()

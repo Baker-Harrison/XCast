@@ -13,7 +13,7 @@ final class AppSettings: ObservableObject {
 
     @Published var launcherHotKey: HotKeyCombo {
         didSet {
-            if let data = try? JSONEncoder().encode(launcherHotKey) { defaults.set(data, forKey: Keys.hotKey) }
+            defaults.encode(launcherHotKey, forKey: Keys.hotKey)
             NotificationCenter.default.post(name: .xcastHotKeyChanged, object: nil)
         }
     }
@@ -73,12 +73,7 @@ final class AppSettings: ObservableObject {
             Keys.fileSearchHome: true,
             Keys.personalizedRanking: true
         ])
-        if let data = defaults.data(forKey: Keys.hotKey),
-        let combo = try? JSONDecoder().decode(HotKeyCombo.self, from: data) {
-            launcherHotKey = combo
-        } else {
-            launcherHotKey = .defaultLauncher
-        }
+        launcherHotKey = defaults.decode(HotKeyCombo.self, forKey: Keys.hotKey) ?? .defaultLauncher
         clipboardHistoryEnabled = defaults.bool(forKey: Keys.clipboardEnabled)
         clipboardHistoryLimit = defaults.integer(forKey: Keys.clipboardLimit)
         clipboardCapturesImages = defaults.bool(forKey: Keys.clipboardImages)

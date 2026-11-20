@@ -85,9 +85,7 @@ final class Settings: ObservableObject {
     private init() { prefs = Settings.load() }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(prefs) {
-            PreferenceStore.standard.set(data, forKey: Settings.key)
-        }
+        PreferenceStore.standard.encode(prefs, forKey: Settings.key)
     }
 
     private static func load() -> Prefs {

@@ -253,12 +253,10 @@ final class AppSettings: ObservableObject {
     }
 
     private init() {
-        if let data = PreferenceStore.standard.data(forKey: Self.key),
-        let decoded = try? JSONDecoder().decode(Config.self, from: data) {
+        if let decoded = PreferenceStore.standard.decode(Config.self, forKey: Self.key) {
             config = decoded
-        } else if let data = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacyKey),
-                let decoded = try? JSONDecoder().decode(Config.self, from: data) {
-            config = decoded
+        } else if let legacy = PreferenceStore.suite(named: Self.legacyDomain)?.decode(Config.self, forKey: Self.legacyKey) {
+            config = legacy
             save()
         } else {
             config = Config()
@@ -266,9 +264,7 @@ final class AppSettings: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(config) {
-            PreferenceStore.standard.set(data, forKey: Self.key)
-        }
+        PreferenceStore.standard.encode(config, forKey: Self.key)
     }
 
     func reset() { config = Config() }

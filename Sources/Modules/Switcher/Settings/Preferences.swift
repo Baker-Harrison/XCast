@@ -296,10 +296,9 @@ final class Preferences: ObservableObject {
     let changes = PassthroughSubject<(Settings, Settings), Never>()
 
     private init() {
-        if let data = PreferenceStore.standard.data(forKey: Self.key), let decoded = try? JSONDecoder().decode(Settings.self, from: data) {
+        if let decoded = PreferenceStore.standard.decode(Settings.self, forKey: Self.key) {
             s = decoded
-        } else if let data = PreferenceStore.suite(named: Self.legacyDomain)?.data(forKey: Self.legacyKey),
-                var migrated = try? JSONDecoder().decode(Settings.self, from: data) {
+        } else if var migrated = PreferenceStore.suite(named: Self.legacyDomain)?.decode(Settings.self, forKey: Self.legacyKey) {
             migrated.menubarIcon = .hidden
             s = migrated
             save()
@@ -309,9 +308,7 @@ final class Preferences: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(s) {
-            PreferenceStore.standard.set(data, forKey: Self.key)
-        }
+        PreferenceStore.standard.encode(s, forKey: Self.key)
     }
 
     func reset() { s = Settings() }

@@ -260,9 +260,7 @@ final class Store: ObservableObject {
         Store.migrateLegacyDefaults(from: PreferenceStore.suite(named: Store.legacyDomain), to: d)
         let p = Store.prefix
         func load(_ key: String, _ defs: [CommandDef]) -> [Command] {
-            if let data = d.data(forKey: p + key),
-            let cmds = try? JSONDecoder().decode([Command].self, from: data) { return cmds }
-            return defs.map(Command.init(def:))
+            d.decode([Command].self, forKey: p + key) ?? defs.map(Command.init(def:))
         }
         horizontalCommands = load("horizontalCommands", DefaultCommands.horizontal)
         verticalCommands = load("verticalCommands", DefaultCommands.vertical)
@@ -290,7 +288,7 @@ final class Store: ObservableObject {
     }
 
     private func save(_ cmds: [Command], _ key: String) {
-        if let data = try? JSONEncoder().encode(cmds) { put(data, key) }
+        d.encode(cmds, forKey: Store.prefix + key)
     }
 
     func reloadFromDefaults() {

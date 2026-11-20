@@ -1,4 +1,5 @@
 import AppKit
+import XCastCore
 import XCastKit
 import Combine
 import Foundation
@@ -63,9 +64,7 @@ extension FocusModel {
             floaterOriginY: floaterY,
             showStatusItem: showStatusItem
         )
-        if let data = try? JSONEncoder().encode(blob) {
-            defaults.set(data, forKey: Self.settingsKey)
-        }
+        defaults.encode(blob, forKey: Self.settingsKey)
     }
 
     func rememberFloater(origin: CGPoint) {
@@ -75,28 +74,15 @@ extension FocusModel {
     }
 
     func loadSessions() {
-        guard let sessionsURL, let data = try? Data(contentsOf: sessionsURL) else { return }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        sessions = (try? decoder.decode([Session].self, from: data)) ?? []
+        guard let sessionsStore else { return }
+        sessions = sessionsStore.load([Session].self, from: FocusStorage.sessionsFileName) ?? []
     }
-
-    static let sessionsIO = DispatchQueue(label: "xcast.focus.sessions", qos: .utility)
 
     func saveSessions() {
-        guard let sessionsURL else { return }
-        let snapshot = sessions
-        Self.sessionsIO.async {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            if let data = try? encoder.encode(snapshot) {
-                try? data.write(to: sessionsURL, options: .atomic)
-            }
-        }
+        sessionsStore?.saveInBackground(sessions, to: FocusStorage.sessionsFileName)
     }
 
-    func flushWrites() { Self.sessionsIO.sync {} }
+    func flushWrites() { JSONFileStore.flushPendingWrites() }
 
     func saveRunning() {
         guard ready, endMode != .syncHour else { return }
@@ -111,9 +97,7 @@ extension FocusModel {
             announced: announced,
             goal: goal
         )
-        if let data = try? JSONEncoder().encode(blob) {
-            defaults.set(data, forKey: Self.runningKey)
-        }
+        defaults.encode(blob, forKey: Self.runningKey)
     }
 
     func clearRunning() {
@@ -122,8 +106,7 @@ extension FocusModel {
 
     func restoreRunning() {
         guard endMode != .syncHour,
-            let data = defaults.data(forKey: Self.runningKey),
-            let blob = try? JSONDecoder().decode(RunningBlob.self, from: data) else { return }
+            let blob = defaults.decode(RunningBlob.self, forKey: Self.runningKey) else { return }
         phase = blob.phase
         endDate = blob.endDate
         planned = blob.planned
