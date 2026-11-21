@@ -1,14 +1,11 @@
 import AppKit
-import Combine
-import ServiceManagement
 import SwiftUI
-import XCastCore
 import XCastKit
 
 struct PermissionsSettingsView: View {
     @ObservedObject var registry: ModuleRegistry
     let permissions: PermissionCenter
-    @State private var tick = 0
+    @State private var statuses: [Permission: Permission.Status] = [:]
 
     private struct Need: Identifiable {
         let permission: Permission
@@ -34,24 +31,59 @@ struct PermissionsSettingsView: View {
         Form {
             Section {
                 ForEach(needs) { need in
-                    PermissionRow(permission: need.permission, reasons: need.reasons, permissions: permissions, tick: tick)
+                    PermissionRow(
+                        permission: need.permission,
+                        reasons: need.reasons,
+                        status: statuses[need.permission] ?? permissions.status(of: need.permission),
+                        onAllow: {
+                            permissions.request(need.permission)
+                            refreshSoon()
+                        },
+                        onReset: {
+                            permissions.reset(need.permission)
+                            refreshSoon()
+                        }
+                    )
                 }
             } footer: {
                 Text("Only permissions used by modules that are turned on are listed. This page updates by itself when you change something in System Settings.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in tick &+= 1 }
-        .onReceive(Timer.publish(every: 3, tolerance: 1, on: .main, in: .common).autoconnect()) { _ in tick &+= 1 }
+        .onAppear { refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2.5))
+                if !Task.isCancelled { refresh() }
+            }
+        }
+    }
+
+    private func refresh() {
+        permissions.refreshNotificationStatus()
+        var updated: [Permission: Permission.Status] = [:]
+        for permission in Permission.allCases {
+            updated[permission] = permissions.status(of: permission)
+        }
+        statuses = updated
+    }
+
+    private func refreshSoon() {
+        MainThread.after(0.6) { refresh() }
     }
 }
 
 private struct PermissionRow: View {
     let permission: Permission
     let reasons: [(who: String, why: String, required: Bool)]
-    let permissions: PermissionCenter
-    let tick: Int
+    let status: Permission.Status
+    let onAllow: () -> Void
+    let onReset: () -> Void
 
     private var help: String {
         var text = "Turn on XCast in System Settings → Privacy & Security → \(permission.title)."
@@ -61,7 +93,6 @@ private struct PermissionRow: View {
     }
 
     var body: some View {
-        let status = permissions.status(of: permission)
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.blue.gradient)
@@ -74,18 +105,16 @@ private struct PermissionRow: View {
                     (Text(reason.who).fontWeight(.medium) + Text(" – \(reason.why)\(reason.required ? "" : " (optional)")"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if status == .denied {
                     Text(help)
                         .font(.system(size: 11.5))
                         .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
                     HStack(spacing: 8) {
                         Button("Open System Settings") { permission.openSystemSettings() }
                         if permission.canReset {
-                            Button("Reset") { permissions.reset(permission) }
+                            Button("Reset", action: onReset)
                                 .help("Removes XCast from this list in System Settings and asks again")
                         }
                         if permission.needsRelaunchAfterGranting {
@@ -107,11 +136,11 @@ private struct PermissionRow: View {
                     .foregroundStyle(.orange)
                     .font(.system(size: 12, weight: .medium))
             case .notDetermined:
-                Button("Allow…") { permissions.request(permission) }
+                Button("Allow…", action: onAllow)
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
             }
         }
         .padding(.vertical, 3)
-        .id(tick)
     }
 }

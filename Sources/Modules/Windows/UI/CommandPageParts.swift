@@ -6,19 +6,26 @@ struct SectionHeader: View {
     let toggle: () -> Void, addCommand: () -> Void, addDivider: () -> Void
     var body: some View {
         HStack(spacing: 6) {
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
             Spacer()
             Button(action: toggle) {
-                Image(systemName: expanded ? "chevron.down.circle.fill" : "chevron.right.circle.fill").font(.system(size: 19))
-                    .symbolRenderingMode(.palette).foregroundStyle(Color(white: 0.16), Theme.control)
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
             }.buttonStyle(.plain).help(expanded ? "Collapse" : "Expand")
             Menu {
                 Button("Command", action: addCommand)
                 Button("Divider", action: addDivider)
-            } label: { Image(systemName: "plus.circle.fill").font(.system(size: 19)).symbolRenderingMode(.palette).foregroundStyle(Color(white: 0.16), Theme.control) }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+            }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Add")
         }
-        .padding(.horizontal, 9).frame(height: 40)
+        .padding(.horizontal, 8).frame(height: 34)
     }
 }
 
@@ -32,12 +39,18 @@ struct CommandListRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            MiniIcon(cmd: cmd, axis: axis, selected: selected).frame(width: 25, height: 15).padding(.leading, 10)
-            if cmd.kind != .divider { Text(cmd.name).font(.system(size: 13)).foregroundColor(selected ? .white : .primary).padding(.leading, 10) }
-            Spacer(minLength: 0)
+            MiniIcon(cmd: cmd, axis: axis, selected: selected).frame(width: 25, height: 15).padding(.leading, 8)
+            if cmd.kind != .divider {
+                Text(cmd.name)
+                    .font(.system(size: 13))
+                    .foregroundColor(selected ? .white : .primary)
+                    .lineLimit(1)
+                    .padding(.leading, 9)
+            }
+            Spacer(minLength: 4)
             HStack(spacing: 4) {
-                if hover || !cmd.inGreenButtonMenu { glyph(.green, $cmd.inGreenButtonMenu, shown: true) }
-                if hover || !cmd.inMenuBar { glyph(.menuBar, $cmd.inMenuBar, shown: true) }
+                if hover || !cmd.inGreenButtonMenu { glyph(.green, $cmd.inGreenButtonMenu) }
+                if hover || !cmd.inMenuBar { glyph(.menuBar, $cmd.inMenuBar) }
                 if hover {
                     Button(action: remove) { RemoveGlyph(selected: selected) }.buttonStyle(.plain)
                         .disabled(cmd.kind == .special).opacity(cmd.kind == .special ? 0.35 : 1)
@@ -46,13 +59,13 @@ struct CommandListRow: View {
             }.padding(.trailing, 8)
         }
         .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Theme.blue : (hover ? Theme.listItemHover : .clear)))
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(selected ? Color.accentColor : (hover ? Color.primary.opacity(0.06) : .clear)))
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
         .onHover { hover = $0 }
     }
 
-    private func glyph(_ kind: VisGlyph.Kind, _ on: Binding<Bool>, shown: Bool) -> some View {
+    private func glyph(_ kind: VisGlyph.Kind, _ on: Binding<Bool>) -> some View {
         Button { on.wrappedValue.toggle() } label: { VisGlyph(kind: kind, on: on.wrappedValue, selected: selected) }
             .buttonStyle(.plain)
             .help(kind == .green ? (on.wrappedValue ? "Visible in green button menu" : "Not visible in green button menu")
@@ -65,11 +78,11 @@ struct VisGlyph: View {
     let kind: Kind, on: Bool, selected: Bool
     @State private var over = false
     var body: some View {
-        let tint: Color = selected ? .white : (on ? (over ? (kind == .green ? Theme.green : Theme.blue) : Color(white: 0.72)) : (over ? Theme.blue : Color(white: 0.45)))
+        let tint: Color = selected ? .white : (on ? (over ? (kind == .green ? Theme.green : Theme.blue) : Color.secondary.opacity(0.75)) : (over ? Theme.blue : Color.secondary.opacity(0.4)))
         ZStack {
             RoundedRectangle(cornerRadius: 4.5).fill(tint.opacity(selected && !on ? 0.5 : 1)).frame(width: 16, height: 16)
-            Canvas { ctx, size in
-                let c = selected ? Theme.blue : Color(white: 0.15)
+            Canvas { ctx, _ in
+                let c = selected ? Color.accentColor : Color(nsColor: .windowBackgroundColor)
                 if kind == .green {
                     ctx.fill(Path(ellipseIn: CGRect(x: 3.5, y: 3.5, width: 4, height: 4)), with: .color(c))
                 } else {
@@ -87,15 +100,15 @@ struct MiniIcon: View {
     var body: some View {
         let (cols, rows) = Grid.size(axis)
         let fg: Color = selected ? .white : targetBlue
-        let bg: Color = selected ? Color.white.opacity(0.35) : Color(red: 0.21, green: 0.3, blue: 0.5)
+        let bg: Color = selected ? Color.white.opacity(0.35) : targetBlue.opacity(0.18)
         let w: CGFloat = axis == .horizontal ? 25 : 15, h: CGFloat = axis == .horizontal ? 15 : 25
         Group {
             if cmd.kind == .divider {
-                Capsule().fill(selected ? Color.white : Color(white: 0.42)).frame(width: 25, height: 4)
+                Capsule().fill(selected ? Color.white : Color.secondary.opacity(0.45)).frame(width: 25, height: 4)
             } else if cmd.kind == .special {
                 ZStack {
                     RoundedRectangle(cornerRadius: 3).fill(bg)
-                    Image(systemName: Self.symbol(cmd.special)).font(.system(size: 12, weight: .bold)).foregroundColor(fg)
+                    Image(systemName: Self.symbol(cmd.special)).font(.system(size: 11, weight: .bold)).foregroundColor(fg)
                 }.frame(width: w, height: h)
             } else {
                 Canvas { ctx, size in
@@ -125,17 +138,35 @@ struct DetailCard<Content: View>: View {
     var toggle: Binding<Bool>? = nil
     @ViewBuilder let content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(title).font(.system(size: 13))
+                Text(title).font(.system(size: 13, weight: .medium))
                 Spacer()
-                if let t = toggle { BlueToggle(isOn: t) }
+                if let t = toggle { Toggle(title, isOn: t).toggleStyle(.switch).labelsHidden().controlSize(.small) }
             }
             content
         }
-        .padding(.horizontal, 14).padding(.vertical, 14)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
+    }
+}
+
+struct DetailToggleCard: View {
+    let title: String
+    @Binding var isOn: Bool
+    var body: some View {
+        HStack {
+            Text(title).font(.system(size: 13, weight: .medium))
+            Spacer()
+            Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
     }
 }
 
@@ -146,7 +177,7 @@ struct CommandDetail: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 19) {
+            VStack(spacing: 12) {
                 if cmd.kind == .custom {
                     DetailCard(title: "Intended window size and position") {
                         TargetGrid(segments: $cmd.target, axis: axis).frame(maxWidth: .infinity)
@@ -164,12 +195,10 @@ struct CommandDetail: View {
                             .frame(maxWidth: .infinity)
                     }
                 }
-                if cmd.kind != .custom || true {
-                    DetailCard(title: "Visible in green button menu", toggle: $cmd.inGreenButtonMenu) { EmptyView() }.padding(.vertical, -6)
-                    DetailCard(title: "Visible in menu bar", toggle: $cmd.inMenuBar) { EmptyView() }.padding(.vertical, -6)
-                }
+                DetailToggleCard(title: "Visible in green button menu", isOn: $cmd.inGreenButtonMenu)
+                DetailToggleCard(title: "Visible in menu bar", isOn: $cmd.inMenuBar)
             }
-            .padding(.horizontal, 18).padding(.vertical, 18)
+            .padding(16)
         }
     }
 }
@@ -188,22 +217,22 @@ struct TargetGrid: View {
                 for r in 0..<rows { for c in 0..<cols {
                     let on = box.map { c >= $0.x && c < $0.x + $0.w && r >= $0.y && r < $0.y + $0.h } ?? false
                     ctx.fill(Path(roundedRect: CGRect(x: CGFloat(c) * cellPitch, y: CGFloat(r) * cellPitch, width: cellSize, height: cellSize), cornerRadius: 3),
-                             with: .color(on ? targetBlue : Color(white: on ? 0.3 : 0.235)))
+                             with: .color(on ? targetBlue : Color.primary.opacity(0.12)))
                 } }
             }
             .frame(width: w, height: h)
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                 let c = min(max(Int(v.location.x / cellPitch), 0), cols - 1), r = min(max(Int(v.location.y / cellPitch), 0), rows - 1)
-                if anchor == nil { anchor = (min(max(Int(v.startLocation.x / cellPitch), 0), cols - 1), min(max(Int(v.startLocation.y / cellPitch), 0), rows - 1)) }
-                let a = anchor!
-                segments = [GridRect(min(a.0, c), min(a.1, r), abs(a.0 - c) + 1, abs(a.1 - r) + 1)]
+                let start = anchor ?? (min(max(Int(v.startLocation.x / cellPitch), 0), cols - 1), min(max(Int(v.startLocation.y / cellPitch), 0), rows - 1))
+                anchor = start
+                segments = [GridRect(min(start.0, c), min(start.1, r), abs(start.0 - c) + 1, abs(start.1 - r) + 1)]
             }.onEnded { _ in anchor = nil })
             if let b = box {
                 FractionBadge(text: reduced(b.w, cols)).position(x: (CGFloat(b.x) + CGFloat(b.w) / 2) * cellPitch, y: -15)
                 FractionBadge(text: reduced(b.h, rows)).position(x: -15, y: (CGFloat(b.y) + CGFloat(b.h) / 2) * cellPitch)
             }
         }
-        .frame(width: w, height: h).padding(.top, 30).padding(.bottom, 28)
+        .frame(width: w, height: h).padding(.top, 26).padding(.bottom, 16)
     }
 
     private func bounds() -> GridRect? {
@@ -229,29 +258,30 @@ struct ActivationGrid: View {
         let mine = GridEditor.cells(segments), theirs = GridEditor.cells(others)
         Canvas { ctx, _ in
             func capsule(_ g: GridRect, _ color: Color) {
-                let r = CGRect(x: CGFloat(g.x) * cellPitch - 1, y: CGFloat(g.y) * cellPitch - 1, width: CGFloat(g.w) * cellPitch - 2 + 2, height: CGFloat(g.h) * cellPitch - 2 + 2)
+                let r = CGRect(x: CGFloat(g.x) * cellPitch - 1, y: CGFloat(g.y) * cellPitch - 1, width: CGFloat(g.w) * cellPitch, height: CGFloat(g.h) * cellPitch)
                 ctx.fill(Path(roundedRect: r, cornerRadius: 8), with: .color(color))
             }
-            for g in others { capsule(g, Color(white: 0.278)) }
-            for g in segments { capsule(g, dimmed ? Color(white: 0.35) : targetBlue) }
+            for g in others { capsule(g, Color.primary.opacity(0.14)) }
+            for g in segments { capsule(g, dimmed ? Color.secondary.opacity(0.35) : targetBlue) }
             for r in 0..<rows { for c in 0..<cols {
                 let k = GridEditor.key(c, r)
-                let dark = mine.contains(k) && !dimmed
+                let active = mine.contains(k) && !dimmed
                 ctx.fill(Path(ellipseIn: CGRect(x: CGFloat(c) * cellPitch + cellSize / 2 - 1.5, y: CGFloat(r) * cellPitch + cellSize / 2 - 1.5, width: 3, height: 3)),
-                         with: .color(dark ? Color(white: 0.12) : (theirs.contains(k) ? Color(white: 0.55) : Theme.areaDot)))
+                         with: .color(active ? Color.white.opacity(0.85) : (theirs.contains(k) ? Color.secondary.opacity(0.55) : Color.secondary.opacity(0.35))))
             } }
         }
         .frame(width: CGFloat(cols) * cellPitch, height: CGFloat(rows) * cellPitch)
-        .padding(10).padding(.top, 12).padding(.bottom, 17)
+        .padding(10).padding(.top, 8).padding(.bottom, 12)
         .opacity(dimmed ? 0.6 : 1)
         .gesture(DragGesture(minimumDistance: 0).onChanged { v in
             guard !dimmed else { return }
-            let c = Int((v.location.x - 10) / cellPitch), r = Int((v.location.y - 22) / cellPitch)
+            let c = Int((v.location.x - 10) / cellPitch), r = Int((v.location.y - 18) / cellPitch)
             guard c >= 0, r >= 0, c < cols, r < rows, !theirs.contains(GridEditor.key(c, r)) else { return }
             var on = mine
             let k = GridEditor.key(c, r)
-            if painting == nil { painting = !on.contains(k) }
-            if painting! { on.insert(k) } else { on.remove(k) }
+            let paint = painting ?? !on.contains(k)
+            painting = paint
+            if paint { on.insert(k) } else { on.remove(k) }
             segments = GridEditor.segments(from: on, cols: cols, rows: rows)
         }.onEnded { _ in painting = nil })
     }
@@ -270,11 +300,14 @@ struct ShortcutPill: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(action: { recording ? stop() : start() }) {
-                Text(label).font(.system(size: 14)).foregroundColor(taken ? Theme.red : (recording ? .primary : (enabled ? .primary : .secondary)))
-                    .frame(maxWidth: .infinity).frame(height: 26)
-                    .background(Capsule().fill(Theme.shortcutField))
-                    .overlay(Capsule().strokeBorder(recording ? Theme.blue : Theme.border, lineWidth: recording ? 1.5 : 1))
-            }.buttonStyle(.plain).onDisappear { stop() }
+                Text(label).font(.system(size: 13, weight: .medium)).foregroundColor(taken ? Theme.red : (recording ? .accentColor : (enabled ? .primary : .secondary)))
+                    .frame(maxWidth: .infinity).frame(height: 28)
+                    .background(Capsule().fill(Color(nsColor: .textBackgroundColor)))
+                    .overlay(Capsule().strokeBorder(recording ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: recording ? 1.5 : 1))
+            }
+            .buttonStyle(.plain)
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
+            .onDisappear { stop() }
             if enabled, let sc = shortcut, hotKeys.unavailable.contains(sc) {
                 Text("Another app is using this shortcut, so it won’t work until you change it.")
                     .font(.caption).foregroundStyle(.secondary)

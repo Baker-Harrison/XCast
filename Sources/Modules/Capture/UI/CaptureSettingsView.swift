@@ -24,17 +24,19 @@ struct GeneralSettings: View {
         Form {
             Section("After capture") { AfterCaptureToggles(settings: settings) }
             Section("Files") {
-                HStack {
-                    Text("Save to")
-                    Spacer()
-                    Text(settings.value.saveDirectoryURL.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    Button("Choose…") {
-                        let p = NSOpenPanel()
-                        p.canChooseDirectories = true
-                        p.canChooseFiles = false
-                        p.canCreateDirectories = true
-                        if p.runModal() == .OK, let u = p.url { settings.value.saveDirectory = u.path }
+                LabeledContent("Save to") {
+                    HStack(spacing: 8) {
+                        Text(settings.value.saveDirectoryURL.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("Choose…") {
+                            let p = NSOpenPanel()
+                            p.canChooseDirectories = true
+                            p.canChooseFiles = false
+                            p.canCreateDirectories = true
+                            if p.runModal() == .OK, let u = p.url { settings.value.saveDirectory = u.path }
+                        }
                     }
                 }
                 TextField("File name prefix", text: $settings.value.filePrefix)
@@ -48,6 +50,7 @@ struct GeneralSettings: View {
                 Picker("Delete history after", selection: $settings.value.historyDays) {
                     Text("1 day").tag(1); Text("1 week").tag(7); Text("1 month").tag(30); Text("1 year").tag(365); Text("Never").tag(0)
                 }
+                .disabled(!settings.value.keepHistory)
             }
         }
         .formStyle(.grouped)
@@ -163,30 +166,27 @@ struct QuickAccessSettings: View {
 
 struct ShortcutSettings: View {
     @ObservedObject var settings: SettingsStore<CaptureSettings>
-    let hotkeys: HotkeyManager
-    @State private var refresh = 0
+    @ObservedObject var hotkeys: HotkeyManager
 
     var body: some View {
+        let _ = hotkeys.revision
         Form {
             Section {
                 Toggle("Use ⌘⇧3, ⌘⇧4 and ⌘⇧5 for Capture", isOn: $settings.value.useSystemShortcuts)
                     .onChange(of: settings.value.useSystemShortcuts) { _, on in
                         SystemShortcuts.apply(takeOver: on)
-                        hotkeys.reload()
-                        refresh += 1
+                        hotkeys.notifyDefaultsChanged()
                     }
                 Text("Replaces the built-in macOS screenshot shortcuts. Turn off to give them back to macOS.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Global shortcuts") {
                 ForEach(HotkeyAction.allCases) { a in
-                    HStack {
-                        Text(a.title)
-                        Spacer()
+                    LabeledContent(a.title) {
                         HotKeyRecorderField(
                             combo: Binding(
                                 get: { hotkeys.hotkey(for: a) },
-                                set: { hotkeys.set($0, for: a); refresh += 1 }),
+                                set: { hotkeys.set($0, for: a) }),
                             isClearable: true,
                             recordingChanged: { $0 ? hotkeys.unregisterAll() : hotkeys.reload() })
                     }
@@ -195,11 +195,9 @@ struct ShortcutSettings: View {
             Section {
                 Button("Restore Defaults") {
                     HotkeyAction.allCases.forEach { hotkeys.reset($0) }
-                    refresh += 1
                 }
             }
         }
         .formStyle(.grouped)
-        .id(refresh)
     }
 }

@@ -19,7 +19,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         environment.bootstrap()
         launcher = LauncherWindowController(environment: environment)
         settingsWindow = SettingsWindowController(environment: environment)
-        environment.openSettings = { [weak self] tab in self?.settingsWindow.show(tab: tab) }
+        environment.openSettings = { [weak self] tab, itemID in self?.settingsWindow.show(tab: tab, selecting: itemID) }
+        environment.setHotKeyPaused = { [weak self] paused in
+            if paused {
+                self?.hotKey = nil
+            } else {
+                self?.registerHotKey()
+            }
+        }
         menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
         environment.modules.startEnabled(staggered: true)
         MainThread.after(2.0) { malloc_zone_pressure_relief(nil, 0) }

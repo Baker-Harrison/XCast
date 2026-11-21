@@ -155,7 +155,7 @@ final class SnippetsScreen: LauncherScreen {
                     },
                     ItemAction("Copy Snippet", symbol: "doc.on.doc") { vm in vm.copy(expanded.text) },
                     ItemAction("Edit Snippet", symbol: "pencil", shortcut: .command("e")) { vm in
-                        vm.openSettings(.snippets)
+                        vm.openSettings(.snippets, selecting: snippet.id)
                     },
                     ItemAction("Delete Snippet", symbol: "trash", shortcut: .control("x"), isDestructive: true) { vm in
                         env.snippets.delete(id: snippet.id)
@@ -166,8 +166,8 @@ final class SnippetsScreen: LauncherScreen {
 
         let create = ResultItem(id: "snippet:create", title: "Create Snippet", icon: .symbol("plus", .purple),
                                 actions: [ItemAction("Create Snippet", symbol: "plus") { vm in
-                                    env.snippets.add()
-                                    vm.openSettings(.snippets)
+                                    let created = env.snippets.add()
+                                    vm.openSettings(.snippets, selecting: created.id)
                                 }])
         return [
             ResultSection(id: "snippets", title: nil, items: items),
@@ -200,7 +200,7 @@ final class QuickLinksScreen: LauncherScreen {
             actions.append(CommonActions.copy(url.absoluteString, title: "Copy URL"))
         }
         actions.append(ItemAction("Edit Quick Link", symbol: "pencil", shortcut: .command("e")) { vm in
-            vm.openSettings(.quickLinks)
+            vm.openSettings(.quickLinks, selecting: link.id)
         })
         return ResultItem(id: "\(idPrefix):\(link.id)", title: link.name,
                           subtitle: link.urlTemplate, icon: .symbol("link", .teal),

@@ -29,8 +29,12 @@ private struct ValueStepper: View {
 
     var body: some View {
         Stepper(value: $value, in: range, step: step) {
-            LabeledContent(title) {
-                Text(String(format: "%.\(decimals)f %@", value * scale, unit)).monospacedDigit()
+            HStack {
+                Text(title)
+                Spacer()
+                Text(String(format: "%.\(decimals)f %@", value * scale, unit))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
         }
     }

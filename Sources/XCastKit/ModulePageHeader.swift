@@ -19,20 +19,23 @@ public struct ModulePageHeader: View {
         HStack(alignment: .center, spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.gradient)
-                Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).foregroundColor(.white)
+                Image(systemName: symbol).font(.system(size: 19, weight: .semibold)).foregroundColor(.white)
             }
-            .frame(width: 42, height: 42)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name).font(.system(size: 17, weight: .semibold))
-                Text(summary).font(.system(size: 12)).foregroundStyle(.secondary)
+            .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.system(size: 16, weight: .semibold))
+                Text(summary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
             Spacer(minLength: 12)
-            Toggle("", isOn: $isEnabled)
+            Toggle("Enable \(name)", isOn: $isEnabled)
                 .toggleStyle(.switch)
                 .labelsHidden()
                 .help(isEnabled ? "Turn \(name) off" : "Turn \(name) on")
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
     }
 }

@@ -126,6 +126,7 @@ struct DriveAliveTab: View {
                 Toggle("Keep selected drives from sleeping during sessions", isOn: $settings.value.driveAliveEnabled)
                 Stepper("Write to drives every \(settings.value.driveAliveIntervalSeconds) seconds",
                         value: $settings.value.driveAliveIntervalSeconds, in: 10...600, step: 10)
+                    .disabled(!settings.value.driveAliveEnabled)
                 Text("Drive Alive periodically writes a tiny hidden file (.xamphetamine-drivealive) to each selected drive so it doesn't spin down.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -135,11 +136,17 @@ struct DriveAliveTab: View {
                     Toggle(isOn: Binding(
                         get: { settings.value.driveAliveVolumes.contains(url.path) },
                         set: { on in
-                            if on { settings.value.driveAliveVolumes.append(url.path) }
-                            else { settings.value.driveAliveVolumes.removeAll { $0 == url.path } }
+                            if on {
+                                if !settings.value.driveAliveVolumes.contains(url.path) {
+                                    settings.value.driveAliveVolumes.append(url.path)
+                                }
+                            } else {
+                                settings.value.driveAliveVolumes.removeAll { $0 == url.path }
+                            }
                         })) {
                         Label(FileManager.default.displayName(atPath: url.path), systemImage: "externaldrive")
                     }
+                    .disabled(!settings.value.driveAliveEnabled)
                 }
             } header: {
                 HStack {

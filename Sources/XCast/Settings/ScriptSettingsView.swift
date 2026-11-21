@@ -1,45 +1,88 @@
 import AppKit
-import Combine
-import ServiceManagement
 import SwiftUI
 import XCastCore
-import XCastKit
 
 struct ScriptSettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var scripts: ScriptCommandStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Script Commands")
-                .font(.headline)
-            Text("Any script in this folder with an `@xcast.title` comment becomes a command. Existing `@raycast.*` script commands work as-is.")
-                .foregroundStyle(.secondary)
-            HStack {
-                TextField("Folder", text: $settings.scriptDirectoryPath)
-                    .textFieldStyle(.roundedBorder)
-                Button("Choose…") { chooseFolder() }
-                Button("Open") {
-                    scripts.prepareDirectory()
-                    NSWorkspace.shared.open(scripts.directory)
+        Form {
+            Section {
+                HStack(spacing: 8) {
+                    TextField("Folder", text: $settings.scriptDirectoryPath, prompt: Text("~/Library/Application Support/XCast/Script Commands"))
+                        .onSubmit { scripts.reload() }
+                    Button("Choose…") { chooseFolder() }
                 }
-                Button("Reload") { scripts.reload() }
-            }
-            List(scripts.commands) { command in
-                HStack {
-                    Text(command.icon ?? "⚙️")
-                    VStack(alignment: .leading) {
-                        Text(command.title)
-                        Text((command.path as NSString).abbreviatingWithTildeInPath)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button("Open in Finder") {
+                        scripts.prepareDirectory()
+                        NSWorkspace.shared.open(scripts.directory)
                     }
+                    Button("Reload Scripts") { scripts.reload() }
                     Spacer()
-                    Text(command.mode.rawValue).font(.caption).foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Scripts Folder")
+            } footer: {
+                Text("Any script in this folder with an `@xcast.title` comment becomes a command. Existing `@raycast.*` script commands work as-is.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Loaded Scripts (\(scripts.commands.count))") {
+                if scripts.commands.isEmpty {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("No script commands found.")
+                                .foregroundStyle(.secondary)
+                            Text("Add executable scripts with `@xcast.title` metadata, or open the folder to inspect the sample script.")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                        Spacer(minLength: 12)
+                        Button("Create Sample") {
+                            scripts.prepareDirectory()
+                            scripts.reload()
+                        }
+                        .controlSize(.small)
+                    }
+                    .padding(.vertical, 4)
+                } else {
+                    ForEach(scripts.commands) { command in
+                        HStack(spacing: 10) {
+                            Text(command.icon ?? "⚙️")
+                                .font(.system(size: 16))
+                                .frame(width: 24)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(command.title)
+                                Text((command.path as NSString).abbreviatingWithTildeInPath)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer(minLength: 8)
+                            Text(command.mode.rawValue)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.primary.opacity(0.06)))
+                            Button {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: command.path)])
+                            } label: {
+                                Image(systemName: "folder")
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help("Reveal in Finder")
+                        }
+                    }
                 }
             }
-            .listStyle(.bordered(alternatesRowBackgrounds: true))
         }
+        .formStyle(.grouped)
         .onAppear { scripts.reload() }
     }
 

@@ -38,7 +38,6 @@ private struct TimerTab: View {
                 .labelsHidden()
                 Text(model.endMode.detail)
                     .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("Play a sound when a session ends", isOn: $model.playSound)
             }
         }
@@ -86,7 +85,6 @@ private struct DisplayTab: View {
                 }
                 Text("A global shortcut that brings the timer window forward. Hold Option and click Stop in the timer window to pause.")
                     .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .formStyle(.grouped)
@@ -104,7 +102,6 @@ private struct BlockingTab: View {
                 Toggle("Block websites and apps during focus sessions", isOn: $model.blockingEnabled)
                 Text("While a focus session runs, the sites below are pointed at your own Mac in /etc/hosts so they don’t load. macOS asks for your administrator password when a session starts and when it ends. Turn blocking off any time and the sites are removed.")
                     .font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 if let problem = model.blockingProblem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.red)

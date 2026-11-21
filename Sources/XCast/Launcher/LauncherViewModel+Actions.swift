@@ -53,8 +53,8 @@ extension LauncherViewModel {
         NSWorkspace.shared.open(url)
     }
 
-    func openSettings(_ tab: SettingsTab? = nil) {
+    func openSettings(_ tab: SettingsTab? = nil, selecting itemID: UUID? = nil) {
         close()
-        environment.openSettings(tab)
+        environment.openSettings(tab, itemID)
     }
 }

@@ -66,7 +66,8 @@ private struct LegacyHotkey: Codable {
 }
 
 @MainActor
-final class HotkeyManager {
+final class HotkeyManager: ObservableObject {
+    @Published private(set) var revision = 0
     private let preferences: PreferenceStore
     private let useSystemShortcuts: () -> Bool
     var handler: ((HotkeyAction) -> Void)?
@@ -100,13 +101,20 @@ final class HotkeyManager {
             preferences.set(Data(), forKey: key(a))
         }
         reload()
+        revision &+= 1
         onChange?()
     }
 
     func reset(_ a: HotkeyAction) {
         preferences.removeObject(forKey: key(a))
         reload()
+        revision &+= 1
         onChange?()
+    }
+
+    func notifyDefaultsChanged() {
+        reload()
+        revision &+= 1
     }
 
     func reload() {

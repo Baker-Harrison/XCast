@@ -88,13 +88,17 @@ public final class PermissionCenter: NSObject, PermissionChecking, CLLocationMan
 
     public func reset(_ permission: Permission) {
         guard let service = permission.privacyService, let id = Bundle.main.bundleIdentifier else { return }
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-        task.arguments = ["reset", service, id]
-        try? task.run()
-        task.waitUntilExit()
-        markAsked(permission, false)
-        request(permission)
+        Task {
+            await Task.detached(priority: .userInitiated) {
+                let task = Process()
+                task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+                task.arguments = ["reset", service, id]
+                try? task.run()
+                task.waitUntilExit()
+            }.value
+            markAsked(permission, false)
+            request(permission)
+        }
     }
 
     public func refreshNotificationStatus() {

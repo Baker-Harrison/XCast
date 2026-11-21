@@ -1,8 +1,4 @@
-import AppKit
-import Combine
-import ServiceManagement
 import SwiftUI
-import XCastCore
 import XCastKit
 
 struct ModulePageView: View {
@@ -20,25 +16,25 @@ struct ModulePageView: View {
                 if let view = module.settingsView() {
                     view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 } else {
-                    Text("No settings.").foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    EmptyEditor(symbol: info.3, title: "No Additional Settings",
+                                subtitle: "\(info.1) works out of the box with no extra configuration.")
                 }
             } else {
-                VStack(spacing: 8) {
-                    Image(systemName: "power").font(.system(size: 26)).foregroundStyle(.tertiary)
-                    Text("\(info.1) is off").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-                    Text("Its commands, menu items and shortcuts are gone until you turn it back on.")
-                        .font(.caption).foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyEditor(
+                    symbol: "power",
+                    title: "\(info.1) is Off",
+                    subtitle: "Its commands, menu items and shortcuts stay hidden until you turn it back on.",
+                    actionTitle: "Turn On \(info.1)",
+                    action: { registry.setEnabled(module, true) }
+                )
             }
         }
-        .navigationTitle(info.1)
     }
 }
 
 struct AboutView: View {
     @ObservedObject var registry: ModuleRegistry
+    @ObservedObject var settings: AppSettings
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -48,37 +44,45 @@ struct AboutView: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "command")
-                    .font(.system(size: 44, weight: .bold))
-                    .foregroundColor(.white)
+        ScrollView {
+            VStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Image(systemName: "command")
+                        .font(.system(size: 44, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .frame(width: 88, height: 88)
+                Text("XCast").font(.system(size: 24, weight: .bold))
+                Text(version).foregroundStyle(.secondary)
+                Text("A fast, keyboard-first launcher for macOS.")
+                Text("\(registry.enabledIDs.count) of \(registry.modules.count) modules on")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    shortcut(settings.launcherHotKey.displayString, "Open XCast (configurable)")
+                    shortcut("↑ ↓", "Move selection")
+                    shortcut("↵ / ⌘↵", "Primary / secondary action")
+                    shortcut("⌘K", "Show all actions")
+                    shortcut("Esc", "Go back / close")
+                    shortcut("⌘,", "Settings")
+                }
+                .padding(.top, 10)
             }
-            .frame(width: 96, height: 96)
-            Text("XCast").font(.system(size: 26, weight: .bold))
-            Text(version).foregroundStyle(.secondary)
-            Text("A fast, keyboard-first launcher for macOS.")
-            Text("\(registry.enabledIDs.count) of \(registry.modules.count) modules on")
-                .font(.caption).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 4) {
-                shortcut("⌥Space", "Open XCast (configurable)")
-                shortcut("↑ ↓", "Move selection")
-                shortcut("↵ / ⌘↵", "Primary / secondary action")
-                shortcut("⌘K", "Show all actions")
-                shortcut("Esc", "Go back / close")
-                shortcut("⌘,", "Settings")
-            }
-            .padding(.top, 8)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 48)
+            .padding(.horizontal, 24)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func shortcut(_ keys: String, _ description: String) -> some View {
-        HStack {
-            Text(keys).font(.system(size: 12, weight: .semibold, design: .monospaced)).frame(width: 90, alignment: .trailing)
-            Text(description).foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            Text(keys)
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .frame(width: 100, alignment: .trailing)
+            Text(description)
+                .foregroundStyle(.secondary)
         }
     }
 }

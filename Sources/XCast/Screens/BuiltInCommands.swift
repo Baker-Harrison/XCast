@@ -29,8 +29,8 @@ enum BuiltInCommands {
             command("create-snippet", "Create Snippet", subtitle: "Snippets", symbol: "plus.square.on.square",
                     color: .purple, keywords: ["new snippet", "add"],
                     actions: [ItemAction("Create Snippet", symbol: "plus") { vm in
-                        env.snippets.add()
-                        vm.openSettings(.snippets)
+                        let created = env.snippets.add()
+                        vm.openSettings(.snippets, selecting: created.id)
                     }]),
             command("search-emoji", "Search Emoji & Symbols", subtitle: "Emoji", symbol: "face.smiling.inverse",
                     color: .yellow, keywords: ["emoji", "smiley", "symbol"],
@@ -50,8 +50,8 @@ enum BuiltInCommands {
             command("create-quicklink", "Create Quick Link", subtitle: "Quick Links", symbol: "link.badge.plus",
                     color: .teal, keywords: ["new quicklink", "bookmark"],
                     actions: [ItemAction("Create Quick Link", symbol: "plus") { vm in
-                        env.quickLinks.add()
-                        vm.openSettings(.quickLinks)
+                        let created = env.quickLinks.add()
+                        vm.openSettings(.quickLinks, selecting: created.id)
                     }]),
             command("reload-scripts", "Reload Script Commands", subtitle: "Script Commands", symbol: "arrow.clockwise",
                     color: .gray, keywords: ["refresh"],

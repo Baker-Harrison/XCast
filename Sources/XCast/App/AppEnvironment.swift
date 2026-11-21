@@ -19,7 +19,8 @@ final class AppEnvironment {
     let modules: ModuleRegistry
     private(set) var snippetExpander: SnippetExpander?
 
-    var openSettings: (SettingsTab?) -> Void = { _ in }
+    var openSettings: (SettingsTab?, UUID?) -> Void = { _, _ in }
+    var setHotKeyPaused: (Bool) -> Void = { _ in }
 
     init(host: XCastHosting,
          preferences: PreferenceStore = .standard,
