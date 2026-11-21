@@ -33,7 +33,7 @@ struct Dashboard: View {
             if settings.config.time.showEvents { CalendarStore.shared.reload() }
             if settings.config.weather.enabled {
                 let w = WeatherStore.shared
-                if w.lastUpdated.map({ Date().timeIntervalSince($0) > 600 }) ?? true { w.refresh() }
+                if w.lastUpdated.map({ Date().timeIntervalSince($0) > 600 }) ?? true { w.refresh(force: true) }
             }
         }
     }

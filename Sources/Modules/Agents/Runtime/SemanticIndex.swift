@@ -24,6 +24,7 @@ final class SemanticIndex {
     func releaseMemory() {
         embedding = nil
         attemptedLoad = false
+        texts.removeAll()
         vectors.removeAll()
     }
 

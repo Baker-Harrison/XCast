@@ -6,9 +6,11 @@ import SwiftUI
 enum FilePreviewCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 300
+        c.countLimit = 48
         return c
     }()
+
+    static func purge() { cache.removeAllObjects() }
 
     private static func key(_ path: String, _ pixels: Int) -> NSString {
         "\(pixels):\(path)" as NSString

@@ -342,6 +342,9 @@ public final class AgentStore: ObservableObject {
         searchIndex = nil
         fileCache.removeAll()
         if dirtyDocuments.isEmpty { documentsCache = nil }
+        for (id, session) in sessions where !session.isTurnActive && !session.isProcessAlive && id != focusedThreadID {
+            sessions.removeValue(forKey: id)
+        }
     }
 
     public func shutdown() {

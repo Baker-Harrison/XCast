@@ -29,10 +29,20 @@ final class LauncherReadings {
                 self.refreshPublicIPIfNeeded(sample.network)
             }
         }
+    }
+
+    func refreshWeatherIfStale() {
+        let now = Date()
         let weather = WeatherStore.shared
         if weather.hasLocation, weather.lastUpdated.map({ now.timeIntervalSince($0) > 600 }) ?? true {
             weather.refresh(force: true)
         }
+    }
+
+    func releaseMemory() {
+        sample = nil
+        processes = []
+        processesTaken = .distantPast
     }
 
     var cpu: CPUSample? {

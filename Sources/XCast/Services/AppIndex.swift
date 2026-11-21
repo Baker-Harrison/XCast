@@ -63,8 +63,7 @@ final class AppIndex {
                 results[path] = cached
                 return
             }
-            let bundle = Bundle(url: url)
-            let bundleID = bundle?.bundleIdentifier
+            let bundleID = Self.bundleIdentifier(at: url)
             if let bundleID {
                 guard !seenBundleIDs.contains(bundleID) else { return }
                 seenBundleIDs.insert(bundleID)
@@ -99,13 +98,19 @@ final class AppIndex {
             return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
         }
     }
+
+    nonisolated private static func bundleIdentifier(at appURL: URL) -> String? {
+        let plistURL = appURL.appendingPathComponent("Contents/Info.plist", isDirectory: false)
+        guard let plist = NSDictionary(contentsOf: plistURL) else { return nil }
+        return plist["CFBundleIdentifier"] as? String
+    }
 }
 
 @MainActor
 enum IconCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
-        c.countLimit = 120
+        c.countLimit = 64
         return c
     }()
 

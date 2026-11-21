@@ -1,12 +1,22 @@
-import XCastKit
 import AppKit
+import Darwin
+import XCastKit
 
 @MainActor
 final class Switcher {
-    static let shared = Switcher()
+    private static var instance: Switcher?
+    static var shared: Switcher {
+        if let instance { return instance }
+        let created = Switcher()
+        instance = created
+        return created
+    }
+    static func releaseMemoryIfLoaded() { instance?.releaseMemory() }
 
-    let panel = SwitcherPanel()
-    let preview = PreviewPanel()
+    private var panelStorage: SwitcherPanel?
+    private var previewStorage: PreviewPanel?
+    var panel: SwitcherPanel { panelStorage ?? { let p = makePanel(); panelStorage = p; return p }() }
+    var preview: PreviewPanel { previewStorage ?? { let p = PreviewPanel(); previewStorage = p; return p }() }
     private(set) var isActive = false { didSet { EventTaps.gate.setActive(isActive) } }
     var shortcutIndex = 0
     var holdReleased = false
@@ -15,6 +25,7 @@ final class Switcher {
     var selected = 0
     var screen: NSScreen?
     var showWork: Task<Void, Never>?
+    var cleanupWork: Task<Void, Never>?
     var uiVisible = false
     var search: String?
     var consumedKeyUps = Set<UInt16>()
@@ -27,13 +38,14 @@ final class Switcher {
         return list.indices.contains(shortcutIndex) ? list[shortcutIndex] : (list.first ?? ShortcutConfig())
     }
 
-    init() {
-        panel.onClick = { [weak self] i in self?.select(i); self?.focusSelected() }
-        panel.onHover = { [weak self] i in
+    private func makePanel() -> SwitcherPanel {
+        let created = SwitcherPanel()
+        created.onClick = { [weak self] i in self?.select(i); self?.focusSelected() }
+        created.onHover = { [weak self] i in
             guard let self, self.prefs.mouseHoverEnabled else { return }
             self.select(i)
         }
-        panel.onAction = { [weak self] i, action in
+        created.onAction = { [weak self] i, action in
             guard let self, self.items.indices.contains(i) else { return }
             let w = self.items[i]
             switch action {
@@ -44,6 +56,10 @@ final class Switcher {
             }
             self.scheduleRefresh()
         }
+        return created
+    }
+
+    init() {
         WindowManager.shared.onChange = { [weak self] in self?.modelChanged() }
         LivePreview.shared.onFrame = { [weak self] surface, wid in
             guard let self, self.isActive, self.uiVisible else { return }
@@ -51,7 +67,7 @@ final class Switcher {
         }
         ThumbnailService.shared.onThumbnail = { [weak self] wid in
             guard let self, self.isActive else { return }
-            self.panel.updateThumbnail(for: wid)
+            self.panelStorage?.updateThumbnail(for: wid)
             if self.prefs.previewSelectedWindow, self.items.indices.contains(self.selected), self.items[self.selected].windowId == wid {
                 self.updatePreview()
             }
@@ -82,6 +98,8 @@ final class Switcher {
     }
 
     func start(shortcutIndex: Int, reverse: Bool, viaGesture: Bool = false) {
+        cleanupWork?.cancel()
+        cleanupWork = nil
         let wasActive = isActive
         self.shortcutIndex = shortcutIndex
         fromGesture = viaGesture
@@ -166,23 +184,48 @@ final class Switcher {
         uiVisible = false
         fromGesture = false
         search = nil
+        allItems = []
+        items = []
+        renderedSignature = []
         removeOutsideClickMonitor()
-        preview.hide()
+        previewStorage?.hide()
         LivePreview.shared.stop()
-        if prefs.fadeOutAnimation && panel.isVisible {
+        if let panel = panelStorage, prefs.fadeOutAnimation && panel.isVisible {
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.15
                 panel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
                 Task { @MainActor in
                     guard let self, !self.isActive else { return }
-                    self.panel.orderOut(nil)
-                    self.panel.alphaValue = 1
+                    panel.orderOut(nil)
+                    panel.alphaValue = 1
+                    panel.clearItems()
                 }
             })
         } else {
-            panel.orderOut(nil)
+            panelStorage?.orderOut(nil)
+            panelStorage?.clearItems()
         }
+        scheduleCleanup()
+    }
+
+    private func scheduleCleanup() {
+        cleanupWork?.cancel()
+        cleanupWork = MainThread.after(10) { [weak self] in
+            guard let self, !self.isActive else { return }
+            self.cleanupWork = nil
+            self.releaseMemory()
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
+    func releaseMemory() {
+        guard !isActive else { return }
+        panelStorage?.clearItems()
+        panelStorage = nil
+        previewStorage = nil
+        if !prefs.captureInBackground { ThumbnailService.shared.purgeCaches() }
+        for app in WindowManager.shared.apps.values { app.iconCache.removeAll() }
     }
 
     func cancel() { hide() }

@@ -32,7 +32,6 @@ public final class MonitorModule: XCastModule {
         WeatherStore.shared.start()
         CalendarStore.shared.start()
         presenter.setStatusItemVisible(settings.config.statusItem)
-        if settings.config.time.showEvents { CalendarStore.shared.reload() }
 
         settings.$config
             .map(\.statusItem)
@@ -56,6 +55,11 @@ public final class MonitorModule: XCastModule {
         CalendarStore.shared.stop()
         readings = nil
         menuController.module = nil
+    }
+
+    public func releaseMemory() {
+        readings?.releaseMemory()
+        Monitor.shared.releaseDropdownData()
     }
 
     func showDashboard(expanding kind: ModuleKind? = nil) {
@@ -94,6 +98,7 @@ public final class MonitorModule: XCastModule {
         let ids = Self.metricIDs(for: query)
         guard !ids.isEmpty else { return [] }
         readings?.refreshIfStale()
+        if ids.contains("weather") { readings?.refreshWeatherIfStale() }
         let all = metricCommands()
         return ids.compactMap { id in all.first { $0.id == id } }
     }

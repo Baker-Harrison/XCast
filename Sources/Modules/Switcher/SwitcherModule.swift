@@ -53,7 +53,6 @@ public final class SwitcherModule: XCastModule {
         watchdog?.invalidate()
         watchdog = nil
         WindowManager.shared.start()
-        _ = Switcher.shared
         if !EventTaps.shared.start() {
             NSLog("XCast Window Switcher: could not create the keyboard event tap; check Accessibility permission.")
         }
@@ -78,6 +77,13 @@ public final class SwitcherModule: XCastModule {
             coreStarted = false
         }
         status = nil
+    }
+
+    public func releaseMemory() {
+        guard coreStarted else { return }
+        Switcher.releaseMemoryIfLoaded()
+        if !prefs.s.captureInBackground { ThumbnailService.shared.purgeCaches() }
+        for app in WindowManager.shared.apps.values { app.iconCache.removeAll() }
     }
 
     private func apply(old: Settings, new: Settings) {
@@ -195,8 +201,6 @@ public final class SwitcherModule: XCastModule {
         ModuleCommand(id: id, title: title, subtitle: subtitle, symbol: symbol, color: color,
                       keywords: keywords, action: .run(run))
     }
-
-    public func releaseMemory() { ThumbnailService.shared.purgeThumbnails() }
 
     public func menuItems() -> [NSMenuItem] {
         guard let status else { return [] }

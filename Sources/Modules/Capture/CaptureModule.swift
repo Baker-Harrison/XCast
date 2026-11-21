@@ -139,8 +139,10 @@ public final class CaptureModule: XCastModule {
     }
 
     public func releaseMemory() {
+        guard started else { return }
         History.shared.purgeCaches()
         fileInfoCache.removeAll()
+        DigitLabel.purgeCache()
     }
 
     public func results(for query: String) -> [ModuleCommand] {

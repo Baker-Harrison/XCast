@@ -35,7 +35,7 @@ struct SensorsSample: Equatable, Sendable {
 final class SensorsReader {
     private let smc = SMC()
     private var temperatureKeys: [String]?
-    private var buffer = [hid_sensor_t](repeating: hid_sensor_t(), count: 256)
+    private static let hidBufferCapacity = 256
 
     private static let knownTemps: [String: String] = [
         "TC0P": "CPU Proximity", "TC0D": "CPU Die", "TC0E": "CPU Die (PECI)", "TC0F": "CPU Die (Filtered)",
@@ -147,29 +147,32 @@ final class SensorsReader {
     }
 
     private func readHID(_ kind: Int, needles: [String]? = nil) -> [SensorReading] {
-        let n: Int
-        if let needles {
-            let cStrings = needles.map { strdup($0) }
-            defer { cStrings.forEach { free($0) } }
-            let ptrs = cStrings.map { UnsafePointer<CChar>($0) }
-            n = ptrs.withUnsafeBufferPointer { bp in
-                Int(hid_read_sensors_matching(Int32(kind), bp.baseAddress, Int32(needles.count), &buffer, Int32(buffer.count)))
+        withUnsafeTemporaryAllocation(of: hid_sensor_t.self, capacity: Self.hidBufferCapacity) { buffer in
+            guard let base = buffer.baseAddress else { return [] }
+            let n: Int
+            if let needles {
+                let cStrings = needles.map { strdup($0) }
+                defer { cStrings.forEach { free($0) } }
+                let ptrs = cStrings.map { UnsafePointer<CChar>($0) }
+                n = ptrs.withUnsafeBufferPointer { bp in
+                    Int(hid_read_sensors_matching(Int32(kind), bp.baseAddress, Int32(needles.count), base, Int32(buffer.count)))
+                }
+            } else {
+                n = Int(hid_read_sensors(Int32(kind), base, Int32(buffer.count)))
             }
-        } else {
-            n = Int(hid_read_sensors(Int32(kind), &buffer, Int32(buffer.count)))
-        }
-        var counts: [String: Int] = [:]
-        var result: [SensorReading] = []
-        for i in 0..<n {
-            var item = buffer[i]
-            let name = withUnsafePointer(to: &item.name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: 128) { String(cString: $0) }
+            var counts: [String: Int] = [:]
+            var result: [SensorReading] = []
+            for i in 0..<n {
+                var item = buffer[i]
+                let name = withUnsafePointer(to: &item.name) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 128) { String(cString: $0) }
+                }
+                let c = (counts[name] ?? 0) + 1
+                counts[name] = c
+                let display = c > 1 ? "\(name) #\(c)" : name
+                result.append(SensorReading(id: "hid.\(kind).\(display)", name: display, value: item.value, source: .hid))
             }
-            let c = (counts[name] ?? 0) + 1
-            counts[name] = c
-            let display = c > 1 ? "\(name) #\(c)" : name
-            result.append(SensorReading(id: "hid.\(kind).\(display)", name: display, value: item.value, source: .hid))
+            return result
         }
-        return result
     }
 }

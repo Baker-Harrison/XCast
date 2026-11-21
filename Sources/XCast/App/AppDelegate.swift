@@ -87,6 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         source.setEventHandler {
             MainActor.assumeIsolated {
                 IconCache.purge()
+                FilePreviewCache.purge()
                 AppEnvironment.shared.modules.releaseMemory()
                 malloc_zone_pressure_relief(nil, 0)
             }

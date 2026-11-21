@@ -7,7 +7,7 @@ final class LauncherPanel: NSPanel {
         super.init(contentRect: contentRect,
                    styleMask: [.nonactivatingPanel, .borderless],
                    backing: .buffered,
-                   defer: false)
+                   defer: true)
         isFloatingPanel = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]

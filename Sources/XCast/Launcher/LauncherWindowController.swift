@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 import XCastKit
 
@@ -10,28 +11,18 @@ final class LauncherHostingView<Content: View>: NSHostingView<Content> {
 final class LauncherWindowController: NSObject {
     static let size = NSSize(width: 750, height: 474)
     static let resizeDuration: TimeInterval = 0.15
+    static let teardownDelay: TimeInterval = 15
 
     let panel: LauncherPanel
     let viewModel: LauncherViewModel
     private(set) var previousApp: NSRunningApplication?
+    private var teardownTask: Task<Void, Never>?
 
     init(environment: AppEnvironment) {
         panel = LauncherPanel(contentRect: NSRect(origin: .zero, size: LauncherWindowController.size))
         viewModel = LauncherViewModel(environment: environment)
         super.init()
         viewModel.controller = self
-
-        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: LauncherWindowController.size))
-        effect.material = .popover
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.autoresizingMask = [.width, .height]
-
-        let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
-        hosting.frame = effect.bounds
-        hosting.autoresizingMask = [.width, .height]
-        effect.addSubview(hosting)
-        panel.contentView = effect
 
         panel.keyDownHandler = { [weak self] event in
             self?.viewModel.handleKeyDown(event) ?? false
@@ -42,6 +33,21 @@ final class LauncherWindowController: NSObject {
         }
     }
 
+    private func ensureContent() {
+        guard panel.contentView == nil else { return }
+        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: panel.frame.size))
+        effect.material = .popover
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.autoresizingMask = [.width, .height]
+
+        let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
+        hosting.frame = effect.bounds
+        hosting.autoresizingMask = [.width, .height]
+        effect.addSubview(hosting)
+        panel.contentView = effect
+    }
+
     var isVisible: Bool { panel.isVisible }
 
     func toggle() {
@@ -49,6 +55,9 @@ final class LauncherWindowController: NSObject {
     }
 
     func show() {
+        teardownTask?.cancel()
+        teardownTask = nil
+        ensureContent()
         if !panel.isVisible {
             viewModel.environment.clipboard.poll()
             let front = NSWorkspace.shared.frontmostApplication
@@ -64,6 +73,20 @@ final class LauncherWindowController: NSObject {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
         viewModel.didHide()
+        scheduleTeardown()
+    }
+
+    private func scheduleTeardown() {
+        teardownTask?.cancel()
+        teardownTask = MainThread.after(Self.teardownDelay) { [weak self] in
+            guard let self, !self.panel.isVisible else { return }
+            self.teardownTask = nil
+            self.panel.contentView = nil
+            IconCache.purge()
+            FilePreviewCache.purge()
+            self.viewModel.environment.modules.releaseMemory()
+            malloc_zone_pressure_relief(nil, 0)
+        }
     }
 
     var searchFieldHasSelection: Bool {

@@ -36,6 +36,8 @@ final class TapGate: Sendable {
         var triggers: [UInt16: [CGEventFlags]] = [:]
         var consumedKeyUps = Set<UInt16>()
         var keyboardTap: CFMachPort?
+        var gestureFingers = 0
+        var gestureActive = false
     }
 
     private let state = Mutex(State())
@@ -43,6 +45,15 @@ final class TapGate: Sendable {
     func setActive(_ value: Bool) { state.withLock { $0.active = value } }
     func setPaused(_ value: Bool) { state.withLock { $0.paused = value } }
     func setKeyboardTap(_ tap: CFMachPort?) { state.withLock { $0.keyboardTap = tap } }
+    func setGestureFingers(_ count: Int) { state.withLock { $0.gestureFingers = count } }
+    func setGestureActive(_ value: Bool) { state.withLock { $0.gestureActive = value } }
+
+    func shouldForwardGesture(activeTouches: Int) -> Bool {
+        state.withLock { s in
+            guard s.gestureFingers > 0 else { return false }
+            return s.gestureActive || activeTouches >= s.gestureFingers
+        }
+    }
 
     func reenableKeyboardTap() {
         if let tap = state.withLock({ $0.keyboardTap }) { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -94,15 +105,20 @@ struct TouchSample: Sendable {
 }
 
 private func gestureTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    let disabled = type == .tapDisabledByTimeout || type == .tapDisabledByUserInput
-    let touches = disabled ? [] : (NSEvent(cgEvent: event)?.allTouches() ?? []).map {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+        MainThread.fromAnyThread { EventTaps.shared.reenableGestureTap() }
+        return Unmanaged.passUnretained(event)
+    }
+    guard let all = NSEvent(cgEvent: event)?.allTouches() else { return Unmanaged.passUnretained(event) }
+    var activeCount = 0
+    for touch in all where touch.phase != .ended && touch.phase != .cancelled { activeCount += 1 }
+    guard EventTaps.gate.shouldForwardGesture(activeTouches: activeCount) else { return Unmanaged.passUnretained(event) }
+    let touches = all.map {
         TouchSample(id: ObjectIdentifier($0.identity as AnyObject),
                     isActive: $0.phase != .ended && $0.phase != .cancelled,
                     position: $0.normalizedPosition)
     }
-    MainThread.fromAnyThread {
-        if disabled { EventTaps.shared.reenableGestureTap() } else { GestureRecognizer.shared.handle(touches) }
-    }
+    MainThread.fromAnyThread { GestureRecognizer.shared.handle(touches) }
     return Unmanaged.passUnretained(event)
 }
 
@@ -172,7 +188,10 @@ final class EventTaps {
     }
 
     func updateGestureTap() {
-        let wanted = Preferences.shared.s.gesture != .disabled
+        let gesture = Preferences.shared.s.gesture
+        let wanted = gesture != .disabled
+        Self.gate.setGestureFingers(wanted ? gesture.fingers : 0)
+        if !wanted { Self.gate.setGestureActive(false) }
         if wanted && gestureTap == nil {
             let mask = CGEventMask(NSEvent.EventTypeMask.gesture.rawValue)
             guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
@@ -213,9 +232,14 @@ final class GestureRecognizer {
         }
         guard active.count == gesture.fingers else {
             if active.count < gesture.fingers && triggered { Switcher.shared.gestureEnded(); reset() }
-            if active.count != gesture.fingers { startPositions = [:] }
+            if active.count != gesture.fingers {
+                startPositions = [:]
+                accumulated = 0
+                if !triggered { EventTaps.gate.setGestureActive(false) }
+            }
             return
         }
+        EventTaps.gate.setGestureActive(true)
         var delta: CGFloat = 0
         var current: [ObjectIdentifier: CGPoint] = [:]
         for t in active {
@@ -230,6 +254,7 @@ final class GestureRecognizer {
         accumulated += delta
         if !triggered && abs(accumulated) > step {
             triggered = true
+            EventTaps.gate.setGestureActive(true)
             Switcher.shared.gestureBegan(forward: accumulated > 0)
             accumulated = 0
         } else if triggered {
@@ -242,5 +267,6 @@ final class GestureRecognizer {
         startPositions = [:]
         accumulated = 0
         triggered = false
+        EventTaps.gate.setGestureActive(false)
     }
 }

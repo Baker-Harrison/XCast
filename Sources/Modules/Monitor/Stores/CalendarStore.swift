@@ -14,7 +14,7 @@ struct CalendarEvent: Identifiable, Equatable {
 @MainActor
 final class CalendarStore: ObservableObject {
     static let shared = CalendarStore()
-    private let store = EKEventStore()
+    private var eventStore: EKEventStore?
     @Published var events: [CalendarEvent] = []
     @Published var authorized = false
     private var observer: NSObjectProtocol?
@@ -23,20 +23,30 @@ final class CalendarStore: ObservableObject {
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
     }
 
+    private func ensureStore() -> EKEventStore {
+        if let eventStore { return eventStore }
+        let created = EKEventStore()
+        eventStore = created
+        if observer == nil {
+            observer = MainThread.observe(.EKEventStoreChanged, object: created) { [weak self] in self?.reload() }
+        }
+        return created
+    }
+
     func start() {
-        guard observer == nil else { return }
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
-        observer = MainThread.observe(.EKEventStoreChanged, object: store) { [weak self] in self?.reload() }
     }
 
     func stop() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
+        eventStore = nil
+        events = []
     }
 
     func requestAccess() {
-        store.requestFullAccessToEvents { granted, _ in
-            MainThread.next {
+        ensureStore().requestFullAccessToEvents { granted, _ in
+            MainThread.fromAnyThread {
                 self.authorized = granted
                 self.reload()
             }
@@ -44,7 +54,9 @@ final class CalendarStore: ObservableObject {
     }
 
     func reload() {
+        authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
         guard authorized else { events = []; return }
+        let store = ensureStore()
         let start = Calendar.current.startOfDay(for: Date())
         let end = Calendar.current.date(byAdding: .day, value: 7, to: start)!
         let pred = store.predicateForEvents(withStart: start, end: end, calendars: nil)

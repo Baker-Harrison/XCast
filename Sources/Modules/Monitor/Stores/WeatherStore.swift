@@ -96,11 +96,20 @@ final class WeatherStore: ObservableObject {
 
     func start() {
         cancellable = AppSettings.shared.$config
-            .map { [($0.weather.enabled || $0.menuBar.metrics.contains(.weather)) ? "1" : "0", $0.weather.useCurrentLocation ? "1" : "0", $0.weather.location?.id ?? ""] }
+            .map { [($0.statusItem && $0.menuBar.metrics.contains(.weather)) ? "1" : "0", $0.weather.useCurrentLocation ? "1" : "0", $0.weather.location?.id ?? ""] }
             .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refresh() }
+            .sink { [weak self] _ in self?.syncTimerAndRefresh() }
+        syncTimerAndRefresh()
+    }
+
+    private func syncTimerAndRefresh() {
+        let full = AppSettings.shared.config
+        let inMenuBar = full.statusItem && full.menuBar.metrics.contains(.weather)
         timer?.invalidate()
+        timer = nil
+        guard inMenuBar else { return }
+        refresh()
         timer = MainThread.repeating(every: 15 * 60, tolerance: 60) { [weak self] in self?.refresh() }
     }
 
@@ -118,7 +127,8 @@ final class WeatherStore: ObservableObject {
     func refresh(force: Bool = false) {
         let full = AppSettings.shared.config
         let cfg = full.weather
-        let wanted = cfg.enabled || full.menuBar.metrics.contains(.weather) || (force && hasLocation)
+        let inMenuBar = full.statusItem && full.menuBar.metrics.contains(.weather)
+        let wanted = inMenuBar || (force && (cfg.enabled || hasLocation))
         guard wanted, !loading else { return }
         loading = true
         Task { await load(cfg) }

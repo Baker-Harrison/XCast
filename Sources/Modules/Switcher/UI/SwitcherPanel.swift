@@ -23,7 +23,7 @@ final class SwitcherPanel: NSPanel {
     var onAction: ((Int, ItemView.WindowAction) -> Void)?
 
     init() {
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isFloatingPanel = true
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
@@ -227,6 +227,13 @@ final class SwitcherPanel: NSPanel {
     }
 
     func resetMouseTracking() { lastMouse = NSEvent.mouseLocation }
+
+    func clearItems() {
+        itemViews.forEach { $0.removeFromSuperview() }
+        itemViews = []
+        rows = []
+        hoveredIndex = nil
+    }
 }
 
 @MainActor
@@ -234,7 +241,7 @@ final class PreviewPanel: NSPanel {
     private let imageLayer = CALayer()
 
     init() {
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue - 1)
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         backgroundColor = .clear

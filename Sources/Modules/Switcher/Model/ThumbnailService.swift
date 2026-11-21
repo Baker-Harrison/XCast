@@ -16,6 +16,12 @@ final class ThumbnailService {
         for w in WindowManager.shared.windows.values where !w.isMinimized { w.thumbnail = nil; w.thumbnailDate = nil }
     }
 
+    func purgeCaches() {
+        purgeThumbnails()
+        scWindows.removeAll()
+        contentDate = .distantPast
+    }
+
     func forget(_ wid: CGWindowID) { scWindows.removeValue(forKey: wid) }
 
     func setBackgroundCapture(_ enabled: Bool) {

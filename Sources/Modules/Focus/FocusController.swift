@@ -145,6 +145,7 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
         }
         window.setFrameAutosaveName("XCast.FocusTimer")
         if !window.setFrameUsingName("XCast.FocusTimer") { window.center() }
+        window.delegate = self
         window.keyHandler = { [weak self] event in
             self?.handleKey(event) ?? false
         }
@@ -188,11 +189,26 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard let window = notification.object as? NSWindow, window === statsWindow else { return }
-        Task { [weak self] in
-            guard let self, self.statsWindow === window else { return }
-            window.contentViewController = nil
-            self.statsWindow = nil
+        guard let window = notification.object as? NSWindow else { return }
+        if window === statsWindow {
+            Task { [weak self] in
+                guard let self, self.statsWindow === window else { return }
+                window.delegate = nil
+                window.contentViewController = nil
+                self.statsWindow = nil
+            }
+        } else if window === mainWindow, !promptOpen {
+            Task { [weak self] in
+                guard let self, let focusWindow = self.mainWindow, focusWindow === window, !self.promptOpen else { return }
+                if let occlusionObserver = self.occlusionObserver {
+                    NotificationCenter.default.removeObserver(occlusionObserver)
+                    self.occlusionObserver = nil
+                }
+                focusWindow.keyHandler = nil
+                focusWindow.delegate = nil
+                focusWindow.contentViewController = nil
+                self.mainWindow = nil
+            }
         }
     }
 

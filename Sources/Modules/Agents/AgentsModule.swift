@@ -19,9 +19,6 @@ public final class AgentsModule: XCastModule {
     public func start() {
         started = true
         Task { [store] in await store.resumeLiveThreads() }
-        store.refreshAvailability()
-        store.refreshRepositories()
-        if let folder = store.folderSuggestions(for: "").first?.path { store.refreshCommands(for: folder) }
     }
 
     public func stop() {

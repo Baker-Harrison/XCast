@@ -185,6 +185,7 @@ final class SelectionView: NSView {
 
 final class DigitLabel: CALayer {
     @MainActor private static var glyphCache: [CGFloat: [CGImage]] = [:]
+    @MainActor static func purgeCache() { glyphCache.removeAll() }
     private var glyphs: [CGImage] = []
     private var cells: [[CALayer]] = [[], []]
     private let maxDigits = 5
