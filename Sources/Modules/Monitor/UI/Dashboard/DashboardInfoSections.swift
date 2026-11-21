@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 
 struct TimeSection: View {
-    @ObservedObject var settings = AppSettings.shared
-    @ObservedObject var calendar = CalendarStore.shared
+    @EnvironmentObject var settings: MonitorConfig
+    @EnvironmentObject var calendar: CalendarStore
     @State private var monthOffset = 0
 
     var body: some View {
@@ -11,12 +11,12 @@ struct TimeSection: View {
             let now = ctx.date
             MetricRow(kind: .time, middle: now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()),
                       value: now.formatted(date: .omitted, time: .shortened)) {
-                let clocks = settings.config.time.worldClocks.compactMap(TimeZone.init(identifier:))
+                let clocks = settings.value.time.worldClocks.compactMap(TimeZone.init(identifier:))
                 ForEach(clocks, id: \.identifier) { tz in
                     Row(Self.city(tz), Self.clock(now, tz))
                 }
                 MonthGrid(offset: $monthOffset, today: now)
-                if settings.config.time.showEvents {
+                if settings.value.time.showEvents {
                     GroupLabel("Upcoming")
                     if !calendar.authorized {
                         Button("Allow Calendar Access") { calendar.requestAccess() }.font(.system(size: 11))
@@ -49,11 +49,12 @@ struct TimeSection: View {
 }
 
 struct WeatherSection: View {
-    @ObservedObject var store = WeatherStore.shared
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var store: WeatherStore
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
-        let unit = settings.config.tempUnit
+        let unit = settings.value.tempUnit
         let c = store.current
         MetricRow(kind: .weather,
                   middle: c.map { WeatherCode.description($0.code) } ?? (store.error == nil ? "Loading…" : "Set a location"),
@@ -110,7 +111,7 @@ struct WeatherSection: View {
                 Spacer()
                 if store.loading { ProgressView().controlSize(.mini) }
                 Button("Refresh") { store.refresh() }.buttonStyle(.link)
-                Button("Location…") { AppActions.openSettings() }.buttonStyle(.link)
+                Button("Location…") { services.openSettings() }.buttonStyle(.link)
             }
             .font(.system(size: 11))
         }

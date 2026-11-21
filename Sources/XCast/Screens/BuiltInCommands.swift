@@ -192,7 +192,7 @@ enum BuiltInCommands {
                     actions: [ItemAction("Clear History", symbol: "trash", isDestructive: true,
                                          handler: confirmed("Clear History", message: "Delete all unpinned clipboard entries?",
                                                             symbol: "trash.fill", color: .red) { vm in
-                                             AppEnvironment.shared.clipboard.clear()
+                                             vm.environment.clipboard.clear()
                                              vm.closeWithHUD("Cleared Clipboard History")
                                          })])
         ]

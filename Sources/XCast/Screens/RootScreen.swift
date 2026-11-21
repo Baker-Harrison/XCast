@@ -133,7 +133,7 @@ final class RootScreen: LauncherScreen {
                           subtitle: "Allow \(list)", icon: .symbol("hand.raised.fill", .blue), accessory: "Setup",
                           actions: [ItemAction("Review Permissions", symbol: "arrow.right") { vm in
                               vm.close()
-                              XCastHost.openPermissions()
+                              vm.environment.host.openPermissions()
                           }])
     }
 

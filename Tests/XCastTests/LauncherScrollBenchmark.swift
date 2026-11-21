@@ -1,4 +1,5 @@
 import AppKit
+import XCastKit
 import Carbon.HIToolbox
 import SwiftUI
 import Testing
@@ -121,7 +122,10 @@ struct LauncherScrollBenchmark {
     }
 
     private func mount(_ screen: LauncherScreen) -> (LauncherViewModel, NSWindow) {
-        let viewModel = LauncherViewModel(environment: .shared)
+        let env = AppEnvironment(host: DetachedHost(), preferences: .isolated(named: "bench-\(UUID().uuidString)"),
+                                 supportDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("xcast-bench-\(UUID().uuidString)", isDirectory: true),
+                                 modules: [])
+        let viewModel = LauncherViewModel(environment: env)
         viewModel.push(screen)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 750, height: 474),
                               styleMask: [.titled], backing: .buffered, defer: false)

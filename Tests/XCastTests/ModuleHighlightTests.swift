@@ -16,13 +16,13 @@ struct ModuleHighlightTests {
             func stop() {}
             func commands() -> [ModuleCommand] { [] }
             func fallbackResults(for query: String) -> [ModuleCommand] {
-                [ModuleCommand(id: "ask", title: "Ask about \(query)", symbol: "circle", color: .orange, action: .runInLauncher { nil })]
+                [ModuleCommand(id: "ask", title: "Ask about \(query)", icon: .symbol("circle", .orange), action: .runInLauncher { nil })]
             }
             func launcherHighlights() -> [ModuleCommand] {
-                [ModuleCommand(id: "t1", title: "Needs you", symbol: "circle", color: .orange, action: .runInLauncher { nil })]
+                [ModuleCommand(id: "t1", title: "Needs you", icon: .symbol("circle", .orange), action: .runInLauncher { nil })]
             }
         }
-        let registry = ModuleRegistry(modules: [HighlightModule()])
+        let registry = ModuleRegistry(context: .sandboxed("highlights"), modules: [HighlightModule()])
         let sections = registry.highlightSections()
         #expect(sections.map(\.name) == ["Agents"])
         #expect(sections.first?.items.first?.id == "highlight:test.highlights:t1")

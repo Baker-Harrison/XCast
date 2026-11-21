@@ -2,27 +2,6 @@ import SwiftUI
 import AppKit
 import XCastKit
 
-@MainActor
-final class DashboardState: ObservableObject {
-    static let shared = DashboardState()
-    private static let key = "monitor.dashboard.expanded"
-    private static let legacyKey = "statline.dashboard.expanded"
-
-    @Published var expanded: Set<ModuleKind> {
-        didSet { PreferenceStore.standard.set(expanded.map(\.rawValue), forKey: Self.key) }
-    }
-
-    init() {
-        let stored = PreferenceStore.standard.stringArray(forKey: Self.key)
-            ?? PreferenceStore.suite(named: AppSettings.legacyDomain)?.stringArray(forKey: Self.legacyKey)
-            ?? []
-        expanded = Set(stored.compactMap(ModuleKind.init(rawValue:)))
-    }
-
-    func toggle(_ k: ModuleKind) {
-        if expanded.contains(k) { expanded.remove(k) } else { expanded.insert(k) }
-    }
-}
 
 enum MetricRowLayout: Sendable {
     case collapsible
@@ -50,7 +29,7 @@ struct MetricRow<Details: View>: View {
     var status: RowStatus = .ok
     @ViewBuilder var details: () -> Details
 
-    @ObservedObject private var state = DashboardState.shared
+    @EnvironmentObject private var state: DashboardState
     @State private var hovering = false
     @Environment(\.metricRowLayout) private var layout
 
@@ -257,25 +236,5 @@ struct CompactProcesses: View {
                 }
             }
         }
-    }
-}
-
-@MainActor
-enum AppActions {
-    static func openActivityMonitor() { openApp("com.apple.ActivityMonitor") }
-
-    static func openApp(_ bundleID: String) {
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-            NSWorkspace.shared.openApplication(at: url, configuration: .init())
-        }
-    }
-
-    static func openSettings() {
-        DashboardPresenter.shared?.closeAll()
-        XCastHost.openSettings("monitor")
-    }
-
-    static func openURL(_ s: String) {
-        if let url = URL(string: s) { NSWorkspace.shared.open(url) }
     }
 }

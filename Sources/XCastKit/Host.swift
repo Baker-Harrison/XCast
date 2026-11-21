@@ -12,42 +12,54 @@ public protocol XCastHosting: AnyObject {
     func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String)
     func isMenuBarStatusVisible(_ moduleID: String) -> Bool
     func requestPermission(_ permission: Permission, for moduleName: String)
+    func postNotification(title: String, body: String, identifier: String?)
 }
 
 @MainActor
-public enum XCastHost {
-    public private(set) static var current: XCastHosting = DetachedHost()
+public final class DetachedHost: XCastHosting {
+    public private(set) var messages: [String] = []
+    public private(set) var openedSettings: [String?] = []
+    public private(set) var requestedPermissions: [Permission] = []
+    public private(set) var menuBarStatuses: [String: MenuBarStatus] = [:]
+    public private(set) var notifications: [(title: String, body: String)] = []
 
-    public static func install(_ host: XCastHosting) {
-        current = host
-    }
+    public init() {}
 
-    public static func openSettings(_ moduleID: String?) { current.openSettings(moduleID) }
-    public static func openPermissions() { current.openPermissions() }
-    public static func showHUD(_ message: String, _ symbol: String) { current.showHUD(message, symbol: symbol) }
-    public static func showLauncher() { current.showLauncher() }
-    public static func presentEditor(_ editor: HostedEditor) { current.presentEditor(editor) }
-    public static func dismissEditor(_ editor: HostedEditor) { current.dismissEditor(editor) }
-    public static func previousApp() -> NSRunningApplication? { current.previousApp() }
-    public static func setMenuBarStatus(_ moduleID: String, _ status: MenuBarStatus?) { current.setMenuBarStatus(status, for: moduleID) }
-    public static func isMenuBarStatusVisible(_ moduleID: String) -> Bool { current.isMenuBarStatusVisible(moduleID) }
-    public static func requestPermission(_ permission: Permission, _ moduleName: String) {
-        current.requestPermission(permission, for: moduleName)
-    }
-
-    public nonisolated static let menuBarVisibilityChanged = Notification.Name("XCastMenuBarVisibilityChanged")
+    public func openSettings(_ moduleID: String?) { openedSettings.append(moduleID) }
+    public func openPermissions() { openedSettings.append(nil) }
+    public func showHUD(_ message: String, symbol: String) { messages.append(message) }
+    public func showLauncher() {}
+    public func presentEditor(_ editor: HostedEditor) {}
+    public func dismissEditor(_ editor: HostedEditor) {}
+    public func previousApp() -> NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
+    public func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) { menuBarStatuses[moduleID] = status }
+    public func isMenuBarStatusVisible(_ moduleID: String) -> Bool { menuBarStatuses[moduleID] != nil }
+    public func requestPermission(_ permission: Permission, for moduleName: String) { requestedPermissions.append(permission) }
+    public func postNotification(title: String, body: String, identifier: String?) { notifications.append((title, body)) }
 }
 
 @MainActor
-final class DetachedHost: XCastHosting {
-    func openSettings(_ moduleID: String?) {}
-    func openPermissions() {}
-    func showHUD(_ message: String, symbol: String) {}
-    func showLauncher() {}
-    func presentEditor(_ editor: HostedEditor) {}
-    func dismissEditor(_ editor: HostedEditor) {}
-    func previousApp() -> NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
-    func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) {}
-    func isMenuBarStatusVisible(_ moduleID: String) -> Bool { true }
-    func requestPermission(_ permission: Permission, for moduleName: String) { permission.request() }
+public final class FixedPermissions: PermissionChecking {
+    public var granted: Set<Permission>
+    public private(set) var requested: [Permission] = []
+
+    public init(granted: Set<Permission> = []) { self.granted = granted }
+
+    public func status(of permission: Permission) -> Permission.Status { granted.contains(permission) ? .granted : .notDetermined }
+    public func request(_ permission: Permission) { requested.append(permission) }
+}
+
+public extension ModuleContext {
+    static func detached(preferences: PreferenceStore, supportDirectory: URL,
+                         permissions: PermissionChecking = FixedPermissions()) -> ModuleContext {
+        ModuleContext(host: DetachedHost(), permissions: permissions, preferences: preferences, supportDirectory: supportDirectory)
+    }
+
+    static func sandboxed(_ name: String, granting granted: Set<Permission> = []) -> ModuleContext {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("xcast-\(name)-\(UUID().uuidString)", isDirectory: true)
+        return detached(preferences: .isolated(named: "xcast.sandbox.\(name).\(UUID().uuidString)"), supportDirectory: directory,
+                        permissions: FixedPermissions(granted: granted))
+    }
+
+    var detachedHost: DetachedHost? { host as? DetachedHost }
 }

@@ -24,7 +24,7 @@ struct SettingsLayoutTests {
                                              summary: "Snap windows by dragging them to screen edges, with a shortcut for every layout and a menu on the green button.",
                                              symbol: "rectangle.split.2x1", color: .cyan, isEnabled: .constant(true))
                             Divider()
-                            AnyView(WindowsSettingsView()).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            (WindowsModule(context: .sandboxed("windows-layout")).settingsView() ?? AnyView(EmptyView())).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         }
                     } else {
                         Form { Text("Short page") }.formStyle(.grouped)

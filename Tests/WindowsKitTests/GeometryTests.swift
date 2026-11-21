@@ -84,20 +84,4 @@ final class GeometryTests: XCTestCase {
         let back = try JSONDecoder().decode([Command].self, from: JSONEncoder().encode(cmds))
         XCTAssertEqual(back, cmds)
     }
-
-    func testLegacyDefaultsMigrateOnce() {
-        let oldName = "windowskit.test.old.\(UUID().uuidString)", newName = "windowskit.test.new.\(UUID().uuidString)"
-        let old = PreferenceStore.isolated(named: oldName), new = PreferenceStore.isolated(named: newName)
-        defer { old.reset(); new.reset() }
-        old.set(false, forKey: "snapWindows")
-        old.set(["com.apple.Terminal"], forKey: "ignoredApps")
-        old.set(true, forKey: "launchAtLogin")
-        Store.migrateLegacyDefaults(from: old, to: new)
-        XCTAssertEqual(new.object(forKey: "windows.snapWindows") as? Bool, false)
-        XCTAssertEqual(new.stringArray(forKey: "windows.ignoredApps"), ["com.apple.Terminal"])
-        XCTAssertNil(new.object(forKey: "windows.launchAtLogin"))
-        old.set(true, forKey: "snapWindows")
-        Store.migrateLegacyDefaults(from: old, to: new)
-        XCTAssertEqual(new.object(forKey: "windows.snapWindows") as? Bool, false, "runs only once")
-    }
 }

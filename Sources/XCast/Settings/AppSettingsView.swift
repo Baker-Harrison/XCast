@@ -153,7 +153,7 @@ struct SettingsView: View {
     private var detail: some View {
         switch state.tab ?? .general {
         case .general:
-            GeneralSettingsView(settings: settings, clipboard: environment.clipboard)
+            GeneralSettingsView(environment: environment, settings: settings, clipboard: environment.clipboard)
                 .navigationTitle("General")
         case .snippets:
             SnippetSettingsView(store: snippets, settings: settings).padding(20)
@@ -165,7 +165,7 @@ struct SettingsView: View {
             ScriptSettingsView(settings: settings, scripts: scripts).padding(20)
                 .navigationTitle("Scripts")
         case .permissions:
-            PermissionsSettingsView(registry: registry)
+            PermissionsSettingsView(registry: registry, permissions: environment.permissions)
                 .navigationTitle("Permissions")
         case .about:
             AboutView(registry: registry)

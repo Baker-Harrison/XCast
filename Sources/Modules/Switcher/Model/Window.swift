@@ -16,8 +16,10 @@ final class Application {
     var lastAXRefresh: CFAbsoluteTime = 0
 
     let ax: AppAXChannel
+    let spaces: SpaceMap
 
-    init(_ app: NSRunningApplication) {
+    init(_ app: NSRunningApplication, spaces: SpaceMap, callbacks: AXCallbackTarget) {
+        self.spaces = spaces
         runningApp = app
         pid = app.processIdentifier
         axApp = AXUIElementCreateApplication(pid)
@@ -25,7 +27,7 @@ final class Application {
         name = app.localizedName ?? app.bundleIdentifier ?? "Unknown"
         isHidden = app.isHidden
         isRegular = app.activationPolicy == .regular
-        ax = AppAXChannel(pid: pid, element: axApp)
+        ax = AppAXChannel(pid: pid, element: axApp, callbacks: callbacks)
     }
 
     var isHidden: Bool
@@ -96,11 +98,11 @@ final class Window: Identifiable {
 
     var spaceNumber: Int? {
         guard let s = spaceIds.first, !isOnAllSpaces else { return nil }
-        return Spaces.spaceIndex[s]
+        return app.spaces.spaceIndex[s]
     }
 
     var isOnVisibleSpace: Bool {
-        isOnAllSpaces || spaceIds.contains(where: Spaces.visibleSpaceIds.contains)
+        isOnAllSpaces || spaceIds.contains(where: app.spaces.visibleSpaceIds.contains)
     }
 
     func displayTitle(_ content: TitleContent) -> String {

@@ -2,13 +2,14 @@ import SwiftUI
 
 struct MonitorDetail: View {
     let kind: ModuleKind
+    @EnvironmentObject var services: MonitorServices
 
     var body: some View {
         ScrollView {
             DashboardSection(kind: kind)
                 .environment(\.metricRowLayout, .detail)
         }
-        .onAppear { Monitor.shared.setLauncherFocus(kind) }
+        .onAppear { services.monitor.setLauncherFocus(kind) }
         .id(kind)
     }
 }

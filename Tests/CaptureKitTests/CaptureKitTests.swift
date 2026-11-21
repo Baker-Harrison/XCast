@@ -24,7 +24,6 @@ final class CaptureKitTests: XCTestCase {
     }
 
     func testOCRRecognizesText() async {
-        Prefs.registerDefaults()
         let text = await OCR.recognize(sampleImage())
         XCTAssertTrue(text.contains("Capture"), text)
         XCTAssertTrue(text.contains("42"), text)
@@ -144,20 +143,22 @@ final class CaptureKitTests: XCTestCase {
 
     func testDefaultShortcuts() {
         let cs = UInt32(cmdKey | shiftKey), co = UInt32(controlKey | optionKey)
-        if Prefs.useSystemShortcuts {
-            XCTAssertEqual(HotkeyAction.captureArea.defaultHotkey, HotKeyCombo(keyCode: UInt32(kVK_ANSI_4), carbonModifiers: cs))
-        }
-        XCTAssertEqual(HotkeyAction.allInOne.defaultHotkey, HotKeyCombo(keyCode: UInt32(kVK_ANSI_1), carbonModifiers: co))
+        XCTAssertEqual(HotkeyAction.captureArea.defaultHotkey(useSystemShortcuts: true),
+                       HotKeyCombo(keyCode: UInt32(kVK_ANSI_4), carbonModifiers: cs))
+        XCTAssertEqual(HotkeyAction.captureArea.defaultHotkey(useSystemShortcuts: false),
+                       HotKeyCombo(keyCode: UInt32(kVK_ANSI_4), carbonModifiers: co))
+        XCTAssertEqual(HotkeyAction.allInOne.defaultHotkey(useSystemShortcuts: true),
+                       HotKeyCombo(keyCode: UInt32(kVK_ANSI_1), carbonModifiers: co))
         XCTAssertEqual(HotKeyCombo(keyCode: UInt32(kVK_ANSI_4), carbonModifiers: cs).modifierString, "⇧⌘")
-        XCTAssertNil(HotkeyAction.pinClipboard.defaultHotkey)
+        XCTAssertNil(HotkeyAction.pinClipboard.defaultHotkey(useSystemShortcuts: true))
     }
 
     func testReadsLegacyShortcutFormat() throws {
-        let key = "capture.hotkey.pinClipboard"
-        defer { PreferenceStore.standard.removeObject(forKey: key) }
+        let store = PreferenceStore.isolated(named: "capture-hotkey-\(UUID().uuidString)")
+        let manager = HotkeyManager(preferences: store, useSystemShortcuts: { true })
         let legacy = #"{"keyCode":35,"modifiers":4352}"#.data(using: .utf8)!
-        PreferenceStore.standard.set(legacy, forKey: key)
-        XCTAssertEqual(HotkeyManager.shared.hotkey(for: .pinClipboard), HotKeyCombo(keyCode: 35, carbonModifiers: 4352))
+        store.set(legacy, forKey: "capture.hotkey.pinClipboard")
+        XCTAssertEqual(manager.hotkey(for: .pinClipboard), HotKeyCombo(keyCode: 35, carbonModifiers: 4352))
     }
 
     func testParsesTimerQueries() {

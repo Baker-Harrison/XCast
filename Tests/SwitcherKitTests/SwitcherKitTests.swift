@@ -59,7 +59,7 @@ final class SwitcherLogicTests: XCTestCase {
 
     func testLenientSettingsDecoding() throws {
         let json = #"{"style": 1, "unknownKey": true, "shortcuts": []}"#.data(using: .utf8)!
-        let s = try JSONDecoder().decode(Settings.self, from: json)
+        let s = try JSONDecoder().decode(SwitcherSettings.self, from: json)
         XCTAssertEqual(s.style, .appIcons)
         XCTAssertEqual(s.shortcuts.count, 2, "an empty shortcut list falls back to the defaults")
         XCTAssertEqual(s.menubarIcon, .hidden, "the separate menu bar icon is off by default")
@@ -74,12 +74,12 @@ final class SwitcherLogicTests: XCTestCase {
     }
 
     func testCommandTabOverrideOnlyWhenACommandShortcutUsesIt() {
-        XCTAssertTrue(SymbolicHotKeys.wantedKeys(for: ShortcutConfig.defaults()).isEmpty)
+        XCTAssertTrue(SystemSwitcherKeys.wantedKeys(for: ShortcutConfig.defaults()).isEmpty)
         var cmdTab = ShortcutConfig()
         cmdTab.holdModifiers = NSEvent.ModifierFlags.command.rawValue
-        XCTAssertEqual(SymbolicHotKeys.wantedKeys(for: [cmdTab]), [.commandTab, .commandShiftTab])
+        XCTAssertEqual(SystemSwitcherKeys.wantedKeys(for: [cmdTab]), [.commandTab, .commandShiftTab])
         cmdTab.enabled = false
-        XCTAssertTrue(SymbolicHotKeys.wantedKeys(for: [cmdTab]).isEmpty)
+        XCTAssertTrue(SystemSwitcherKeys.wantedKeys(for: [cmdTab]).isEmpty)
     }
 }
 

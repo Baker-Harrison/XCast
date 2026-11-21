@@ -43,7 +43,10 @@ public final class AgentSurface: ObservableObject {
     static let size = CGSize(width: 820, height: 600)
     static let newKey = "new"
 
-    public init(store: AgentStore) {
+    private let host: XCastHosting
+
+    public init(store: AgentStore, host: XCastHosting) {
+        self.host = host
         self.store = store
         newOptions = store.preferences.defaultOptions
         storeObservation = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
@@ -89,7 +92,7 @@ public final class AgentSurface: ObservableObject {
                 self?.store.focusedThreadID = nil
             })
         editor = hosted
-        XCastHost.presentEditor(hosted)
+        host.presentEditor(hosted)
     }
 
     public func requestFocus() { focusRequest += 1 }

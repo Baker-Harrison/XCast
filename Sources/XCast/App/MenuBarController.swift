@@ -38,7 +38,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let id = onScreen ? statuses.max { $0.value.importance < $1.value.importance }?.key : nil
         guard id != visibleStatusID else { return }
         visibleStatusID = id
-        NotificationCenter.default.post(name: XCastHost.menuBarVisibilityChanged, object: nil)
+        NotificationCenter.default.post(name: .xcastMenuBarVisibilityChanged, object: nil)
     }
 
     private func render(force: Bool) {

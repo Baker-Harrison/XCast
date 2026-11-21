@@ -14,7 +14,7 @@ struct ClipboardImageStore: Sendable {
     let directory: URL
 
     static var standard: ClipboardImageStore {
-        ClipboardImageStore(directory: JSONFileStore.applicationSupport.url(for: "clipboard-images"))
+        ClipboardImageStore(directory: JSONFileStore.applicationSupportDirectory.appendingPathComponent("clipboard-images", isDirectory: true))
     }
 
     func url(for fileName: String) -> URL {

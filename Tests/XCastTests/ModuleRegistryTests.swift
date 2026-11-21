@@ -6,59 +6,47 @@ import XCastKit
 
 @MainActor
 struct ModuleRegistryTests {
-    final class RecordingHost: XCastHosting {
-        func openSettings(_ moduleID: String?) {}
-        func openPermissions() {}
-        func showHUD(_ message: String, symbol: String) {}
-        func showLauncher() {}
-        func presentEditor(_ editor: HostedEditor) {}
-        func dismissEditor(_ editor: HostedEditor) {}
-        func previousApp() -> NSRunningApplication? { nil }
-        func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) {}
-        func isMenuBarStatusVisible(_ moduleID: String) -> Bool { false }
-        func requestPermission(_ permission: Permission, for moduleName: String) {}
-    }
-
-    final class HostObservingModule: XCastModule {
-        let id = "test.host-observing.\(UUID().uuidString)"
-        let name = "Host Observing"
+    final class ObservingModule: XCastModule {
+        let id = "test.observing.\(UUID().uuidString)"
+        let name = "Observing"
         let summary = ""
         let symbol = "circle"
         let color = Color.gray
-        private(set) var hostAtStart: XCastHosting?
+        let context: ModuleContext
+        private(set) var started = false
+        private(set) var stopped = false
 
-        func start() { hostAtStart = XCastHost.current }
-        func stop() {}
+        init(context: ModuleContext) {
+            self.context = context
+        }
+
+        func start() { started = true }
+        func stop() { stopped = true }
         func commands() -> [ModuleCommand] { [] }
     }
 
-    @Test func modulesStartWithTheAppHostAlreadyInstalled() {
-        let module = HostObservingModule()
-        let host = RecordingHost()
-        let registry = ModuleRegistry(modules: [module])
-        defer {
-            registry.stopAll()
-            PreferenceStore.standard.removeObject(forKey: "module.\(module.id).enabled")
-        }
+    @Test func modulesStartWithInjectedContext() {
+        let context = ModuleContext.sandboxed("registry-start")
+        let module = ObservingModule(context: context)
+        let registry = ModuleRegistry(context: context, modules: [module])
+        defer { registry.stopAll() }
 
-        registry.startEnabled(hostedBy: host)
+        registry.startEnabled()
 
-        #expect(module.hostAtStart === host)
+        #expect(module.started)
+        #expect(module.context.host === context.host)
     }
 
     @Test func staggeredStartDefersModulesUntilTheNextTurnThenStartsThem() async {
-        let module = HostObservingModule()
-        let host = RecordingHost()
-        let registry = ModuleRegistry(modules: [module])
-        defer {
-            registry.stopAll()
-            PreferenceStore.standard.removeObject(forKey: "module.\(module.id).enabled")
-        }
+        let context = ModuleContext.sandboxed("registry-staggered")
+        let module = ObservingModule(context: context)
+        let registry = ModuleRegistry(context: context, modules: [module])
+        defer { registry.stopAll() }
 
-        registry.startEnabled(hostedBy: host, staggered: true)
-        #expect(module.hostAtStart == nil)
+        registry.startEnabled(staggered: true)
+        #expect(!module.started)
 
         try? await Task.sleep(for: .milliseconds(100))
-        #expect(module.hostAtStart != nil)
+        #expect(module.started)
     }
 }

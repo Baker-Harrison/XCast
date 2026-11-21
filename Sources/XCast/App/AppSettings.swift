@@ -60,7 +60,7 @@ final class AppSettings: ObservableObject {
     }
 
     static var defaultScriptDirectory: String {
-        JSONFileStore.applicationSupport.directory.appendingPathComponent("Script Commands", isDirectory: true).path
+        JSONFileStore.applicationSupportDirectory.appendingPathComponent("Script Commands", isDirectory: true).path
     }
 
     init() {

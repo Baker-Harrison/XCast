@@ -14,19 +14,19 @@ struct MonitorSettingsView: View {
 }
 
 struct GeneralSettings: View {
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         Form {
             Section("Display") {
-                Picker("Update every", selection: $settings.config.interval) {
+                Picker("Update every", selection: $settings.value.interval) {
                     Text("1 second").tag(1.0)
                     Text("2 seconds").tag(2.0)
                     Text("3 seconds").tag(3.0)
                     Text("5 seconds").tag(5.0)
                     Text("10 seconds").tag(10.0)
                 }
-                Picker("Temperature unit", selection: $settings.config.tempUnit) {
+                Picker("Temperature unit", selection: $settings.value.tempUnit) {
                     ForEach(TempUnit.allCases) { Text($0.label).tag($0) }
                 }
             }
@@ -40,8 +40,8 @@ struct GeneralSettings: View {
                             Label(k.title, systemImage: k.symbol)
                             Spacer()
                             Toggle("", isOn: Binding(
-                                get: { settings.config.isEnabled(k) },
-                                set: { settings.config = settings.config.setEnabled(k, $0) }
+                                get: { settings.value.isEnabled(k) },
+                                set: { settings.value = settings.value.setEnabled(k, $0) }
                             ))
                             .labelsHidden()
                             .disabled(k == .battery && !BatteryReader.hasBattery)
@@ -50,7 +50,7 @@ struct GeneralSettings: View {
                     .onMove { from, to in
                         var o = normalizedOrder
                         o.move(fromOffsets: from, toOffset: to)
-                        settings.config.order = o
+                        settings.value.order = o
                     }
                 }
                 .frame(height: 300)
@@ -67,19 +67,20 @@ struct GeneralSettings: View {
 
     private var normalizedOrder: [ModuleKind] {
         var seen = Set<ModuleKind>()
-        return (settings.config.order + ModuleKind.allCases).filter { seen.insert($0).inserted }
+        return (settings.value.order + ModuleKind.allCases).filter { seen.insert($0).inserted }
     }
 }
 
 struct DetailSettings: View {
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         Form {
             Section {
-                Picker("Volume shown in the dashboard and menu bar", selection: $settings.config.disk.volumePath) {
+                Picker("Volume shown in the dashboard and menu bar", selection: $settings.value.disk.volumePath) {
                     Text("Startup Disk").tag(String?.none)
-                    ForEach(Monitor.shared.disk.sample.volumes.filter { !$0.isRoot }) { v in
+                    ForEach(services.monitor.disk.sample.volumes.filter { !$0.isRoot }) { v in
                         Text(v.name).tag(Optional(v.path))
                     }
                 }
@@ -87,9 +88,9 @@ struct DetailSettings: View {
                 Label(ModuleKind.disk.title, systemImage: ModuleKind.disk.symbol)
             }
             Section {
-                Toggle("Show rates in bits (Mbps)", isOn: $settings.config.network.useBits)
-                Toggle("Look up public IP address (via api.ipify.org)", isOn: $settings.config.network.fetchPublicIP)
-                TextField("Ping host", text: $settings.config.network.pingHost)
+                Toggle("Show rates in bits (Mbps)", isOn: $settings.value.network.useBits)
+                Toggle("Look up public IP address (via api.ipify.org)", isOn: $settings.value.network.fetchPublicIP)
+                TextField("Ping host", text: $settings.value.network.pingHost)
             } header: {
                 Label(ModuleKind.network.title, systemImage: ModuleKind.network.symbol)
             } footer: {
@@ -108,18 +109,19 @@ struct DetailSettings: View {
 }
 
 struct TimeWeatherSettings: View {
-    @ObservedObject var settings = AppSettings.shared
-    @ObservedObject var calendar = CalendarStore.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var settings: MonitorConfig
+    @EnvironmentObject var calendar: CalendarStore
 
     var body: some View {
         Form {
             Section("Menu Bar Clock Format") {
-                TextField("Format", text: $settings.config.time.format)
-                Text("Preview: \(TimeFormat.string(Date(), format: settings.config.time.format))")
+                TextField("Format", text: $settings.value.time.format)
+                Text("Preview: \(TimeFormat.string(Date(), format: settings.value.time.format))")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     ForEach(["h:mm", "h:mm a", "EEE h:mm a", "HH:mm:ss", "d MMM HH:mm"], id: \.self) { f in
-                        Button(f) { settings.config.time.format = f }.controlSize(.small)
+                        Button(f) { settings.value.time.format = f }.controlSize(.small)
                     }
                 }
                 Text("Used when \"Clock\" is added on the Menu Bar tab. EEE = weekday, d = day, MMM = month, h/HH = hour, mm = minute, ss = second, a = AM/PM.")
@@ -127,24 +129,24 @@ struct TimeWeatherSettings: View {
             }
             Section("World Clocks") { WorldClockEditor() }
             Section("Calendar") {
-                Toggle("Show upcoming calendar events", isOn: $settings.config.time.showEvents)
-                    .onChange(of: settings.config.time.showEvents) { _, on in
-                        if on && !CalendarStore.shared.authorized { CalendarStore.shared.requestAccess() }
-                        if on { CalendarStore.shared.reload() }
+                Toggle("Show upcoming calendar events", isOn: $settings.value.time.showEvents)
+                    .onChange(of: settings.value.time.showEvents) { _, on in
+                        if on && !services.calendar.authorized { services.calendar.requestAccess() }
+                        if on { services.calendar.reload() }
                     }
-                if settings.config.time.showEvents && !calendar.authorized {
+                if settings.value.time.showEvents && !calendar.authorized {
                     HStack {
                         Text("XCast needs access to your calendars to show events.")
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button("Permissions…") { XCastHost.openPermissions() }.controlSize(.small)
+                        Button("Permissions…") { services.context.host.openPermissions() }.controlSize(.small)
                     }
                 }
             }
             Section("Weather") {
                 Toggle("Show Weather in the dashboard", isOn: Binding(
-                    get: { settings.config.weather.enabled },
-                    set: { settings.config = settings.config.setEnabled(.weather, $0) }
+                    get: { settings.value.weather.enabled },
+                    set: { settings.value = settings.value.setEnabled(.weather, $0) }
                 ))
                 WeatherLocationEditor()
             }
@@ -154,23 +156,24 @@ struct TimeWeatherSettings: View {
 }
 
 struct MenuBarPreview: View {
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var settings: MonitorConfig
     var body: some View {
         TimelineView(.periodic(from: .now, by: 2)) { _ in
-            let _ = settings.config.menuBar
-            let img = MenuBarRenderer.image(for: MenuBarRenderer.content(), height: 22)
+            let _ = settings.value.menuBar
+            let img = MenuBarRenderer.image(for: services.renderer.content(), height: 22)
             Image(nsImage: img).renderingMode(img.isTemplate ? .template : .original).foregroundStyle(.primary)
         }
     }
 }
 
 struct MenuBarSettings: View {
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         Form {
             Section {
-                Toggle("Show stats in the menu bar", isOn: $settings.config.statusItem)
+                Toggle("Show stats in the menu bar", isOn: $settings.value.statusItem)
             } footer: {
                 Text("The stats appear in XCast’s menu bar item while nothing more important (a recording, focus session or keep-awake session) is running. Open the dashboard from XCast’s menu or by searching “System Monitor” in the launcher.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -193,39 +196,39 @@ struct MenuBarSettings: View {
                 }
 
                 Section("Appearance") {
-                    Toggle("Show icon", isOn: $settings.config.menuBar.showIcon)
-                    Picker("Style", selection: $settings.config.menuBar.style) {
+                    Toggle("Show icon", isOn: $settings.value.menuBar.showIcon)
+                    Picker("Style", selection: $settings.value.menuBar.style) {
                         ForEach(MenuBarStyle.allCases) { Text($0.label).tag($0) }
                     }
                 }
 
                 Section("Shown in the Menu Bar") {
-                    if settings.config.menuBar.metrics.isEmpty {
+                    if settings.value.menuBar.metrics.isEmpty {
                         Text("Nothing — only the icon is shown.").foregroundStyle(.secondary)
                     }
                     List {
-                        ForEach(settings.config.menuBar.metrics) { m in
+                        ForEach(settings.value.menuBar.metrics) { m in
                             HStack {
                                 Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
                                 Label(m.title, systemImage: m.module.symbol)
                                 Spacer()
                                 Button {
-                                    settings.config.menuBar.metrics.removeAll { $0 == m }
+                                    settings.value.menuBar.metrics.removeAll { $0 == m }
                                 } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
                                     .buttonStyle(.borderless)
                                     .help("Remove")
                             }
                         }
-                        .onMove { from, to in settings.config.menuBar.metrics.move(fromOffsets: from, toOffset: to) }
+                        .onMove { from, to in settings.value.menuBar.metrics.move(fromOffsets: from, toOffset: to) }
                     }
-                    .frame(height: CGFloat(max(1, settings.config.menuBar.metrics.count)) * 30 + 8)
+                    .frame(height: CGFloat(max(1, settings.value.menuBar.metrics.count)) * 30 + 8)
 
                     let available = MenuMetric.allCases.filter { m in
-                        !settings.config.menuBar.metrics.contains(m) && (m != .battery || BatteryReader.hasBattery)
+                        !settings.value.menuBar.metrics.contains(m) && (m != .battery || BatteryReader.hasBattery)
                     }
                     Menu {
                         ForEach(available) { m in
-                            Button(m.title) { settings.config.menuBar.metrics.append(m) }
+                            Button(m.title) { settings.value.menuBar.metrics.append(m) }
                         }
                     } label: { Label("Add Metric", systemImage: "plus") }
                         .disabled(available.isEmpty)
@@ -234,22 +237,22 @@ struct MenuBarSettings: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            .disabled(!settings.config.statusItem)
+            .disabled(!settings.value.statusItem)
         }
         .formStyle(.grouped)
     }
 }
 
 struct WorldClockEditor: View {
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var settings: MonitorConfig
     @State private var query = ""
 
     var body: some View {
-        ForEach(settings.config.time.worldClocks, id: \.self) { id in
+        ForEach(settings.value.time.worldClocks, id: \.self) { id in
             HStack {
                 Text(id.replacingOccurrences(of: "_", with: " "))
                 Spacer()
-                Button { settings.config.time.worldClocks.removeAll { $0 == id } } label: { Image(systemName: "minus.circle") }
+                Button { settings.value.time.worldClocks.removeAll { $0 == id } } label: { Image(systemName: "minus.circle") }
                     .buttonStyle(.borderless)
             }
         }
@@ -259,7 +262,7 @@ struct WorldClockEditor: View {
             .prefix(6)
         ForEach(Array(matches), id: \.self) { id in
             Button {
-                if !settings.config.time.worldClocks.contains(id) { settings.config.time.worldClocks.append(id) }
+                if !settings.value.time.worldClocks.contains(id) { settings.value.time.worldClocks.append(id) }
                 query = ""
             } label: { Label(id.replacingOccurrences(of: "_", with: " "), systemImage: "plus") }
                 .buttonStyle(.borderless)
@@ -268,15 +271,16 @@ struct WorldClockEditor: View {
 }
 
 struct WeatherLocationEditor: View {
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var settings: MonitorConfig
     @State private var query = ""
     @State private var results: [WeatherLocation] = []
     @State private var searching = false
 
     var body: some View {
-        Toggle("Use my current location", isOn: $settings.config.weather.useCurrentLocation)
-        if !settings.config.weather.useCurrentLocation {
-            if let l = settings.config.weather.location {
+        Toggle("Use my current location", isOn: $settings.value.weather.useCurrentLocation)
+        if !settings.value.weather.useCurrentLocation {
+            if let l = settings.value.weather.location {
                 LabeledContent("Selected", value: l.displayName)
             }
             HStack {
@@ -286,18 +290,18 @@ struct WeatherLocationEditor: View {
             }
             ForEach(results) { r in
                 Button {
-                    settings.config.weather.location = r
+                    settings.value.weather.location = r
                     results = []
                     query = ""
                 } label: { Label(r.displayName, systemImage: "mappin.and.ellipse") }
                     .buttonStyle(.borderless)
             }
         }
-        if settings.config.weather.useCurrentLocation && LocationProvider.shared.status == .denied {
+        if settings.value.weather.useCurrentLocation && services.location.status == .denied {
             HStack {
                 Text("Location access is off for XCast.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Permissions…") { XCastHost.openPermissions() }.controlSize(.small)
+                Button("Permissions…") { services.context.host.openPermissions() }.controlSize(.small)
             }
         }
         Text("Weather data from Open-Meteo.com. Only the chosen coordinates are sent.")
@@ -316,7 +320,8 @@ struct WeatherLocationEditor: View {
 }
 
 struct AlertSettings: View {
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         Form {
@@ -324,34 +329,34 @@ struct AlertSettings: View {
                 Text("System Monitor posts a notification when a threshold is crossed (at most once every 15 minutes per alert).")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("Send Test Notification") {
-                    AlertManager.shared.requestAuthorization()
-                    AlertManager.shared.send(title: "System Monitor", body: "Notifications are working.")
+                    services.alerts.requestAuthorization()
+                    services.alerts.send(title: "System Monitor", body: "Notifications are working.")
                 }
             }
             Section("CPU") {
-                Toggle("Alert when CPU usage stays above", isOn: $settings.config.alerts.cpuEnabled)
-                slider($settings.config.alerts.cpuThreshold, 50...100, "%")
+                Toggle("Alert when CPU usage stays above", isOn: $settings.value.alerts.cpuEnabled)
+                slider($settings.value.alerts.cpuThreshold, 50...100, "%")
             }
             Section("Memory") {
-                Toggle("Alert when memory usage is above", isOn: $settings.config.alerts.memoryEnabled)
-                slider($settings.config.alerts.memoryThreshold, 50...100, "%")
+                Toggle("Alert when memory usage is above", isOn: $settings.value.alerts.memoryEnabled)
+                slider($settings.value.alerts.memoryThreshold, 50...100, "%")
             }
             Section("Temperature") {
-                Toggle("Alert when CPU temperature is above", isOn: $settings.config.alerts.tempEnabled)
-                slider($settings.config.alerts.tempThreshold, 60...110, "°C")
+                Toggle("Alert when CPU temperature is above", isOn: $settings.value.alerts.tempEnabled)
+                slider($settings.value.alerts.tempThreshold, 60...110, "°C")
             }
             Section("Battery") {
-                Toggle("Alert when battery drops below", isOn: $settings.config.alerts.batteryLowEnabled)
-                slider($settings.config.alerts.batteryLowThreshold, 5...50, "%")
-                Toggle("Alert when fully charged", isOn: $settings.config.alerts.batteryFullEnabled)
+                Toggle("Alert when battery drops below", isOn: $settings.value.alerts.batteryLowEnabled)
+                slider($settings.value.alerts.batteryLowThreshold, 5...50, "%")
+                Toggle("Alert when fully charged", isOn: $settings.value.alerts.batteryFullEnabled)
             }
             Section("Disk") {
-                Toggle("Alert when startup disk free space is below", isOn: $settings.config.alerts.diskEnabled)
-                slider($settings.config.alerts.diskFreeThresholdGB, 1...100, " GB")
+                Toggle("Alert when startup disk free space is below", isOn: $settings.value.alerts.diskEnabled)
+                slider($settings.value.alerts.diskFreeThresholdGB, 1...100, " GB")
             }
         }
         .formStyle(.grouped)
-        .onChange(of: settings.config.alerts) { _, _ in AlertManager.shared.requestAuthorization() }
+        .onChange(of: settings.value.alerts) { _, _ in services.alerts.requestAuthorization() }
     }
 
     private func slider(_ value: Binding<Double>, _ range: ClosedRange<Double>, _ suffix: String) -> some View {

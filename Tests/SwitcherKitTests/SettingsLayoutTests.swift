@@ -38,13 +38,16 @@ struct SettingsLayoutTests {
         }
 
         var paneView: AnyView {
-            switch pane {
-            case .whole: AnyView(SwitcherSettingsView())
-            case .controls: AnyView(ControlsTab())
-            case .appearance: AnyView(AppearanceTab())
-            case .exceptions: AnyView(ExceptionsTab())
-            case .general: AnyView(GeneralTab())
+            let module = SwitcherModule(context: .sandboxed("switcher-layout"))
+            let pane: AnyView
+            switch self.pane {
+            case .whole: return AnyView(SwitcherSettingsView(module: module))
+            case .controls: pane = AnyView(ControlsTab())
+            case .appearance: pane = AnyView(AppearanceTab(context: module.context))
+            case .exceptions: pane = AnyView(ExceptionsTab())
+            case .general: pane = AnyView(GeneralTab(context: module.context))
             }
+            return AnyView(pane.environmentObject(module.prefs).environmentObject(module.taps))
         }
     }
 

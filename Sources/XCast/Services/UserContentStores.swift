@@ -11,10 +11,11 @@ final class SnippetStore: ObservableObject {
         }
     }
     private(set) var keywords: [String]
-    private let store = JSONFileStore.applicationSupport
+    private let store: JSONFileStore
     private static let fileName = "snippets.json"
 
-    init() {
+    init(store: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory)) {
+        self.store = store
         let loaded = store.load([Snippet].self, from: SnippetStore.fileName) ?? Snippet.examples
         snippets = loaded
         keywords = Self.extractKeywords(from: loaded)
@@ -45,10 +46,11 @@ final class QuickLinkStore: ObservableObject {
     @Published var links: [QuickLink] {
         didSet { store.saveInBackground(links, to: QuickLinkStore.fileName) }
     }
-    private let store = JSONFileStore.applicationSupport
+    private let store: JSONFileStore
     private static let fileName = "quicklinks.json"
 
-    init() {
+    init(store: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory)) {
+        self.store = store
         links = store.load([QuickLink].self, from: QuickLinkStore.fileName) ?? QuickLink.defaults
     }
 

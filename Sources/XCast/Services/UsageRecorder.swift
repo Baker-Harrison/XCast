@@ -7,12 +7,17 @@ final class UsageRecorder {
     private(set) var frecency: FrecencyStore
     private(set) var history: UsageHistory
     private let settings: AppSettings
-    private let files = JSONFileStore.applicationSupport
+    private let files: JSONFileStore
+    private let previousApp: @MainActor () -> NSRunningApplication?
     private static let frecencyFileName = "frecency.json"
     private static let historyFileName = "usage.json"
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings,
+         files: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory),
+         previousApp: @escaping @MainActor () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }) {
         self.settings = settings
+        self.files = files
+        self.previousApp = previousApp
         frecency = files.load(FrecencyStore.self, from: UsageRecorder.frecencyFileName) ?? FrecencyStore()
         history = files.load(UsageHistory.self, from: UsageRecorder.historyFileName) ?? UsageHistory()
     }
@@ -20,7 +25,7 @@ final class UsageRecorder {
     var isPersonalized: Bool { settings.personalizedRankingEnabled }
 
     func currentContext() -> UsageContext {
-        UsageContext(frontApp: XCastHost.previousApp()?.bundleIdentifier)
+        UsageContext(frontApp: previousApp()?.bundleIdentifier)
     }
 
     func record(_ id: String, query: String) {

@@ -17,9 +17,9 @@ enum PasteService {
     }
 
     @discardableResult
-    static func paste(_ image: NSImage, into app: NSRunningApplication?) -> Bool {
+    static func paste(_ image: NSImage, into app: NSRunningApplication?, context: ModuleContext) -> Bool {
         copy(image)
-        guard Permission.accessibility.ensure(for: "XCast") else { return false }
+        guard context.ensure(.accessibility, for: "XCast") else { return false }
         if let app, app != NSRunningApplication.current, !app.isActive {
             app.activate(options: [])
         }
@@ -30,13 +30,14 @@ enum PasteService {
     @discardableResult
     static func paste(_ text: String,
                       into app: NSRunningApplication?,
+                      context: ModuleContext,
                       cursorOffsetFromEnd: Int? = nil,
                       restoreClipboard: Bool = false) -> Bool {
         let pasteboard = NSPasteboard.general
         let previous = restoreClipboard ? pasteboard.string(forType: .string) : nil
         copy(text)
 
-        guard Permission.accessibility.ensure(for: "XCast") else { return false }
+        guard context.ensure(.accessibility, for: "XCast") else { return false }
 
         if let app, app != NSRunningApplication.current, !app.isActive {
             app.activate(options: [])

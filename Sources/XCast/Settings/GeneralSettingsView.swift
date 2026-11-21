@@ -6,6 +6,7 @@ import XCastCore
 import XCastKit
 
 struct GeneralSettingsView: View {
+    let environment: AppEnvironment
     @ObservedObject var settings: AppSettings
     @ObservedObject var clipboard: ClipboardMonitor
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -59,7 +60,7 @@ struct GeneralSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Clear Learned Data") { AppEnvironment.shared.usage.clearLearnedData() }
+                    Button("Clear Learned Data") { environment.usage.clearLearnedData() }
                 }
             }
 
@@ -68,7 +69,7 @@ struct GeneralSettingsView: View {
             }
 
             Section {
-                Button("Review Permissions…") { XCastHost.openPermissions() }
+                Button("Review Permissions…") { environment.host.openPermissions() }
             } footer: {
                 Text("Accessibility and the permissions modules use are on the Permissions page.")
                     .font(.caption).foregroundStyle(.secondary)

@@ -21,8 +21,10 @@ final class SwitcherPanel: NSPanel {
     var onClick: ((Int) -> Void)?
     var onHover: ((Int) -> Void)?
     var onAction: ((Int, ItemView.WindowAction) -> Void)?
+    private let preferences: SwitcherPreferences
 
-    init() {
+    init(preferences: SwitcherPreferences) {
+        self.preferences = preferences
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         isFloatingPanel = true
         level = .popUpMenu
@@ -82,7 +84,7 @@ final class SwitcherPanel: NSPanel {
     }
 
     func reload(windows: [Window], selected: Int, screen: NSScreen, search: String?, hint: String?) {
-        let prefs = Preferences.shared.s
+        let prefs = preferences.value
         applyTheme(prefs.theme)
         itemViews.forEach { $0.removeFromSuperview() }
         itemViews = []

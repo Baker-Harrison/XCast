@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 
 struct CPUSection: View {
-    @ObservedObject var store = Monitor.shared.cpu
-    @ObservedObject var sensors = Monitor.shared.sensors
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var store: CPUStore
+    @EnvironmentObject var sensors: SensorsStore
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         let s = store.sample
@@ -15,7 +15,7 @@ struct CPUSection: View {
                 .frame(height: 36)
             Row("Apps (user)", Fmt.percent(s.user + s.nice))
             Row("System", Fmt.percent(s.system))
-            if let t = sensors.sample.cpu { Row("Temperature", Fmt.temperature(t, unit: settings.config.tempUnit)) }
+            if let t = sensors.sample.cpu { Row("Temperature", Fmt.temperature(t, unit: settings.value.tempUnit)) }
             Row("Load (1 / 5 / 15 min)", s.loadAverage.map { String(format: "%.2f", $0) }.joined(separator: "  "))
             Row("Uptime", Fmt.duration(s.uptime))
             Row("Chip", "\(ChipInfo.modelName) · \(ChipInfo.physicalCores) cores")
@@ -26,16 +26,16 @@ struct CPUSection: View {
 }
 
 struct GPUSection: View {
-    @ObservedObject var store = Monitor.shared.gpu
-    @ObservedObject var sensors = Monitor.shared.sensors
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var store: GPUStore
+    @EnvironmentObject var sensors: SensorsStore
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         let s = store.sample
         MetricRow(kind: .gpu, fraction: s.utilization, value: Fmt.percent(s.utilization)) {
             graph([GraphSeries(values: store.history.values, color: Palette.gpu)])
             if let m = s.memoryUsed { Row("Memory in use", Fmt.memory(m)) }
-            if let t = sensors.sample.gpu { Row("Temperature", Fmt.temperature(t, unit: settings.config.tempUnit)) }
+            if let t = sensors.sample.gpu { Row("Temperature", Fmt.temperature(t, unit: settings.value.tempUnit)) }
             if let v = s.renderer { Row("Renderer", Fmt.percent(v)) }
             if let v = s.tiler { Row("Tiler", Fmt.percent(v)) }
             if let a = s.memoryAllocated { Row("Memory allocated", Fmt.memory(a)) }
@@ -45,7 +45,7 @@ struct GPUSection: View {
 }
 
 struct MemorySection: View {
-    @ObservedObject var store = Monitor.shared.memory
+    @EnvironmentObject var store: MemoryStore
 
     var body: some View {
         let s = store.sample
@@ -86,14 +86,15 @@ struct MemorySection: View {
 }
 
 struct DiskSection: View {
-    @ObservedObject var store = Monitor.shared.disk
-    @ObservedObject var sensors = Monitor.shared.sensors
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var store: DiskStore
+    @EnvironmentObject var sensors: SensorsStore
+    @EnvironmentObject var settings: MonitorConfig
     @State private var ejectError: String?
 
     var body: some View {
         let s = store.sample
-        let main = s.volume(for: settings.config.disk.volumePath)
+        let main = s.volume(for: settings.value.disk.volumePath)
         MetricRow(kind: .disk, title: "Disk", fraction: main?.usage ?? 0,
                   value: main.map { "\(Fmt.bytes($0.available)) free" } ?? "—", status: Health.disk(main)) {
             ForEach(s.volumes) { v in
@@ -117,13 +118,13 @@ struct DiskSection: View {
             if let ejectError { Text(ejectError).font(.system(size: 10)).foregroundStyle(Palette.bad) }
             Row("Reading", Fmt.rate(s.readRate))
             Row("Writing", Fmt.rate(s.writeRate))
-            if let t = sensors.sample.ssd { Row("SSD temperature", Fmt.temperature(t, unit: settings.config.tempUnit)) }
+            if let t = sensors.sample.ssd { Row("SSD temperature", Fmt.temperature(t, unit: settings.value.tempUnit)) }
             MirrorGraph(top: GraphSeries(values: store.read.values, color: Palette.diskRead),
                         bottom: GraphSeries(values: store.write.values, color: Palette.diskWrite))
                 .frame(height: 30)
             Row("Read / write IOPS", String(format: "%.0f / %.0f", s.readOps, s.writeOps))
             Row("Read / written since boot", "\(Fmt.bytes(s.totalRead)) / \(Fmt.bytes(s.totalWrite))")
-            Button("Open Disk Utility…") { AppActions.openApp("com.apple.DiskUtility") }
+            Button("Open Disk Utility…") { MonitorServices.openApp("com.apple.DiskUtility") }
                 .buttonStyle(.link).font(.system(size: 11))
         }
     }
@@ -135,17 +136,17 @@ struct DiskSection: View {
         } catch {
             ejectError = "Couldn't eject \(v.name): \(error.localizedDescription)"
         }
-        Monitor.shared.invalidateVolumes()
+        services.monitor.invalidateVolumes()
     }
 }
 
 struct NetworkSection: View {
-    @ObservedObject var store = Monitor.shared.network
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var store: NetworkStore
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         let s = store.sample
-        let bits = settings.config.network.useBits
+        let bits = settings.value.network.useBits
         let p = s.primaryInterface
         let via = s.wifi.map { $0.ssid ?? "Wi-Fi" } ?? s.primaryDisplayName ?? "Offline"
         MetricRow(kind: .network, middle: s.primary == nil ? "Offline" : nil,
@@ -155,9 +156,9 @@ struct NetworkSection: View {
                         bottom: GraphSeries(values: store.upload.values, color: Palette.netOut), capacity: 90)
                 .frame(height: 30)
             Row("Downloaded / uploaded this session", "\(Fmt.bytes(store.sessionIn)) / \(Fmt.bytes(store.sessionOut))")
-            if let l = store.latency { Row("Ping (\(settings.config.network.pingHost))", String(format: "%.0f ms", l)) }
+            if let l = store.latency { Row("Ping (\(settings.value.network.pingHost))", String(format: "%.0f ms", l)) }
             if let ip = p?.ipv4.first { Row("Local IP", ip, copyable: true) }
-            if settings.config.network.fetchPublicIP { Row("Public IP", store.publicIP ?? "…", copyable: store.publicIP != nil) }
+            if settings.value.network.fetchPublicIP { Row("Public IP", store.publicIP ?? "…", copyable: store.publicIP != nil) }
             if let w = s.wifi {
                 GroupLabel("Wi-Fi")
                 Row("Network", w.ssid ?? "Hidden (needs Location access)")
@@ -207,12 +208,12 @@ struct NetworkSection: View {
 }
 
 struct SensorsSection: View {
-    @ObservedObject var store = Monitor.shared.sensors
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var store: SensorsStore
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         let s = store.sample
-        let unit = settings.config.tempUnit
+        let unit = settings.value.tempUnit
         MetricRow(kind: .sensors, title: "Temperature", middle: Health.temperatureWord(s.cpu),
                   value: Fmt.temperature(s.cpu, unit: unit), status: Health.temperature(s.cpu)) {
             if let v = s.cpu { Row("CPU", Fmt.temperature(v, unit: unit)) }
@@ -255,9 +256,9 @@ struct SensorsSection: View {
 }
 
 struct BatterySection: View {
-    @ObservedObject var store = Monitor.shared.battery
-    @ObservedObject var sensors = Monitor.shared.sensors
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var store: BatteryStore
+    @EnvironmentObject var sensors: SensorsStore
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
         let s = store.sample
@@ -279,11 +280,11 @@ struct BatterySection: View {
             GroupLabel("More")
             if let c = s.condition { Row("Condition", c) }
             if let m = s.maxCapacity, let d = s.designCapacity { Row("Full charge / design", "\(m) / \(d) mAh") }
-            if let t = s.temperature ?? sensors.sample.battery { Row("Temperature", Fmt.temperature(t, unit: settings.config.tempUnit)) }
+            if let t = s.temperature ?? sensors.sample.battery { Row("Temperature", Fmt.temperature(t, unit: settings.value.tempUnit)) }
             if let v = s.voltage { Row("Voltage", String(format: "%.2f V", v)) }
             if let a = s.amperage { Row("Amperage", String(format: "%.0f mA", a)) }
             graph([GraphSeries(values: store.history.values, color: Palette.good)], capacity: 180)
-            Button("Battery Settings…") { AppActions.openURL("x-apple.systempreferences:com.apple.Battery-Settings.extension") }
+            Button("Battery Settings…") { MonitorServices.openURL("x-apple.systempreferences:com.apple.Battery-Settings.extension") }
                 .buttonStyle(.link).font(.system(size: 11))
         }
     }

@@ -1,12 +1,13 @@
 import AppKit
 import Combine
 import Darwin
+import UserNotifications
 import XCastCore
 import XCastKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
-    private let environment = AppEnvironment.shared
+    private lazy var environment = AppEnvironment(host: self)
     private var launcher: LauncherWindowController!
     private var settingsWindow: SettingsWindowController!
     private let menuBar = MenuBarController()
@@ -20,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         settingsWindow = SettingsWindowController(environment: environment)
         environment.openSettings = { [weak self] tab in self?.settingsWindow.show(tab: tab) }
         menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
-        environment.modules.startEnabled(hostedBy: self, staggered: true)
+        environment.modules.startEnabled(staggered: true)
         MainThread.after(2.0) { malloc_zone_pressure_relief(nil, 0) }
 
         buildMainMenu()
@@ -64,17 +65,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     func isMenuBarStatusVisible(_ moduleID: String) -> Bool { menuBar.visibleStatusID == moduleID }
 
     func requestPermission(_ permission: Permission, for moduleName: String) {
-        if permission.status == .notDetermined {
-            permission.request()
+        if environment.permissions.status(of: permission) == .notDetermined {
+            environment.permissions.request(permission)
         } else {
             HUD.show("\(moduleName) needs \(permission.title). Turn XCast on in System Settings.", symbol: permission.symbol)
             settingsWindow.show(tab: .permissions)
         }
     }
 
+    func postNotification(title: String, body: String, identifier: String?) {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let request = UNNotificationRequest(identifier: identifier ?? UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         environment.modules.stopAll()
-        JSONFileStore.flushPendingWrites()
+        environment.files.flushPendingWrites()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -84,11 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
 
     private func watchMemoryPressure() {
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
-        source.setEventHandler {
+        source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 IconCache.purge()
                 FilePreviewCache.purge()
-                AppEnvironment.shared.modules.releaseMemory()
+                self?.environment.modules.releaseMemory()
                 malloc_zone_pressure_relief(nil, 0)
             }
         }

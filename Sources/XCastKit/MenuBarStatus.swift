@@ -27,29 +27,6 @@ public struct MenuBarStatus: Equatable {
     }
 }
 
-@MainActor
-public enum XCastNotifier {
-    private static var asked = false
-
-    public static func post(title: String, body: String, identifier: String = UUID().uuidString) {
-        guard Bundle.main.bundleIdentifier != nil else { return }
-        if asked {
-            deliver(title: title, body: body, identifier: identifier)
-            return
-        }
-        asked = true
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            if granted { deliver(title: title, body: body, identifier: identifier) }
-        }
-    }
-
-    private nonisolated static func deliver(title: String, body: String, identifier: String) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-    }
+public extension Notification.Name {
+    static let xcastMenuBarVisibilityChanged = Notification.Name("XCastMenuBarVisibilityChanged")
 }
-
-import UserNotifications

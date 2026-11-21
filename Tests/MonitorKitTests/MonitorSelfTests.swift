@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import MonitorKit
+import XCastKit
 
 @MainActor
 final class MonitorSelfTests: XCTestCase {
@@ -388,7 +389,8 @@ final class MonitorSelfTests: XCTestCase {
         expect(Health.disk(volume(total: 40_000_000_000, available: 20_000_000_000)) == .warn, "20 GB free")
         expect(Health.disk(volume(total: 100_000_000_000, available: 9_000_000_000)) == .bad, "9 GB free")
 
-        expect(Health.issues(kinds: []).isEmpty, "no sections, no issues")
+        let services = MonitorServices(context: .sandboxed("monitor-health"), moduleID: "monitor")
+        expect(Health.issues(kinds: [], services: services).isEmpty, "no sections, no issues")
     }
 
     func testParsers() {
@@ -548,7 +550,8 @@ final class MonitorSelfTests: XCTestCase {
     }
 
     func testLabelIsHiddenWithoutAStatusItem() {
-        XCTAssertFalse(MenuBarRenderer.shared.isLabelVisible, "no status item means no menu bar sampling")
+        let services = MonitorServices(context: .sandboxed("monitor-label"), moduleID: "monitor")
+        XCTAssertFalse(services.renderer.isLabelVisible, "no status item means no menu bar sampling")
     }
 }
 

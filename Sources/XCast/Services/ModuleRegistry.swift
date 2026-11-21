@@ -15,24 +15,28 @@ import WindowsKit
 final class ModuleRegistry: ObservableObject {
     let modules: [XCastModule]
     @Published private(set) var enabledIDs: Set<String>
-    private let defaults = PreferenceStore.standard
+    private let context: ModuleContext
+    private var defaults: PreferenceStore { context.preferences }
     private var started = Set<String>()
     private var commandCache: [(id: String, name: String, items: [ResultItem])]?
 
     func invalidateCommands() { commandCache = nil }
 
-    static func builtInModules() -> [XCastModule] {
-        [CaptureModule(), WindowsModule(), SwitcherModule(), MonitorModule(), FocusModule(), AwakeModule(), PDFLibraryModule(),
-         AgentsModule()]
+    static func builtInModules(context: ModuleContext) -> [XCastModule] {
+        [CaptureModule(context: context), WindowsModule(context: context), SwitcherModule(context: context),
+         MonitorModule(context: context), FocusModule(context: context), AwakeModule(context: context),
+         PDFLibraryModule(context: context), AgentsModule(context: context)]
     }
 
-    init(modules: [XCastModule] = ModuleRegistry.builtInModules()) {
-        self.modules = modules
-        let all = modules.map(\.id)
+    init(context: ModuleContext, modules: [XCastModule]? = nil) {
+        self.context = context
+        let resolved = modules ?? ModuleRegistry.builtInModules(context: context)
+        self.modules = resolved
+        let all = resolved.map(\.id)
         var enabled = Set<String>()
         for id in all {
             let key = ModuleRegistry.enabledKey(id)
-            if defaults.object(forKey: key) == nil || defaults.bool(forKey: key) { enabled.insert(id) }
+            if context.preferences.object(forKey: key) == nil || context.preferences.bool(forKey: key) { enabled.insert(id) }
         }
         enabledIDs = enabled
     }
@@ -60,8 +64,7 @@ final class ModuleRegistry: ObservableObject {
         }
     }
 
-    func startEnabled(hostedBy host: XCastHosting, staggered: Bool = false) {
-        XCastHost.install(host)
+    func startEnabled(staggered: Bool = false) {
         let pending = modules.filter { enabledIDs.contains($0.id) && !started.contains($0.id) }
         guard staggered else {
             pending.forEach(startIfNeeded)
@@ -90,7 +93,7 @@ final class ModuleRegistry: ObservableObject {
                 needed.append(p.permission)
             }
         }
-        return needed.filter { $0.status != .granted }
+        return needed.filter { !context.isGranted($0) }
     }
 
     func commandSections() -> [(id: String, name: String, items: [ResultItem])] {
@@ -130,26 +133,33 @@ final class ModuleRegistry: ObservableObject {
 @MainActor
 enum ModuleItems {
     static func detail(of command: ModuleCommand) -> ItemDetail? {
-        if let view = command.detailView { return ItemDetail(text: "", view: view()) }
-        return command.detail.map { ItemDetail(text: $0, previewPath: command.previewPath) }
+        switch command.detail {
+        case .view(let build): return ItemDetail(text: "", view: build())
+        case .text(let text): return ItemDetail(text: text, previewPath: command.icon.previewPath)
+        case nil: return nil
+        }
     }
 
     static func item(_ command: ModuleCommand, module: XCastModule, idPrefix: String? = nil) -> ResultItem {
         let (moduleID, moduleName) = (module.id, module.name)
-        let icon: ItemIcon = command.previewPath.map { .preview($0) }
-            ?? command.iconPath.map { .file($0) } ?? .symbol(command.symbol, command.color)
+        let icon: ItemIcon
+        switch command.icon.artwork {
+        case .preview(let path): icon = .preview(path)
+        case .fileIcon(let path): icon = .file(path)
+        case nil: icon = .symbol(command.icon.symbol, command.icon.color)
+        }
         let action: ItemAction
         switch command.action {
         case .run(let run):
-            let symbol = command.symbol
-            action = ItemAction(command.actionTitle ?? command.title, symbol: "return") { vm in
+            let symbol = command.icon.symbol
+            action = ItemAction(command.presentation.actionTitle ?? command.title, symbol: "return") { vm in
                 vm.close()
                 let message = run()
                 if let message { HUD.show(message, symbol: symbol) }
             }
         case .runInLauncher(let run):
-            let symbol = command.symbol
-            action = ItemAction(command.actionTitle ?? command.title, symbol: "return") { _ in
+            let symbol = command.icon.symbol
+            action = ItemAction(command.presentation.actionTitle ?? command.title, symbol: "return") { _ in
                 if let message = run() { HUD.show(message, symbol: symbol) }
             }
         case .list(let title, let placeholder, let provider):
@@ -157,7 +167,7 @@ enum ModuleItems {
                 vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, provider: provider))
             }
         case .liveList(let title, let placeholder, let live, let provider):
-            action = ItemAction(command.actionTitle ?? "Open", symbol: "arrow.right") { vm in
+            action = ItemAction(command.presentation.actionTitle ?? "Open", symbol: "arrow.right") { vm in
                 vm.push(ModuleListScreen(title: title, placeholder: placeholder, module: module, live: live, provider: provider))
             }
         case .grid(let title, let placeholder, let columns, let provider):
@@ -182,16 +192,16 @@ enum ModuleItems {
             }
         }
         var item = ResultItem(id: "\(idPrefix ?? "module:\(moduleID)"):\(command.id)", title: command.title,
-                              subtitle: command.subtitle, icon: icon, accessory: command.accessory ?? moduleName,
+                              subtitle: command.subtitle, icon: icon, accessory: command.presentation.accessory ?? moduleName,
                               keywords: command.keywords + [moduleName],
                               detail: Self.detail(of: command),
                               actions: [action] + extras)
-        if case .metric(let value, let caption) = command.display {
-            item.style = .metric(value: value, caption: caption, symbol: command.symbol, color: command.color)
+        if case .metric(let value, let caption) = command.presentation.style {
+            item.style = .metric(value: value, caption: caption, symbol: command.icon.symbol, color: command.icon.color)
         }
-        item.badge = command.badge
-        item.section = command.section
-        item.filePath = command.previewPath
+        item.badge = command.presentation.badge
+        item.section = command.presentation.section
+        item.filePath = command.icon.previewPath
         return item
     }
 }
@@ -239,7 +249,7 @@ final class ModuleListScreen: LauncherScreen {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let prefix = "list:\(title)"
         let commands = provider()
-        hasDetail = commands.contains { $0.detail != nil || $0.detailView != nil }
+        hasDetail = commands.contains { $0.detail != nil }
         var items = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
         if !query.isEmpty {
             let words = query.split(separator: " ").map { FuzzyMatcher.Query(String($0)) }

@@ -1,16 +1,24 @@
 import Foundation
 import Testing
 
+private let moduleNames: Set<String> = {
+    let base = SourceTree.root.appendingPathComponent("Sources/Modules")
+    let entries = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
+    return Set(entries.compactMap { url -> String? in
+        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { return nil }
+        let hasInclude = FileManager.default.fileExists(atPath: url.appendingPathComponent("include").path)
+        return hasInclude ? nil : url.lastPathComponent
+    })
+}()
+private let moduleKits = Set(moduleNames.map { "\($0)Kit" })
+
 private let allowedLayers: [String: Set<String>] = [
     "XCastCore": [],
     "XCastKit": [],
     "CMonitor": [],
     "XCastProcessHost": ["XCastCore"],
-    "XCast": ["XCastCore", "XCastKit", "AgentsKit", "AwakeKit", "CaptureKit", "FocusKit", "MonitorKit", "PDFLibraryKit", "SwitcherKit", "WindowsKit"],
+    "XCast": Set(["XCastCore", "XCastKit"]).union(moduleKits),
 ]
-
-private let moduleKits = Set(moduleNames.map { "\($0)Kit" })
-private let moduleNames: Set<String> = ["Agents", "Awake", "Capture", "Focus", "Monitor", "PDFLibrary", "Switcher", "Windows"]
 
 private func strippingStrings(_ line: String) -> String {
     line.replacingOccurrences(of: #""(?:[^"\\]|\\.)*""#, with: "\"\"", options: .regularExpression)
@@ -91,6 +99,37 @@ private func hasComment(_ line: String) -> Bool {
     @Test func mainQueueDispatchIsReplacedByMainActor() {
         let found = occurrences(of: "DispatchQueue.main", allowing: ["MainThread.swift"])
         #expect(found.isEmpty, "use @MainActor tasks: \(found)")
+    }
+
+    @Test func noGlobalSingletons() {
+        let found = occurrences(of: "static let shared") + occurrences(of: "static var shared")
+        #expect(found.isEmpty, "inject dependencies instead of singletons: \(found)")
+    }
+
+    @Test func modulesUseSettingsStoreInsteadOfAppStorage() {
+        var found: [String] = []
+        for file in SourceTree.swiftSources where file.module.map(moduleNames.contains) == true {
+            for (index, line) in file.lines.enumerated() where strippingStrings(line).contains("@AppStorage") {
+                found.append("\(file.path):\(index + 1)")
+            }
+        }
+        #expect(found.isEmpty, "use SettingsStore instead of @AppStorage: \(found)")
+    }
+}
+
+@Suite struct ModuleLayout {
+    static let allowedFolders: Set<String> = ["Module", "Model", "Services", "UI"]
+
+    @Test func modulesFollowStandardDirectoryLayout() {
+        var violations: [String] = []
+        for file in SourceTree.swiftSources {
+            let parts = file.path.split(separator: "/").map(String.init)
+            guard parts.count >= 4, parts[0] == "Sources", parts[1] == "Modules", moduleNames.contains(parts[2]) else { continue }
+            if !Self.allowedFolders.contains(parts[3]) {
+                violations.append(file.path)
+            }
+        }
+        #expect(violations.isEmpty, "place module files under Module, Model, Services or UI: \(violations)")
     }
 }
 

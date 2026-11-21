@@ -26,7 +26,7 @@ final class BackgroundSaveTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = JSONFileStore(directory: dir)
         for i in 0..<50 { store.saveInBackground([i], to: "x.json") }
-        JSONFileStore.flushPendingWrites()
+        store.flushPendingWrites()
         XCTAssertEqual(store.load([Int].self, from: "x.json"), [49])
     }
 }

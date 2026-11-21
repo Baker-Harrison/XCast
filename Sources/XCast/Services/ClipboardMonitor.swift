@@ -8,8 +8,8 @@ final class ClipboardMonitor: ObservableObject {
     @Published private(set) var history: ClipboardHistory
 
     private let settings: AppSettings
-    private let files = JSONFileStore.applicationSupport
-    private let imageStore = ClipboardImageStore.standard
+    private let files: JSONFileStore
+    private let imageStore: ClipboardImageStore
     private static let fileName = "clipboard-history.json"
     private var timer: Timer?
     private var lastChangeCount = NSPasteboard.general.changeCount
@@ -24,8 +24,10 @@ final class ClipboardMonitor: ObservableObject {
         "Pasteboard generator type"
     ]
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, files: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory)) {
         self.settings = settings
+        self.files = files
+        self.imageStore = ClipboardImageStore(directory: files.url(for: "clipboard-images"))
         var loaded = files.load(ClipboardHistory.self, from: ClipboardMonitor.fileName) ?? ClipboardHistory()
         loaded.limit = max(10, settings.clipboardHistoryLimit)
         history = loaded

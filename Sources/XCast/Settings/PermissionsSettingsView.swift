@@ -7,6 +7,7 @@ import XCastKit
 
 struct PermissionsSettingsView: View {
     @ObservedObject var registry: ModuleRegistry
+    let permissions: PermissionCenter
     @State private var tick = 0
 
     private struct Need: Identifiable {
@@ -33,7 +34,7 @@ struct PermissionsSettingsView: View {
         Form {
             Section {
                 ForEach(needs) { need in
-                    PermissionRow(permission: need.permission, reasons: need.reasons, tick: tick)
+                    PermissionRow(permission: need.permission, reasons: need.reasons, permissions: permissions, tick: tick)
                 }
             } footer: {
                 Text("Only permissions used by modules that are turned on are listed. This page updates by itself when you change something in System Settings.")
@@ -49,6 +50,7 @@ struct PermissionsSettingsView: View {
 private struct PermissionRow: View {
     let permission: Permission
     let reasons: [(who: String, why: String, required: Bool)]
+    let permissions: PermissionCenter
     let tick: Int
 
     private var help: String {
@@ -59,7 +61,7 @@ private struct PermissionRow: View {
     }
 
     var body: some View {
-        let status = permission.status
+        let status = permissions.status(of: permission)
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.blue.gradient)
@@ -83,7 +85,7 @@ private struct PermissionRow: View {
                     HStack(spacing: 8) {
                         Button("Open System Settings") { permission.openSystemSettings() }
                         if permission.canReset {
-                            Button("Reset") { permission.reset() }
+                            Button("Reset") { permissions.reset(permission) }
                                 .help("Removes XCast from this list in System Settings and asks again")
                         }
                         if permission.needsRelaunchAfterGranting {
@@ -105,7 +107,7 @@ private struct PermissionRow: View {
                     .foregroundStyle(.orange)
                     .font(.system(size: 12, weight: .medium))
             case .notDetermined:
-                Button("Allow…") { permission.request() }
+                Button("Allow…") { permissions.request(permission) }
                     .buttonStyle(.borderedProminent)
             }
         }

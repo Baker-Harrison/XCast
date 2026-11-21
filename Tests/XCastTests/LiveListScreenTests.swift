@@ -27,8 +27,8 @@ struct LiveListScreenTests {
                                   didDisappear: { lifecycle.disappearances += 1 })
         return ModuleListScreen(title: "Stats", placeholder: "Filter", module: StubModule(), live: live) {
             ["cpu", "memory"].map { name in
-                ModuleCommand(id: name, title: name, symbol: "circle", color: .gray, action: .runInLauncher { nil },
-                              detailView: { AnyView(Text(name)) })
+                ModuleCommand(id: name, title: name, icon: .symbol("circle", .gray), action: .runInLauncher { nil })
+                    .detailView { AnyView(Text(name)) }
             }
         }
     }

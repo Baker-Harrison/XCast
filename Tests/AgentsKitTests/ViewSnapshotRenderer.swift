@@ -36,7 +36,7 @@ struct ViewSnapshotRenderer {
         try render(FolderMenu(store: store, current: nil) { _ in }.background(Color(white: 0.16)),
                    size: NSSize(width: 400, height: 340), name: "folder-menu")
 
-        let surface = AgentSurface(store: store)
+        let surface = AgentSurface(store: store, host: DetachedHost())
         surface.chooseFolder("/Users/me/Developer/XCast")
         try render(ConversationView(surface: surface).background(Color(white: 0.14)), size: AgentSurface.size, name: "new-thread")
 

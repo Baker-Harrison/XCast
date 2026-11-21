@@ -89,8 +89,9 @@ final class LauncherMonitorTests: XCTestCase {
 @MainActor
 final class LauncherMonitorRenderingTests: XCTestCase {
     func testEveryDetailPaneLaysOutInsideTheLauncherDetailArea() {
+        let services = MonitorServices(context: .sandboxed("monitor-detail"), moduleID: "monitor")
         for kind in ModuleKind.allCases {
-            let host = NSHostingView(rootView: MonitorDetail(kind: kind).frame(width: 450, height: 420))
+            let host = NSHostingView(rootView: MonitorDetail(kind: kind).monitorEnvironment(services).frame(width: 450, height: 420))
             host.frame = NSRect(x: 0, y: 0, width: 450, height: 420)
             host.layoutSubtreeIfNeeded()
             XCTAssertEqual(host.fittingSize.width, 450, "\(kind)")
@@ -100,14 +101,14 @@ final class LauncherMonitorRenderingTests: XCTestCase {
     }
 
     func testSystemMonitorCommandOpensTheLiveListAndEveryMetricCardDoToo() {
-        let module = MonitorModule()
+        let module = MonitorModule(context: .sandboxed("monitor-launcher"))
         let commands = module.commands()
         func isLiveList(_ command: ModuleCommand) -> Bool {
             if case .liveList = command.action { return true }
             return false
         }
         XCTAssertTrue(isLiveList(commands.first { $0.id == "dashboard" }!))
-        let cards = commands.filter { if case .metric = $0.display { return true } else { return false } }
+        let cards = commands.filter { if case .metric = $0.presentation.style { return true } else { return false } }
         XCTAssertFalse(cards.isEmpty)
         for card in cards where card.id != "weather" && card.id != "ip" {
             XCTAssertTrue(isLiveList(card), card.id)
@@ -115,13 +116,16 @@ final class LauncherMonitorRenderingTests: XCTestCase {
     }
 
     func testLiveListRowsCarryADetailViewForEveryEnabledSection() {
-        let module = MonitorModule()
+        let module = MonitorModule(context: .sandboxed("monitor-launcher"))
         let dashboard = module.commands().first { $0.id == "dashboard" }!
         guard case .liveList(_, _, _, let provider) = dashboard.action else { return XCTFail("expected a live list") }
         let rows = provider()
-        XCTAssertEqual(rows.map(\.id), AppSettings.shared.config.enabledModules
+        XCTAssertEqual(rows.map(\.id), module.settings.value.enabledModules
             .filter { $0 != .battery || BatteryReader.hasBattery }.map(\.rawValue))
-        XCTAssertTrue(rows.allSatisfy { $0.detailView != nil && $0.accessory != nil })
-        XCTAssertEqual(Set(rows.compactMap(\.section)).count, 1)
+        XCTAssertTrue(rows.allSatisfy { row in
+            guard case .view? = row.detail else { return false }
+            return row.presentation.accessory != nil
+        })
+        XCTAssertEqual(Set(rows.compactMap(\.presentation.section)).count, 1)
     }
 }

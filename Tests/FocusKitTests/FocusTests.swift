@@ -94,7 +94,7 @@ final class FocusModelTests: XCTestCase {
     }
 
     func testStartPauseStopAndPersistence() {
-        let model = FocusModel(defaults: defaults, sessionsStore: nil)
+        let model = FocusModel(defaults: defaults, storage: nil)
         XCTAssertEqual(model.headerTitle, "Next: Focus (25m)")
         model.start(.tomato, minutes: 50)
         XCTAssertEqual(model.phase, .tomato)
@@ -103,7 +103,7 @@ final class FocusModelTests: XCTestCase {
         XCTAssertTrue(model.isPaused)
         XCTAssertEqual(model.headerTitle, "Paused")
 
-        let restored = FocusModel(defaults: defaults, sessionsStore: nil)
+        let restored = FocusModel(defaults: defaults, storage: nil)
         XCTAssertEqual(restored.phase, .tomato)
         XCTAssertTrue(restored.isPaused)
 
@@ -113,10 +113,10 @@ final class FocusModelTests: XCTestCase {
     }
 
     func testSettingsSaved() {
-        let model = FocusModel(defaults: defaults, sessionsStore: nil)
+        let model = FocusModel(defaults: defaults, storage: nil)
         model.tomatoMinutes = 40
         model.showStatusItem = false
-        let again = FocusModel(defaults: defaults, sessionsStore: nil)
+        let again = FocusModel(defaults: defaults, storage: nil)
         XCTAssertEqual(again.tomatoMinutes, 40)
         XCTAssertFalse(again.showStatusItem)
     }

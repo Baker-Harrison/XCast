@@ -51,11 +51,11 @@ struct LayoutMetrics {
 
 @MainActor
 enum ImageCache {
-    private static var symbols: [String: CGImage] = [:]
+    private static var symbolCache: [String: CGImage] = [:]
 
     static func symbol(_ name: String, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor, scale: CGFloat) -> (CGImage, NSSize)? {
         let key = "\(name)|\(pointSize)|\(weight.rawValue)|\(color.hash)|\(scale)"
-        if let img = symbols[key] { return (img, NSSize(width: CGFloat(img.width) / scale, height: CGFloat(img.height) / scale)) }
+        if let img = symbolCache[key] { return (img, NSSize(width: CGFloat(img.width) / scale, height: CGFloat(img.height) / scale)) }
         guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: pointSize, weight: weight)) else { return nil }
         let size = base.size
@@ -67,7 +67,7 @@ enum ImageCache {
         }
         var rect = NSRect(origin: .zero, size: NSSize(width: size.width * scale, height: size.height * scale))
         guard let cg = tinted.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
-        symbols[key] = cg
+        symbolCache[key] = cg
         return (cg, size)
     }
 
@@ -106,7 +106,7 @@ final class ItemView: NSView {
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true; updateHoverControls() } } }
 
     private let metrics: LayoutMetrics
-    private let prefs: Settings
+    private let prefs: SwitcherSettings
     private let scale: CGFloat
     private let thumbLayer = CALayer()
     private let titleField = NSTextField(labelWithString: "")
@@ -116,7 +116,7 @@ final class ItemView: NSView {
 
     enum WindowAction { case close, minimize, fullscreen, quit }
 
-    init(window: Window, metrics: LayoutMetrics, prefs: Settings, size: NSSize, scale: CGFloat) {
+    init(window: Window, metrics: LayoutMetrics, prefs: SwitcherSettings, size: NSSize, scale: CGFloat) {
         self.item = window
         self.metrics = metrics
         self.prefs = prefs
@@ -225,7 +225,7 @@ final class ItemView: NSView {
             if item.isFullscreen { symbols.append(("arrow.up.left.and.arrow.down.right.circle.fill", "Window is fullscreen")) }
             if item.isWindowless && metrics.style != .thumbnails { symbols.append(("circle.dashed", "App is running but has no open window")) }
         }
-        if !prefs.hideSpaceLabels && !Spaces.isSingleSpace && !item.isWindowless {
+        if !prefs.hideSpaceLabels && !item.app.spaces.isSingleSpace && !item.isWindowless {
             if item.isOnAllSpaces {
                 symbols.append(("square.stack.3d.up.fill", "Window is on every Space"))
             } else if let n = item.spaceNumber {

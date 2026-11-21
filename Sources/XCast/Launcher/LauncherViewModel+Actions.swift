@@ -30,7 +30,7 @@ extension LauncherViewModel {
     func paste(_ text: String, cursorOffsetFromEnd: Int? = nil) {
         let target = previousApp
         close()
-        if !PasteService.paste(text, into: target, cursorOffsetFromEnd: cursorOffsetFromEnd) {
+        if !PasteService.paste(text, into: target, context: environment.context, cursorOffsetFromEnd: cursorOffsetFromEnd) {
             HUD.show("Copied – grant Accessibility access to paste", symbol: "exclamationmark.triangle.fill")
         }
     }
@@ -43,7 +43,7 @@ extension LauncherViewModel {
     func paste(_ image: NSImage) {
         let target = previousApp
         close()
-        if !PasteService.paste(image, into: target) {
+        if !PasteService.paste(image, into: target, context: environment.context) {
             HUD.show("Copied – grant Accessibility access to paste", symbol: "exclamationmark.triangle.fill")
         }
     }

@@ -7,13 +7,14 @@ private struct HeightKey: PreferenceKey {
 }
 
 struct Dashboard: View {
+    @EnvironmentObject var services: MonitorServices
     static let width: CGFloat = 340
 
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var settings: MonitorConfig
     @State private var contentHeight: CGFloat = 400
 
     var body: some View {
-        let kinds = settings.config.enabledModules
+        let kinds = settings.value.enabledModules
         let maxHeight = (NSScreen.main?.visibleFrame.height ?? 900) - 90
         VStack(spacing: 0) {
             ScrollView(.vertical) {
@@ -30,9 +31,9 @@ struct Dashboard: View {
         }
         .frame(width: Self.width)
         .onAppear {
-            if settings.config.time.showEvents { CalendarStore.shared.reload() }
-            if settings.config.weather.enabled {
-                let w = WeatherStore.shared
+            if settings.value.time.showEvents { services.calendar.reload() }
+            if settings.value.weather.enabled {
+                let w = services.weather
                 if w.lastUpdated.map({ Date().timeIntervalSince($0) > 600 }) ?? true { w.refresh(force: true) }
             }
         }
@@ -40,13 +41,14 @@ struct Dashboard: View {
 }
 
 struct DashboardSections: View {
+    @EnvironmentObject var services: MonitorServices
     let kinds: [ModuleKind]
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if kinds.isEmpty {
                 VStack(spacing: 8) {
                     Text("Nothing to show yet.").font(.system(size: 13))
-                    Button("Choose What to Show…") { AppActions.openSettings() }
+                    Button("Choose What to Show…") { services.openSettings() }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
@@ -66,16 +68,17 @@ struct DashboardSections: View {
 }
 
 private struct StatusLine: View {
+    @EnvironmentObject var services: MonitorServices
     let kinds: [ModuleKind]
-    @ObservedObject var cpu = Monitor.shared.cpu
-    @ObservedObject var memory = Monitor.shared.memory
-    @ObservedObject var disk = Monitor.shared.disk
-    @ObservedObject var sensors = Monitor.shared.sensors
-    @ObservedObject var battery = Monitor.shared.battery
-    @ObservedObject var network = Monitor.shared.network
+    @EnvironmentObject var cpu: CPUStore
+    @EnvironmentObject var memory: MemoryStore
+    @EnvironmentObject var disk: DiskStore
+    @EnvironmentObject var sensors: SensorsStore
+    @EnvironmentObject var battery: BatteryStore
+    @EnvironmentObject var network: NetworkStore
 
     var body: some View {
-        let issues = Health.issues(kinds: kinds)
+        let issues = Health.issues(kinds: kinds, services: services)
         VStack(alignment: .leading, spacing: 5) {
             if issues.isEmpty {
                 Label("Everything looks normal", systemImage: "checkmark.circle.fill")
@@ -84,7 +87,7 @@ private struct StatusLine: View {
                 ForEach(issues) { issue in
                     Label(issue.text, systemImage: issue.status == .bad ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(issue.status.color)
-                        .onTapGesture { DashboardState.shared.expanded.insert(issue.kind) }
+                        .onTapGesture { services.dashboard.expanded.insert(issue.kind) }
                 }
             }
         }
@@ -97,20 +100,21 @@ private struct StatusLine: View {
 }
 
 private struct DashboardFooter: View {
-    @ObservedObject var state = DashboardState.shared
-    @ObservedObject var settings = AppSettings.shared
+    @EnvironmentObject var services: MonitorServices
+    @EnvironmentObject var state: DashboardState
+    @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
-        let kinds = Set(settings.config.enabledModules)
+        let kinds = Set(settings.value.enabledModules)
         let anyOpen = !state.expanded.isDisjoint(with: kinds)
         HStack(spacing: 14) {
             Button(anyOpen ? "Hide Details" : "Show All Details") {
                 state.expanded = anyOpen ? [] : kinds
             }
             Spacer()
-            Button { AppActions.openActivityMonitor() } label: { Image(systemName: "waveform.path.ecg") }
+            Button { services.openActivityMonitor() } label: { Image(systemName: "waveform.path.ecg") }
                 .help("Open Activity Monitor")
-            Button { AppActions.openSettings() } label: { Image(systemName: "gearshape") }
+            Button { services.openSettings() } label: { Image(systemName: "gearshape") }
                 .help("System Monitor Settings…")
         }
         .buttonStyle(.borderless)

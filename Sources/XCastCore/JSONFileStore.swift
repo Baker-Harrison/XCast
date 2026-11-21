@@ -4,15 +4,26 @@ import Synchronization
 
 public struct JSONFileStore: Sendable {
     public let directory: URL
+    private let writer: BackgroundWriter
 
     public init(directory: URL) {
         self.directory = directory
+        self.writer = BackgroundWriter()
     }
 
-    public static var applicationSupport: JSONFileStore {
+    private init(directory: URL, sharingWritesWith writer: BackgroundWriter) {
+        self.directory = directory
+        self.writer = writer
+    }
+
+    public static var applicationSupportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return JSONFileStore(directory: base.appendingPathComponent("XCast", isDirectory: true))
+        return base.appendingPathComponent("XCast", isDirectory: true)
+    }
+
+    public func subdirectory(_ name: String) -> JSONFileStore {
+        JSONFileStore(directory: directory.appendingPathComponent(name, isDirectory: true), sharingWritesWith: writer)
     }
 
     public func url(for name: String) -> URL {
@@ -40,11 +51,11 @@ public struct JSONFileStore: Sendable {
 
     public func saveInBackground<T: Encodable & Sendable>(_ value: T, to name: String) {
         let store = self
-        BackgroundWriter.shared.enqueue(url(for: name)) { store.save(value, to: name) }
+        writer.enqueue(url(for: name)) { store.save(value, to: name) }
     }
 
-    public static func flushPendingWrites() {
-        BackgroundWriter.shared.flush()
+    public func flushPendingWrites() {
+        writer.flush()
     }
 
     @discardableResult
@@ -65,7 +76,6 @@ public struct JSONFileStore: Sendable {
 }
 
 private final class BackgroundWriter: Sendable {
-    static let shared = BackgroundWriter()
     private let queue = DispatchQueue(label: "xcast.json-writes", qos: .utility)
     private let pending = Mutex<[URL: @Sendable () -> Void]>([:])
     private static let delay: TimeInterval = 0.3
