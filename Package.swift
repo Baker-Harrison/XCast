@@ -8,7 +8,6 @@ let package = Package(
     ],
     products: [
         .executable(name: "XCast", targets: ["XCast"]),
-        .executable(name: "XCastProcessHost", targets: ["XCastProcessHost"]),
         .library(name: "XCastCore", targets: ["XCastCore"])
     ],
     targets: [
@@ -91,28 +90,13 @@ let package = Package(
             dependencies: ["XCastKit"],
             path: "Sources/Modules/PDFLibrary"
         ),
-        .target(
-            name: "AgentsKit",
-            dependencies: ["XCastKit", "XCastCore"],
-            path: "Sources/Modules/Agents",
-            linkerSettings: [
-                .linkedFramework("NaturalLanguage"),
-                .linkedFramework("UserNotifications"),
-            ]
-        ),
         .executableTarget(
             name: "XCast",
             dependencies: [
                 "XCastCore", "XCastKit",
-                "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit",
-                "AgentsKit"
+                "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit"
             ],
             path: "Sources/XCast"
-        ),
-        .executableTarget(
-            name: "XCastProcessHost",
-            dependencies: ["XCastCore"],
-            path: "Sources/XCastProcessHost"
         ),
         .testTarget(
             name: "ArchitectureTests",
@@ -162,12 +146,6 @@ let package = Package(
             name: "MonitorKitTests",
             dependencies: ["MonitorKit"],
             path: "Tests/MonitorKitTests"
-        ),
-        .testTarget(
-            name: "AgentsKitTests",
-            dependencies: ["AgentsKit", "XCastCore"],
-            path: "Tests/AgentsKitTests",
-            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "FocusKitTests",

@@ -16,7 +16,6 @@ private let allowedLayers: [String: Set<String>] = [
     "XCastCore": [],
     "XCastKit": [],
     "CMonitor": [],
-    "XCastProcessHost": ["XCastCore"],
     "XCast": Set(["XCastCore", "XCastKit"]).union(moduleKits),
 ]
 

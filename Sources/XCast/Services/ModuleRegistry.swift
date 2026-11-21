@@ -1,4 +1,3 @@
-import AgentsKit
 import AppKit
 import AwakeKit
 import CaptureKit
@@ -25,7 +24,7 @@ final class ModuleRegistry: ObservableObject {
     static func builtInModules(context: ModuleContext) -> [XCastModule] {
         [CaptureModule(context: context), WindowsModule(context: context), SwitcherModule(context: context),
          MonitorModule(context: context), FocusModule(context: context), AwakeModule(context: context),
-         PDFLibraryModule(context: context), AgentsModule(context: context)]
+         PDFLibraryModule(context: context)]
     }
 
     init(context: ModuleContext, modules: [XCastModule]? = nil) {
