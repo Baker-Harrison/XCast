@@ -70,6 +70,7 @@ final class LauncherViewModel: ObservableObject {
 
     private func prepareForShowBody() {
         popToRoot()
+        syncContentSize()
         if !query.isEmpty { query = "" }
         environment.appIndex.reloadIfStale()
         environment.clipboard.poll()
@@ -90,6 +91,7 @@ final class LauncherViewModel: ObservableObject {
         }
         savedQueries.removeAll()
         savedSelections.removeAll()
+        syncContentSize()
         setQuerySilently("")
         sections = []
         items = []
@@ -149,7 +151,7 @@ final class LauncherViewModel: ObservableObject {
 
     func syncContentSize() {
         let size = currentScreen.hostedEditor?.preferredSize ?? LauncherWindowController.size
-        guard size != contentSize else { return }
+        guard size != contentSize || controller?.panel.frame.size != size else { return }
         contentSize = size
         controller?.resize(to: size)
     }

@@ -106,4 +106,21 @@ struct EditorScreenTests {
         #expect(viewModel.currentScreen === list)
         #expect(saved)
     }
+
+    @Test func hidingAfterClosingAStandaloneEditorRestoresLauncherSize() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("xcast-editor-size-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let env = AppEnvironment(host: DetachedHost(), preferences: .isolated(named: "editor-size-\(UUID().uuidString)"),
+                                 supportDirectory: dir, modules: [])
+        let controller = LauncherWindowController(environment: env)
+        let editor = makeEditor()
+
+        controller.present(editor)
+        #expect(controller.viewModel.contentSize == CGSize(width: 1100, height: 700))
+
+        controller.viewModel.exitEditor()
+
+        #expect(controller.viewModel.contentSize == LauncherWindowController.size)
+        #expect(controller.panel.frame.size == LauncherWindowController.size)
+    }
 }
