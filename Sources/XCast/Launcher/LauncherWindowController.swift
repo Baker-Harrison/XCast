@@ -17,6 +17,7 @@ final class LauncherWindowController: NSObject {
     let viewModel: LauncherViewModel
     private(set) var previousApp: NSRunningApplication?
     private var teardownTask: Task<Void, Never>?
+    private var hasInstalledContent = false
 
     init(environment: AppEnvironment) {
         panel = LauncherPanel(contentRect: NSRect(origin: .zero, size: LauncherWindowController.size))
@@ -34,7 +35,8 @@ final class LauncherWindowController: NSObject {
     }
 
     private func ensureContent() {
-        guard panel.contentView == nil else { return }
+        guard !hasInstalledContent else { return }
+        hasInstalledContent = true
         let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: panel.frame.size))
         effect.material = .popover
         effect.blendingMode = .behindWindow
@@ -81,6 +83,7 @@ final class LauncherWindowController: NSObject {
         teardownTask = MainThread.after(Self.teardownDelay) { [weak self] in
             guard let self, !self.panel.isVisible else { return }
             self.teardownTask = nil
+            self.hasInstalledContent = false
             self.panel.contentView = nil
             IconCache.purge()
             FilePreviewCache.purge()
