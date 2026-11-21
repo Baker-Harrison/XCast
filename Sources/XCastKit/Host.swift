@@ -22,6 +22,8 @@ public final class DetachedHost: XCastHosting {
     public private(set) var requestedPermissions: [Permission] = []
     public private(set) var menuBarStatuses: [String: MenuBarStatus] = [:]
     public private(set) var notifications: [(title: String, body: String)] = []
+    public private(set) var presentedEditors: [HostedEditor] = []
+    public private(set) var dismissedEditors: [HostedEditor] = []
 
     public init() {}
 
@@ -29,8 +31,8 @@ public final class DetachedHost: XCastHosting {
     public func openPermissions() { openedSettings.append(nil) }
     public func showHUD(_ message: String, symbol: String) { messages.append(message) }
     public func showLauncher() {}
-    public func presentEditor(_ editor: HostedEditor) {}
-    public func dismissEditor(_ editor: HostedEditor) {}
+    public func presentEditor(_ editor: HostedEditor) { presentedEditors.append(editor) }
+    public func dismissEditor(_ editor: HostedEditor) { dismissedEditors.append(editor) }
     public func previousApp() -> NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
     public func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) { menuBarStatuses[moduleID] = status }
     public func isMenuBarStatusVisible(_ moduleID: String) -> Bool { menuBarStatuses[moduleID] != nil }

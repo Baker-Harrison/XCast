@@ -185,6 +185,10 @@ final class Capture {
         return url
     }
 
+    func releaseSaveURL(_ url: URL) {
+        reserved.remove(url.path)
+    }
+
     @discardableResult
     func saveToDisk(_ img: CGImage, dir: URL? = nil) -> URL? {
         let cfg = services.config

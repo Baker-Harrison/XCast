@@ -110,8 +110,10 @@ final class History: ObservableObject {
             if let thumb, let td = ImageExport.data(thumb, format: .jpg, quality: 0.8) { try? td.write(to: tURL) }
             let saved = ok
             Task { @MainActor in
-                if let thumb { self.thumbCache.setObject(thumb.nsImage(), forKey: id as NSUUID) }
-                self.pending[id] = nil
+                if self.pending[id] === image {
+                    if let thumb { self.thumbCache.setObject(thumb.nsImage(), forKey: id as NSUUID) }
+                    self.pending[id] = nil
+                }
                 self.objectWillChange.send()
                 self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(self.thumbnail(added)) }
                 onSaved?(saved)
@@ -143,18 +145,49 @@ final class History: ObservableObject {
         }
     }
 
-    func replaceImage(_ item: CaptureItem, with image: CGImage) {
-        flushWrites()
-        let fmt = ImageFormat(rawValue: url(item).pathExtension.lowercased()) ?? .png
-        try? ImageExport.write(image, to: url(item), format: fmt)
-        if let t = Self.makeThumbnail(image) {
-            thumbCache.setObject(t.nsImage(), forKey: item.id as NSUUID)
-            if let td = ImageExport.data(t, format: .jpg, quality: 0.8) { try? td.write(to: thumbURL(item.id)) }
-        }
+    func replaceImage(_ item: CaptureItem, with image: CGImage, saveTo: URL? = nil, format: ImageFormat? = nil,
+                      quality: Double = 0.9, onSaved: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        let id = item.id
+        let dest = url(item)
+        let tURL = thumbURL(id)
+        let historyFmt = ImageFormat(rawValue: dest.pathExtension.lowercased()) ?? .png
+        let saveFmt = format ?? saveTo.flatMap { ImageFormat(rawValue: $0.pathExtension.lowercased()) } ?? historyFmt
+        pending[id] = image
         var it = item
         it.width = image.width
         it.height = image.height
+        if let saveTo { it.savedPath = saveTo.path }
         update(it)
+        let updated = it
+        io.async {
+            var ok = false
+            if (try? ImageExport.write(image, to: dest, format: historyFmt, quality: quality)) != nil {
+                ok = true
+                if let saveTo {
+                    try? FileManager.default.createDirectory(at: saveTo.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    ok = (try? ImageExport.write(image, to: saveTo, format: saveFmt, quality: quality)) != nil
+                }
+            }
+            let thumb = Self.makeThumbnail(image)
+            if let thumb, let td = ImageExport.data(thumb, format: .jpg, quality: 0.8) { try? td.write(to: tURL) }
+            let saved = ok
+            Task { @MainActor in
+                if self.pending[id] === image {
+                    if let thumb { self.thumbCache.setObject(thumb.nsImage(), forKey: id as NSUUID) }
+                    self.pending[id] = nil
+                }
+                self.objectWillChange.send()
+                self.thumbWaiters.removeValue(forKey: id)?.forEach { $0(self.thumbnail(updated)) }
+                onSaved?(saved)
+            }
+        }
+    }
+
+    func writeImage(_ image: CGImage, to url: URL, format: ImageFormat, quality: Double = 0.9) {
+        io.async {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? ImageExport.write(image, to: url, format: format, quality: quality)
+        }
     }
 
     func delete(_ item: CaptureItem) {

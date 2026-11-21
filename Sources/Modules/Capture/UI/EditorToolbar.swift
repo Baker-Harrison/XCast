@@ -47,10 +47,7 @@ struct EditorToolbar: View {
                     .disabled(!model.canRedo)
             }
 
-            HStack(spacing: 8) {
-                EditorActionButton(title: "Copy", symbol: "doc.on.doc", style: .secondary, help: "Copy to clipboard ⌘C") { session.copyImage() }
-                EditorActionButton(title: "Save", symbol: "square.and.arrow.down", style: .primary, help: "Save ⌘S · Save As ⇧⌘S") { session.save() }
-            }
+            EditorActionButton(title: "Done", symbol: "checkmark", style: .primary, help: "Done Esc") { session.done() }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)

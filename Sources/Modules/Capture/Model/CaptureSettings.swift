@@ -24,7 +24,7 @@ enum QAPosition: String, CaseIterable, Identifiable, Codable, Sendable {
 
 struct CaptureSettings: Codable, Equatable, Sendable {
     var saveToDisk = true
-    var copyToClipboard = false
+    var copyToClipboard = true
     var showQuickAccess = true
     var openAnnotator = false
     var imageFormat: ImageFormat = .png

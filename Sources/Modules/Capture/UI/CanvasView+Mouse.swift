@@ -48,6 +48,7 @@ extension CanvasView {
             a.number = n
             state.annotations.append(a)
             dragMode = .none
+            notifyChange(immediate: true)
         default:
             pushUndo()
             var a = Annotation(tool: model.tool, start: p, end: p, color: model.color, lineWidth: model.lineWidth)
@@ -106,6 +107,7 @@ extension CanvasView {
         drawingIndex = nil
         dragMode = .none
         needsDisplay = true
+        notifyChange(immediate: true)
     }
 
     func constrain(_ s: CGPoint, _ p: CGPoint, lineOnly: Bool) -> CGPoint {
@@ -127,6 +129,7 @@ extension CanvasView {
         pendingCrop = nil
         model.cropPending = false
         model.tool = .select
+        notifyChange(immediate: true)
     }
 
     func resetCrop() {
@@ -134,5 +137,6 @@ extension CanvasView {
         state.crop = nil
         pendingCrop = renderer.imageRect
         needsDisplay = true
+        notifyChange(immediate: true)
     }
 }

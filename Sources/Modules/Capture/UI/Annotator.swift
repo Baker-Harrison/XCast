@@ -12,6 +12,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     var savedState = EditorState()
     var savedBackground = BackgroundSettings()
     var dirty: Bool { state != savedState || model.bg != savedBackground }
+    var onEdit: ((Bool) -> Void)?
     var cancellables: Set<AnyCancellable> = []
     let imageScale: CGFloat
 
@@ -37,7 +38,10 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         super.init(frame: .zero)
         setupLayers()
         model.canvas = self
-        model.$bg.dropFirst().sink { [weak self] _ in self?.needsDisplay = true }.store(in: &cancellables)
+        model.$bg.dropFirst().sink { [weak self] _ in
+            self?.needsDisplay = true
+            self?.notifyChange(immediate: false)
+        }.store(in: &cancellables)
         model.$color.dropFirst().sink { [weak self] c in self?.applyToSelection { $0.color = c } }.store(in: &cancellables)
         model.$lineWidth.dropFirst().sink { [weak self] w in self?.applyToSelection { $0.lineWidth = w } }.store(in: &cancellables)
         model.$fontSize.dropFirst().sink { [weak self] s in self?.applyToSelection { if $0.tool == .text || $0.tool == .counter { $0.fontSize = s } } }.store(in: &cancellables)
@@ -77,6 +81,12 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         guard let i = selectedIndex, state.annotations.indices.contains(i) else { return }
         pushUndo()
         f(&state.annotations[i])
+        notifyChange(immediate: false)
+    }
+
+    func notifyChange(immediate: Bool) {
+        guard dirty else { return }
+        onEdit?(immediate)
     }
 
     func pushUndo() {
@@ -92,6 +102,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         state = s
         selectedIndex = nil
         syncUndo()
+        notifyChange(immediate: true)
     }
     func redo() {
         guard let s = redoStack.popLast() else { return }
@@ -99,6 +110,7 @@ final class CanvasView: NSView, NSTextFieldDelegate {
         state = s
         selectedIndex = nil
         syncUndo()
+        notifyChange(immediate: true)
     }
     func syncUndo() {
         model.canUndo = !undoStack.isEmpty

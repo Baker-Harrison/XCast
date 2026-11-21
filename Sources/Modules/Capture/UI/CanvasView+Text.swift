@@ -47,6 +47,7 @@ extension CanvasView {
         editingTextIndex = nil
         window?.makeFirstResponder(self)
         needsDisplay = true
+        notifyChange(immediate: true)
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
@@ -65,6 +66,7 @@ extension CanvasView {
                 pushUndo()
                 state.annotations.remove(at: i)
                 selectedIndex = nil
+                notifyChange(immediate: true)
             }
         case 36, 76:
             if model.tool == .crop { applyCrop() }
@@ -78,6 +80,7 @@ extension CanvasView {
             case 125: state.annotations[i].offset(0, step)
             default: state.annotations[i].offset(0, -step)
             }
+            notifyChange(immediate: false)
         default:
             if e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
             let t = Tool.allCases.first(where: { $0.shortcut == chars }) {
