@@ -84,12 +84,34 @@ final class WindowEngine {
         return true
     }
 
+    static func mightHitWindow(at axPoint: CGPoint, maxTopOffset: CGFloat, maxLeftOffset: CGFloat? = nil) -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return true }
+        let ownPid = ProcessInfo.processInfo.processIdentifier
+        for info in list {
+            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != ownPid,
+                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict),
+                  bounds.contains(axPoint),
+                  axPoint.y - bounds.minY < maxTopOffset else { continue }
+            if let maxLeftOffset, axPoint.x - bounds.minX >= maxLeftOffset { continue }
+            return true
+        }
+        return false
+    }
+
     func window(at point: CGPoint) -> ManagedWindow? {
         let sys = AXUIElementCreateSystemWide()
         var el: AXUIElement?
         guard AXUIElementCopyElementAtPosition(sys, Float(point.x), Float(point.y), &el) == .success, var cur = el else { return nil }
         var pid: pid_t = 0
         AXUIElementGetPid(cur, &pid)
+        var win: CFTypeRef?
+        if AXUIElementCopyAttributeValue(cur, kAXWindowAttribute as CFString, &win) == .success,
+           let w = CFCast.element(win) {
+            return ManagedWindow(element: w, pid: pid)
+        }
         for _ in 0..<12 {
             var role: CFTypeRef?
             AXUIElementCopyAttributeValue(cur, kAXRoleAttribute as CFString, &role)

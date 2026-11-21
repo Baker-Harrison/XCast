@@ -27,7 +27,7 @@ public final class AgentStore: ObservableObject {
 
     private let files: JSONFileStore
     private var sessions: [String: AgentSession] = [:]
-    private var documents: [String: SearchDocument]
+    private var documentsCache: [String: SearchDocument]?
     private var folderUsage: FrecencyStore
     private let semantic = SemanticIndex()
     private var searchIndex: ThreadSearchIndex?
@@ -53,11 +53,16 @@ public final class AgentStore: ObservableObject {
         self.locateClaude = locateClaude
         self.preferences = preferences
         catalog = files.load(AgentModelCatalog.self, from: FileNames.models) ?? .builtIn
-        documents = files.load([String: SearchDocument].self, from: FileNames.documents) ?? [:]
         commandsByFolder = files.load([String: [SlashCommand]].self, from: FileNames.commands) ?? [:]
         folderUsage = files.load(FrecencyStore.self, from: FileNames.folders) ?? FrecencyStore()
         threads = files.load([AgentThread].self, from: FileNames.threads) ?? []
-        for thread in threads { semantic.update(threadID: thread.id, text: semanticText(thread)) }
+    }
+
+    private func loadedDocuments() -> [String: SearchDocument] {
+        if let documentsCache { return documentsCache }
+        let loaded = files.load([String: SearchDocument].self, from: FileNames.documents) ?? [:]
+        documentsCache = loaded
+        return loaded
     }
 
     public func resumeLiveThreads() async {
@@ -199,11 +204,13 @@ public final class AgentStore: ObservableObject {
         sessions[id] = nil
         AgentThreadLog(url: logURL(id)).delete()
         threads.removeAll { $0.id == id }
-        documents[id] = nil
+        var docs = loadedDocuments()
+        docs[id] = nil
+        documentsCache = docs
         semantic.remove(id)
         searchIndex = nil
         save()
-        files.saveInBackground(documents, to: FileNames.documents)
+        files.saveInBackground(docs, to: FileNames.documents)
     }
 
     func finishTurn(_ id: String, outcome: TurnOutcome, transcript: Transcript, at now: Date) {
@@ -275,18 +282,22 @@ public final class AgentStore: ObservableObject {
 
     private func flushDocuments() {
         documentFlush = nil
+        guard !dirtyDocuments.isEmpty else { return }
+        var docs = loadedDocuments()
         for id in dirtyDocuments {
             guard let session = sessions[id], let thread = thread(id) else { continue }
-            documents[id] = SearchDocument(threadID: id, transcript: session.transcript)
-            semantic.update(threadID: id, text: semanticText(thread))
+            let doc = SearchDocument(threadID: id, transcript: session.transcript)
+            docs[id] = doc
+            semantic.update(threadID: id, text: thread.title + "\n" + doc.semanticText)
         }
+        documentsCache = docs
         dirtyDocuments.removeAll()
         searchIndex = nil
-        files.saveInBackground(documents, to: FileNames.documents)
+        files.saveInBackground(docs, to: FileNames.documents)
     }
 
-    private func semanticText(_ thread: AgentThread) -> String {
-        thread.title + "\n" + (documents[thread.id]?.semanticText ?? "")
+    private func semanticText(_ thread: AgentThread, documents docs: [String: SearchDocument]) -> String {
+        thread.title + "\n" + (docs[thread.id]?.semanticText ?? "")
     }
 
     private func save() {
@@ -304,7 +315,11 @@ public final class AgentStore: ObservableObject {
     public func search(_ query: String, now: Date = Date()) -> [AgentThread] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return ordered(now: now).flatMap(\.1) }
-        if searchIndex == nil { searchIndex = ThreadSearchIndex(threads: threads, documents: documents) }
+        if searchIndex == nil {
+            let docs = loadedDocuments()
+            for thread in threads { semantic.update(threadID: thread.id, text: semanticText(thread, documents: docs)) }
+            searchIndex = ThreadSearchIndex(threads: threads, documents: docs)
+        }
         guard let index = searchIndex else { return [] }
         let similarity = semantic.similarities(to: trimmed)
         return ThreadSearch.rank(threads, query: trimmed, index: index, now: now) { similarity[$0] }
@@ -326,6 +341,7 @@ public final class AgentStore: ObservableObject {
         semantic.releaseMemory()
         searchIndex = nil
         fileCache.removeAll()
+        if dirtyDocuments.isEmpty { documentsCache = nil }
     }
 
     public func shutdown() {

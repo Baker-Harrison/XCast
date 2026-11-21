@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Darwin
 import XCastCore
 import XCastKit
 
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         environment.openSettings = { [weak self] tab in self?.settingsWindow.show(tab: tab) }
         menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
         environment.modules.startEnabled(hostedBy: self, staggered: true)
+        MainThread.after(2.0) { malloc_zone_pressure_relief(nil, 0) }
 
         buildMainMenu()
         registerHotKey()
@@ -86,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
             MainActor.assumeIsolated {
                 IconCache.purge()
                 AppEnvironment.shared.modules.releaseMemory()
+                malloc_zone_pressure_relief(nil, 0)
             }
         }
         source.resume()

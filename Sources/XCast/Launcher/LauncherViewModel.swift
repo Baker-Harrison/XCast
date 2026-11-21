@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Combine
+import Darwin
 import SwiftUI
 import XCastCore
 import XCastKit
@@ -50,8 +51,10 @@ final class LauncherViewModel: ObservableObject {
         let root = RootScreen(environment: environment)
         stack = [root]
         attach(root)
-        environment.appIndex.onChange = { [weak self] in self?.refresh() }
-        reload(resetSelection: true)
+        environment.appIndex.onChange = { [weak self] in
+            guard let self, self.controller?.isVisible == true else { return }
+            self.refresh()
+        }
     }
 
     var currentScreen: LauncherScreen { stack[stack.count - 1] }
@@ -80,8 +83,21 @@ final class LauncherViewModel: ObservableObject {
         liveTimer?.invalidate()
         liveTimer = nil
         closeActionPanel()
-        popToRoot()
-        if !query.isEmpty { query = "" }
+        while stack.count > 1 {
+            let top = stack.removeLast()
+            top.didDisappear()
+            top.onUpdate = nil
+        }
+        savedQueries.removeAll()
+        savedSelections.removeAll()
+        setQuerySilently("")
+        sections = []
+        items = []
+        itemsByID = [:]
+        selectedID = nil
+        (stack.first as? RootScreen)?.releaseMemory()
+        environment.modules.invalidateCommands()
+        malloc_zone_pressure_relief(nil, 0)
     }
 
     func push(_ screen: LauncherScreen) {

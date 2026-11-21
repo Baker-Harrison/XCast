@@ -96,10 +96,13 @@ final class GreenButtonMenu {
 
     private func hitTest() {
         let st = Store.shared
-        guard monitor != nil, st.showGreenButtonMenu, Permission.accessibility.isGranted, panel?.isVisible != true else { return }
+        guard monitor != nil, st.showGreenButtonMenu, accessibilityGranted(), panel?.isVisible != true else { return }
         let loc = NSEvent.mouseLocation
         guard WindowEngine.canHitTest(cocoaPoint: loc) else { timer?.invalidate(); hoverButtonFrame = nil; return }
         let axP = CGPoint(x: loc.x, y: (NSScreen.screens.first?.frame.height ?? 0) - loc.y)
+        guard WindowEngine.mightHitWindow(at: axP, maxTopOffset: 44, maxLeftOffset: 120) else {
+            timer?.invalidate(); hoverButtonFrame = nil; return
+        }
         let sys = AXUIElementCreateSystemWide()
         var el: AXUIElement?
         guard AXUIElementCopyElementAtPosition(sys, Float(axP.x), Float(axP.y), &el) == .success, let e = el else { timer?.invalidate(); hoverButtonFrame = nil; return }

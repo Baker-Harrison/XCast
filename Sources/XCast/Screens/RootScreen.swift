@@ -28,6 +28,12 @@ final class RootScreen: LauncherScreen {
         workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
     }
 
+    func releaseMemory() {
+        appCache = nil
+        staticCache = nil
+        runningPaths = nil
+    }
+
     private func currentRunningPaths() -> Set<String> {
         if let runningPaths { return runningPaths }
         let paths = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.resolvingSymlinksInPath().path })

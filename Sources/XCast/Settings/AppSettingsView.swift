@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Darwin
 import ServiceManagement
 import SwiftUI
 import XCastCore
@@ -55,11 +56,16 @@ final class SettingsState: ObservableObject {
 @MainActor
 final class SettingsWindowController {
     private var window: NSWindow?
+    private var closeObserver: NSObjectProtocol?
     private let state = SettingsState()
     private let environment: AppEnvironment
 
     init(environment: AppEnvironment) {
         self.environment = environment
+    }
+
+    isolated deinit {
+        if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
     }
 
     func show(tab: SettingsTab? = nil) {
@@ -82,6 +88,20 @@ final class SettingsWindowController {
             window.contentMinSize = NSSize(width: 820, height: 520)
             window.isReleasedWhenClosed = false
             window.center()
+            if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+            closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
+                                                                   object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if let closeObserver = self.closeObserver {
+                        NotificationCenter.default.removeObserver(closeObserver)
+                        self.closeObserver = nil
+                    }
+                    self.window?.contentViewController = nil
+                    self.window = nil
+                    malloc_zone_pressure_relief(nil, 0)
+                }
+            }
             self.window = window
         }
         NSApp.activate(ignoringOtherApps: true)

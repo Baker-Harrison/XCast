@@ -61,6 +61,7 @@ final class DragSnapper {
         let p = NSEvent.mouseLocation
         guard WindowEngine.canHitTest(cocoaPoint: p) else { return }
         let axP = CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y)
+        guard WindowEngine.mightHitWindow(at: axP, maxTopOffset: 60) else { return }
         guard let w = WindowEngine.shared.window(at: axP), w.isStandard, let f = w.frame else { return }
         if Store.shared.isIgnored(w.bundleID) { return }
         guard axP.y - f.minY < 60 else { return }
