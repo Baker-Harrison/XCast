@@ -194,27 +194,21 @@ struct MenuBarSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Show stats in the menu bar", isOn: $settings.value.statusItem)
-            } footer: {
-                Text("The stats appear in XCast’s menu bar item while nothing more important (a recording, focus session or keep-awake session) is running. Open the dashboard from XCast’s menu or by searching “System Monitor” in the launcher.")
-                    .font(.caption).foregroundStyle(.secondary)
+            Section("Menu Bar") {
+                Toggle("Show stats in menu bar", isOn: $settings.value.statusItem)
             }
 
             Group {
-                Section {
+                Section("Preview") {
                     HStack {
                         Spacer()
                         MenuBarPreview()
                             .padding(.horizontal, 10)
                             .frame(height: 24)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.08)))
                         Spacer()
                     }
                     .padding(.vertical, 6)
-                } header: {
-                    Text("System Monitor uses a single menu bar item. Pick what it shows; click it for everything else.")
-                        .font(.callout)
                 }
 
                 Section("Appearance") {

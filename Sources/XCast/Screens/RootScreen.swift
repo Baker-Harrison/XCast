@@ -6,7 +6,7 @@ import XCastKit
 @MainActor
 final class RootScreen: LauncherScreen {
     let title = "XCast"
-    let searchPlaceholder = "Search for apps and commands…"
+    let searchPlaceholder = "Search apps and commands…"
     var onUpdate: (() -> Void)?
 
     private let environment: AppEnvironment
@@ -197,8 +197,8 @@ final class RootScreen: LauncherScreen {
             if let alternate = app.alternateName { keywords.append(alternate) }
             if let bundleID = app.bundleIdentifier, let last = bundleID.split(separator: ".").last { keywords.append(String(last)) }
             return ResultItem(id: "app:\(app.path)", title: app.name,
-                              subtitle: isRunning ? "Running" : nil,
-                              icon: .file(app.path), accessory: "Application",
+                              subtitle: nil,
+                              icon: .file(app.path), accessory: isRunning ? "Running" : nil,
                               keywords: keywords, actions: actions)
         }
     }
@@ -208,7 +208,7 @@ final class RootScreen: LauncherScreen {
             let icon: ItemIcon = script.icon.map { $0.count <= 2 ? ItemIcon.text($0) : .symbol("terminal.fill", .gray) }
                 ?? .symbol("terminal.fill", .gray)
             return ResultItem(id: "script:\(script.path)", title: script.title,
-                              subtitle: script.packageName ?? "Script Command", icon: icon, accessory: "Script",
+                              subtitle: script.packageName, icon: icon, accessory: nil,
                               keywords: [script.description ?? "", URL(fileURLWithPath: script.path).lastPathComponent],
                               actions: [
                                 ItemAction("Run Script", symbol: "play.fill") { vm in
@@ -273,14 +273,14 @@ final class RootScreen: LauncherScreen {
         }
         let env = environment
         items.append(ResultItem(id: "fallback:files", title: "Search Files", subtitle: "“\(query)”",
-                                icon: .symbol("doc.text.magnifyingglass", .blue), accessory: "Command",
+                                icon: .symbol("doc.text.magnifyingglass", .blue), accessory: nil,
                                 actions: [ItemAction("Search Files", symbol: "arrow.right") { vm in
                                     let screen = FileSearchScreen(environment: env)
                                     vm.push(screen)
                                     vm.query = query
                                 }]))
         items.append(ResultItem(id: "fallback:emoji", title: "Search Emoji", subtitle: "“\(query)”",
-                                icon: .symbol("face.smiling.inverse", .yellow), accessory: "Command",
+                                icon: .symbol("face.smiling.inverse", .yellow), accessory: nil,
                                 actions: [ItemAction("Search Emoji", symbol: "arrow.right") { vm in
                                     vm.push(EmojiScreen())
                                     vm.query = query

@@ -11,19 +11,18 @@ struct LauncherView: View {
                 EditorContainer(editor: editor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
-                Divider().opacity(0.6)
+                Divider().opacity(0.45)
                 EditorFooterView(viewModel: viewModel, editor: editor)
             } else {
                 searchBar
                     .transition(.opacity)
-                Divider().opacity(0.6)
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 1)
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
-                if let toast = viewModel.toast {
-                    Divider().opacity(0.6)
-                    ToastBar(toast: toast)
-                }
+                LauncherFooterBar(viewModel: viewModel)
             }
         }
         .frame(width: viewModel.contentSize.width, height: viewModel.contentSize.height)
@@ -35,8 +34,8 @@ struct LauncherView: View {
                     viewModel.performActionPanelSelection()
                 }
                 .padding(.trailing, 10)
-                .padding(.bottom, 10)
-                .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .bottomTrailing)))
+                .padding(.bottom, 44)
+                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
             }
         }
         .overlay {
@@ -45,7 +44,7 @@ struct LauncherView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.12), value: viewModel.isActionPanelOpen)
+        .animation(.snappy(duration: 0.14, extraBounce: 0), value: viewModel.isActionPanelOpen)
         .animation(.easeOut(duration: 0.12), value: viewModel.isPreviewOpen)
         .animation(.easeOut(duration: LauncherWindowController.resizeDuration), value: viewModel.isEditing)
         .animation(.easeOut(duration: 0.12), value: viewModel.currentScreen.hostedEditor?.isConfirmingDiscard)
@@ -58,37 +57,58 @@ struct LauncherView: View {
                     viewModel.pop()
                 } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
-                        .frame(width: 26, height: 26)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.08)))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.primary.opacity(0.07))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                        )
                 }
                 .buttonStyle(.plain)
                 .help("Back (Esc)")
             } else {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 26)
+                    .font(.system(size: 15.5, weight: .medium))
+                    .foregroundStyle(viewModel.query.isEmpty ? .tertiary : .secondary)
+                    .frame(width: 22)
             }
 
             SearchField(text: $viewModel.query, placeholder: viewModel.currentScreen.searchPlaceholder)
-                .frame(height: 30)
+                .frame(height: 26)
 
             if viewModel.currentScreen.isLoading {
                 ProgressView()
                     .controlSize(.small)
+            }
+            if !viewModel.query.isEmpty {
+                Button {
+                    viewModel.query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear")
             }
             if !viewModel.isAtRoot {
                 Text(viewModel.currentScreen.title)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.primary.opacity(0.07)))
+                    .padding(.vertical, 3.5)
+                    .background(
+                        Capsule().fill(Color.primary.opacity(0.07))
+                    )
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 58)
+        .frame(height: 54)
     }
 
     @ViewBuilder
@@ -102,11 +122,11 @@ struct LauncherView: View {
                     .padding(16)
             }
         } else if viewModel.sections.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 28))
+                    .font(.system(size: 22, weight: .light))
                     .foregroundStyle(.tertiary)
-                Text("No Results")
+                Text("No results")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(.secondary)
             }
@@ -115,12 +135,91 @@ struct LauncherView: View {
         } else if viewModel.currentScreen.showsDetailPane {
             HStack(spacing: 0) {
                 ResultListView(viewModel: viewModel)
-                    .frame(width: 300)
-                Divider().opacity(0.6)
+                    .frame(width: 292)
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(width: 1)
                 SelectedDetailPane(viewModel: viewModel)
             }
         } else {
             ResultListView(viewModel: viewModel)
+        }
+    }
+}
+
+struct LauncherFooterBar: View {
+    @ObservedObject var viewModel: LauncherViewModel
+    @ObservedObject private var selection: SelectionState
+
+    init(viewModel: LauncherViewModel) {
+        self.viewModel = viewModel
+        selection = viewModel.selection
+    }
+
+    var body: some View {
+        let _ = selection.id
+        let item = viewModel.selectedItem
+        let primaryAction = item?.actions.first
+        let hasActions = (item?.actions.count ?? 0) > 1
+
+        if viewModel.toast != nil || primaryAction != nil {
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.05))
+                    .frame(height: 1)
+                HStack(spacing: 10) {
+                    if let toast = viewModel.toast {
+                        ToastInlineView(toast: toast)
+                            .transition(.opacity)
+                    } else if let item {
+                        HStack(spacing: 6) {
+                            IconView(icon: item.icon, size: 15)
+                            Text(item.title)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+
+                    Spacer(minLength: 16)
+
+                    if let primaryAction, let item {
+                        Button {
+                            viewModel.perform(primaryAction, on: item)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(primaryAction.title)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.primary.opacity(0.85))
+                                KeyCap(text: "↵")
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if hasActions {
+                        Rectangle()
+                            .fill(Color.primary.opacity(0.1))
+                            .frame(width: 1, height: 12)
+                        Button {
+                            viewModel.toggleActionPanel()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("Actions")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                KeyCap(text: "⌘K")
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+            }
+            .animation(.easeOut(duration: 0.14), value: viewModel.toast != nil)
         }
     }
 }
@@ -169,8 +268,9 @@ struct ResultListView: View {
                         if let title = section.title {
                             Text(title)
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.tertiary)
                                 .lineLimit(1)
+                                .padding(.bottom, 3)
                                 .frame(height: ListMetrics.headerHeight, alignment: .bottomLeading)
                                 .padding(.horizontal, 10)
                         }
@@ -178,23 +278,23 @@ struct ResultListView: View {
                             SelectableRow(selection: viewModel.selection, itemID: item.id) { isSelected in
                                 ResultRow(item: item, isSelected: isSelected, compact: compact).equatable()
                             }
-                                .id(item.id)
-                                .contentShape(Rectangle())
-                                .onDrag { FileDrag.provider(item.filePath) }
-                                .onContinuousHover { phase in
-                                    if case .active = phase { viewModel.hover(item) }
-                                }
-                                .onTapGesture { viewModel.click(item) }
-                                .contextMenu {
-                                    ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
-                                        Button(role: action.isDestructive ? .destructive : nil) {
-                                            viewModel.select(item)
-                                            viewModel.perform(action, on: item)
-                                        } label: {
-                                            Label(action.title, systemImage: action.symbol)
-                                        }
+                            .id(item.id)
+                            .contentShape(Rectangle())
+                            .onDrag { FileDrag.provider(item.filePath) }
+                            .onContinuousHover { phase in
+                                if case .active = phase { viewModel.hover(item) }
+                            }
+                            .onTapGesture { viewModel.click(item) }
+                            .contextMenu {
+                                ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
+                                    Button(role: action.isDestructive ? .destructive : nil) {
+                                        viewModel.select(item)
+                                        viewModel.perform(action, on: item)
+                                    } label: {
+                                        Label(action.title, systemImage: action.symbol)
                                     }
                                 }
+                            }
                         }
                     }
                 }
@@ -227,11 +327,6 @@ struct KeyCap: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.08)))
+        XCastKeyCap(text, compact: true)
     }
 }

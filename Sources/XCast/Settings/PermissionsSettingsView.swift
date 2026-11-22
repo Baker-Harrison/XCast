@@ -16,7 +16,7 @@ struct PermissionsSettingsView: View {
     private var needs: [Need] {
         var byPermission: [Permission: Need] = [
             .accessibility: Need(permission: .accessibility,
-                                 reasons: [("XCast", "Paste into apps, manage windows and expand snippets.", true)])
+                                 reasons: [("XCast", "Paste, window management, and snippets", true)])
         ]
         for module in registry.active {
             for p in module.permissions {
@@ -45,10 +45,6 @@ struct PermissionsSettingsView: View {
                         }
                     )
                 }
-            } footer: {
-                Text("Only permissions used by modules that are turned on are listed. This page updates by itself when you change something in System Settings.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -85,58 +81,50 @@ private struct PermissionRow: View {
     let onAllow: () -> Void
     let onReset: () -> Void
 
-    private var help: String {
-        var text = "Turn on XCast in System Settings → Privacy & Security → \(permission.title)."
-        if permission.needsRelaunchAfterGranting { text += " Then relaunch XCast: macOS applies it on restart." }
-        if permission.canReset { text += " If it’s already on and this still says Off, the switch belongs to an older copy of XCast: click Reset, then allow it again." }
-        return text
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.blue.gradient)
-                Image(systemName: permission.symbol).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
-            }
-            .frame(width: 28, height: 28)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(permission.title).font(.system(size: 13, weight: .semibold))
+            XCastIconBadge(symbol: permission.symbol, color: .blue, size: 26)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(permission.title)
+                    .font(.system(size: 13, weight: .semibold))
                 ForEach(Array(reasons.enumerated()), id: \.offset) { _, reason in
-                    (Text(reason.who).fontWeight(.medium) + Text(" – \(reason.why)\(reason.required ? "" : " (optional)")"))
+                    (Text(reason.who).fontWeight(.medium) + Text(" · \(reason.why)"))
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
                 if status == .denied {
-                    Text(help)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.orange)
-                        .padding(.top, 2)
-                    HStack(spacing: 8) {
-                        Button("Open System Settings") { permission.openSystemSettings() }
+                    HStack(spacing: 6) {
+                        Button("Open Settings") { permission.openSystemSettings() }
                         if permission.canReset {
                             Button("Reset", action: onReset)
-                                .help("Removes XCast from this list in System Settings and asks again")
                         }
                         if permission.needsRelaunchAfterGranting {
-                            Button("Relaunch XCast") { Permission.relaunch() }
+                            Button("Relaunch") { Permission.relaunch() }
                         }
                     }
                     .controlSize(.small)
-                    .padding(.top, 2)
+                    .padding(.top, 4)
                 }
             }
             Spacer(minLength: 12)
             switch status {
             case .granted:
-                Label("Allowed", systemImage: "checkmark.circle.fill")
+                Text("Allowed")
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.green)
-                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.green.opacity(0.14)))
             case .denied:
-                Label("Off", systemImage: "xmark.circle.fill")
+                Text("Off")
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.orange)
-                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.orange.opacity(0.14)))
             case .notDetermined:
-                Button("Allow…", action: onAllow)
+                Button("Allow", action: onAllow)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
             }

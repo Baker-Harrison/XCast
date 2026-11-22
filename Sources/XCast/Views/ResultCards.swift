@@ -46,30 +46,53 @@ struct ResultRow: View {
         HStack(spacing: 10) {
             IconView(icon: item.icon, size: 22)
             Text(item.title)
-                .font(.system(size: 13.5, weight: .regular))
+                .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .layoutPriority(1)
-            if let subtitle = item.subtitle, !compact {
+            if let subtitle = item.subtitle, !subtitle.isEmpty, !compact {
                 Text(subtitle)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            if let accessory = item.accessory {
-                Text(accessory)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            Spacer(minLength: 10)
+            if let accessory = item.accessory, !accessory.isEmpty {
+                accessoryView(accessory)
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: 40)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isSelected ? Color.primary.opacity(0.11) : Color.clear)
-        )
+        .frame(height: ListMetrics.standardRowHeight)
+        .background {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(0.10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+                    )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func accessoryView(_ accessory: String) -> some View {
+        if accessory == "Running" {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Color.green.opacity(0.85))
+                    .frame(width: 5.5, height: 5.5)
+                Text("Running")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        } else {
+            Text(accessory)
+                .font(.system(size: 11.5, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+        }
     }
 }
 
@@ -84,46 +107,43 @@ struct CalculationCard: View {
         HStack(spacing: 0) {
             side(text: expression, caption: expressionCaption, weight: .regular, primary: false)
             Image(systemName: "arrow.right")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 44)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.tertiary)
+                .frame(width: 36)
             side(text: result, caption: resultCaption, weight: .semibold, primary: true)
         }
-        .padding(.vertical, 14)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .frame(height: 104)
-        .background(cardBackground)
-        .overlay(cardBorder)
+        .frame(height: 100)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isSelected ? Color.primary.opacity(0.09) : Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isSelected ? Color.primary.opacity(0.16) : Color.primary.opacity(0.07), lineWidth: 0.75)
+        )
         .padding(.vertical, 2)
     }
 
     private func side(text: String, caption: String, weight: Font.Weight, primary: Bool) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Text(text)
-                .font(.system(size: 30, weight: weight, design: .rounded))
+                .font(.system(size: 28, weight: weight, design: .rounded))
+                .monospacedDigit()
                 .foregroundStyle(primary ? Color.primary : Color.secondary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.4)
+                .minimumScaleFactor(0.45)
                 .textSelection(.enabled)
             Text(caption)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.primary.opacity(0.07)))
+                .padding(.vertical, 2.5)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
-    }
-
-    private var cardBackground: some View {
-        let fill: Color = isSelected ? Color.orange.opacity(0.16) : Color.primary.opacity(0.05)
-        return RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill)
-    }
-
-    private var cardBorder: some View {
-        let stroke: Color = isSelected ? Color.orange.opacity(0.55) : Color.primary.opacity(0.08)
-        return RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(stroke, lineWidth: 1)
     }
 }
 
@@ -137,40 +157,40 @@ struct MetricCard: View {
     let isSelected: Bool
 
     var body: some View {
-        HStack(spacing: 16) {
-            IconView(icon: .symbol(symbol, color), size: 44)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 14) {
+            XCastIconBadge(symbol: symbol, color: color, size: 38)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 12))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
             }
             Spacer(minLength: 12)
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 30, weight: .semibold, design: .rounded))
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                    .minimumScaleFactor(0.55)
                 Text(caption)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity)
-        .frame(height: 84)
+        .frame(height: 80)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isSelected ? color.opacity(0.16) : Color.primary.opacity(0.05))
+                .fill(isSelected ? Color.primary.opacity(0.09) : Color.primary.opacity(0.04))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isSelected ? color.opacity(0.55) : Color.primary.opacity(0.08), lineWidth: 1)
+                .strokeBorder(isSelected ? color.opacity(0.35) : Color.primary.opacity(0.07), lineWidth: 0.75)
         )
         .padding(.vertical, 2)
     }
@@ -188,20 +208,13 @@ struct IconView: View {
                 .interpolation(.high)
                 .frame(width: size, height: size)
         case .symbol(let name, let color):
-            ZStack {
-                RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                    .fill(color.gradient)
-                Image(systemName: name)
-                    .font(.system(size: size * 0.52, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-            .frame(width: size, height: size)
+            XCastIconBadge(symbol: name, color: color, size: size, monochrome: color == .gray || color == .black)
         case .text(let text):
             Text(text)
                 .font(.system(size: size * 0.82))
                 .frame(width: size, height: size)
         case .preview(let path):
-            FilePreviewView(path: path, size: size, cornerRadius: size * 0.18)
+            FilePreviewView(path: path, size: size, cornerRadius: size * 0.2)
                 .frame(width: size, height: size)
         }
     }

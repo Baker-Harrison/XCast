@@ -91,11 +91,12 @@ private struct StatusLine: View {
                 }
             }
         }
-        .font(.system(size: 13, weight: .medium))
+        .font(.system(size: 12.5, weight: .medium))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 8).fill((issues.first?.status.color ?? Palette.good).opacity(0.12)))
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill((issues.first?.status.color ?? Palette.good).opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder((issues.first?.status.color ?? Palette.good).opacity(0.22), lineWidth: 0.5))
     }
 }
 

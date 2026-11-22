@@ -17,12 +17,13 @@ struct SnippetSettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Toggle("Expand snippet keywords as I type", isOn: $settings.snippetExpansionEnabled)
+                Toggle("Auto-expand keywords", isOn: $settings.snippetExpansionEnabled)
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                 Spacer(minLength: 8)
                 if missingAccessibility {
                     Label("Needs Accessibility", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.orange)
                     Button("Permissions…") { host.openPermissions() }
                         .controlSize(.small)
@@ -36,12 +37,14 @@ struct SnippetSettingsView: View {
                 VStack(spacing: 0) {
                     List(selection: $state.selectedSnippetID) {
                         ForEach(store.snippets) { snippet in
-                            VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
                                 Text(snippet.name.isEmpty ? "Untitled" : snippet.name)
+                                    .font(.system(size: 12.5))
                                     .lineLimit(1)
+                                Spacer(minLength: 4)
                                 if !snippet.keyword.isEmpty {
                                     Text(snippet.keyword)
-                                        .font(.caption)
+                                        .font(.system(size: 10.5, design: .monospaced))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                 }
@@ -59,7 +62,7 @@ struct SnippetSettingsView: View {
                         canRemove: state.selectedSnippetID != nil
                     )
                 }
-                .frame(width: 220)
+                .frame(width: 215)
 
                 Divider()
 
@@ -69,8 +72,7 @@ struct SnippetSettingsView: View {
                 } else {
                     EmptyEditor(
                         symbol: "text.quote",
-                        title: store.snippets.isEmpty ? "No Snippets" : "No Snippet Selected",
-                        subtitle: "Save reusable text with keywords and dynamic placeholders.",
+                        title: store.snippets.isEmpty ? "No Snippets" : "No Selection",
                         actionTitle: "New Snippet",
                         action: addSnippet
                     )
@@ -124,17 +126,17 @@ struct SnippetEditor: View {
         Form {
             Section("Snippet") {
                 TextField("Name", text: $snippet.name, prompt: Text("Snippet name"))
-                TextField("Keyword", text: $snippet.keyword, prompt: Text("e.g. ;sig"))
+                TextField("Keyword", text: $snippet.keyword, prompt: Text(";sig"))
             }
-            Section {
+            Section("Content") {
                 TextEditor(text: $snippet.text)
                     .font(.system(size: 13, design: .monospaced))
                     .scrollContentBackground(.hidden)
                     .padding(8)
                     .frame(minHeight: 160)
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 122), spacing: 6)], alignment: .leading, spacing: 6) {
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(Color(nsColor: .separatorColor), lineWidth: 0.75))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 6)], alignment: .leading, spacing: 6) {
                     ForEach(Self.placeholders, id: \.self) { token in
                         Button {
                             snippet.text += token
@@ -148,12 +150,6 @@ struct SnippetEditor: View {
                         .controlSize(.small)
                     }
                 }
-            } header: {
-                Text("Content")
-            } footer: {
-                Text("Click a placeholder to insert it. Placeholders expand when you paste or type the keyword.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -170,12 +166,14 @@ struct QuickLinkSettingsView: View {
             VStack(spacing: 0) {
                 List(selection: $state.selectedQuickLinkID) {
                     ForEach(store.links) { link in
-                        VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
                             Text(link.name.isEmpty ? "Untitled" : link.name)
+                                .font(.system(size: 12.5))
                                 .lineLimit(1)
+                            Spacer(minLength: 4)
                             if !link.keyword.isEmpty {
                                 Text(link.keyword)
-                                    .font(.caption)
+                                    .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -194,7 +192,7 @@ struct QuickLinkSettingsView: View {
                     canRemove: state.selectedQuickLinkID != nil
                 )
             }
-            .frame(width: 220)
+            .frame(width: 215)
 
             Divider()
 
@@ -204,8 +202,7 @@ struct QuickLinkSettingsView: View {
             } else {
                 EmptyEditor(
                     symbol: "link",
-                    title: store.links.isEmpty ? "No Quick Links" : "No Quick Link Selected",
-                    subtitle: "Open websites, searches, files or app URLs directly from XCast.",
+                    title: store.links.isEmpty ? "No Quick Links" : "No Selection",
                     actionTitle: "New Quick Link",
                     action: addQuickLink
                 )
@@ -258,16 +255,10 @@ struct QuickLinkEditor: View {
 
     var body: some View {
         Form {
-            Section {
+            Section("Quick Link") {
                 TextField("Name", text: $link.name, prompt: Text("Quick link name"))
-                TextField("Keyword", text: $link.keyword, prompt: Text("e.g. gh"))
+                TextField("Keyword", text: $link.keyword, prompt: Text("gh"))
                 TextField("URL", text: $link.urlTemplate, prompt: Text("https://example.com/search?q={query}"))
-            } header: {
-                Text("Quick Link")
-            } footer: {
-                Text("Use {query} where the search text should go. Type “keyword text” in XCast to open it directly. File paths and app URL schemes work too.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             if !link.urlTemplate.trimmingCharacters(in: .whitespaces).isEmpty {
                 Section("Preview") {
@@ -283,7 +274,7 @@ struct QuickLinkEditor: View {
                                 .controlSize(.small)
                         }
                     } else {
-                        Label("Enter a valid URL or file path.", systemImage: "exclamationmark.triangle.fill")
+                        Label("Invalid URL or file path", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }

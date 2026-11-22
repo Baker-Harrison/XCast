@@ -171,6 +171,7 @@ private struct Ring: View {
             }
             .frame(width: side, height: side)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
+            .animation(.easeOut(duration: 0.25), value: progress)
         }
     }
 }
@@ -180,36 +181,42 @@ struct FocusButton: View {
     var enabled: Bool = true
     var action: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(label)
-                .padding(.horizontal, 16)
-                .frame(minWidth: 96, minHeight: 22)
+                .padding(.horizontal, 18)
+                .frame(minWidth: 108, minHeight: 28)
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(fill)
-                        .shadow(color: Color.black.opacity(scheme == .dark ? 0.35 : 0.14), radius: 0.6, y: 0.5)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(hovering ? hoverFill : fill)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(stroke, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(stroke, lineWidth: 0.75)
                 )
-                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 
     private var fill: Color {
-        scheme == .dark ? Color(white: 0.18) : Color(red: 0.965, green: 0.965, blue: 0.965)
+        scheme == .dark ? Color(white: 0.17) : Color(red: 0.96, green: 0.96, blue: 0.96)
+    }
+
+    private var hoverFill: Color {
+        scheme == .dark ? Color(white: 0.22) : Color(red: 0.92, green: 0.92, blue: 0.92)
     }
 
     private var stroke: Color {
-        scheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.16)
+        scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.14)
     }
 
     private var label: Color {

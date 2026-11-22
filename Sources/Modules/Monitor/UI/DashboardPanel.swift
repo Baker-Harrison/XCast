@@ -70,9 +70,10 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
 
     private func makePanel() -> Panel {
         let panel = Panel(contentRect: NSRect(x: 0, y: 0, width: Dashboard.width, height: 400),
-                          styleMask: [.titled, .closable, .utilityWindow],
+                          styleMask: [.titled, .closable, .utilityWindow, .fullSizeContentView],
                           backing: .buffered, defer: true)
         panel.title = "System Monitor"
+        panel.titlebarAppearsTransparent = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating

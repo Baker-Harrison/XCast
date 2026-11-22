@@ -307,17 +307,12 @@ struct SidebarLabel: View {
 
     var body: some View {
         Label {
-            Text(title).foregroundStyle(dimmed ? .secondary : .primary)
+            Text(title)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(dimmed ? .secondary : .primary)
         } icon: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(color.gradient)
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-            .frame(width: 22, height: 22)
-            .opacity(dimmed ? 0.45 : 1)
+            XCastIconBadge(symbol: symbol, color: color, size: 20, monochrome: color == .gray)
+                .opacity(dimmed ? 0.45 : 1)
         }
     }
 }
@@ -330,23 +325,25 @@ struct EmptyEditor: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 30))
+                .font(.system(size: 26, weight: .light))
                 .foregroundStyle(.tertiary)
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 13.5, weight: .semibold))
                 .foregroundStyle(.secondary)
             if let subtitle {
                 Text(subtitle)
-                    .font(.caption)
+                    .font(.system(size: 12))
                     .foregroundStyle(.tertiary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
+                    .frame(maxWidth: 280)
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .padding(.top, 4)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
+                    .padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

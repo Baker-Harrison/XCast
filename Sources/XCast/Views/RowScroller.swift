@@ -2,10 +2,10 @@ import AppKit
 import SwiftUI
 
 enum ListMetrics {
-    static let standardRowHeight: CGFloat = 40
-    static let calculationRowHeight: CGFloat = 108
-    static let metricRowHeight: CGFloat = 88
-    static let headerHeight: CGFloat = 30
+    static let standardRowHeight: CGFloat = 38
+    static let calculationRowHeight: CGFloat = 104
+    static let metricRowHeight: CGFloat = 84
+    static let headerHeight: CGFloat = 28
     static let verticalPadding: CGFloat = 6
 
     static func rowHeight(of item: ResultItem, compact: Bool) -> CGFloat {

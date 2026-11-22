@@ -73,14 +73,18 @@ struct MetricRow<Details: View>: View {
     private var collapsible: some View {
         let open = state.expanded.contains(kind)
         return VStack(alignment: .leading, spacing: 0) {
-            Button { state.toggle(kind) } label: {
+            Button {
+                withAnimation(.snappy(duration: 0.16, extraBounce: 0)) {
+                    state.toggle(kind)
+                }
+            } label: {
                 HStack(spacing: 10) {
                     Image(systemName: kind.symbol)
-                        .font(.system(size: 13))
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(.secondary)
                         .frame(width: 18)
                     Text(title ?? kind.title)
-                        .font(.system(size: 13))
+                        .font(.system(size: 13, weight: open ? .medium : .regular))
                         .frame(width: 92, alignment: .leading)
                     if let fraction {
                         UsageBar(fraction: fraction, color: status.color, height: 6)
@@ -103,7 +107,7 @@ struct MetricRow<Details: View>: View {
                     .fixedSize()
                     .frame(minWidth: 52, alignment: .trailing)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(open ? 180 : 0))
                         .opacity(open || hovering ? 1 : 0)
@@ -111,7 +115,7 @@ struct MetricRow<Details: View>: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(hovering ? 0.06 : 0)))
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0)))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -122,9 +126,11 @@ struct MetricRow<Details: View>: View {
                 VStack(alignment: .leading, spacing: 4) { details() }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.045)))
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.045)))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5))
                     .padding(.horizontal, 4)
                     .padding(.bottom, 6)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }

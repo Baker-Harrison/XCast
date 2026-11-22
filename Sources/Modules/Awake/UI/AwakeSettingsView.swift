@@ -24,23 +24,16 @@ struct GeneralTab: View {
     var body: some View {
         Form {
             Section("Startup") {
-                Toggle("Start a session when XCast launches", isOn: $settings.value.startSessionAtLaunch)
-                Text("Launch at login is in XCast’s General settings.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Start session on launch", isOn: $settings.value.startSessionAtLaunch)
             }
-            Section {
-                Picker("Icon during a session", selection: $settings.value.iconStyle) {
+            Section("Menu Bar") {
+                Picker("Session icon", selection: $settings.value.iconStyle) {
                     ForEach(IconStyle.allCases) { style in
                         Label(style.label, systemImage: style.activeSymbol).tag(style)
                     }
                 }
-                Toggle("Show remaining time next to it", isOn: $settings.value.showRemainingTime)
-                Toggle("Global shortcut \(AwakeModule.hotKeyCombo.displayString) toggles a session", isOn: $settings.value.hotkeyEnabled)
-            } header: {
-                Text("Menu Bar")
-            } footer: {
-                Text("While a session runs, XCast’s menu bar icon turns into this icon. Everything else is in XCast’s menu under Keep Awake.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show remaining time", isOn: $settings.value.showRemainingTime)
+                Toggle("Toggle shortcut (\(AwakeModule.hotKeyCombo.displayString))", isOn: $settings.value.hotkeyEnabled)
             }
             Section("Notifications") {
                 Toggle("Notify when a session starts", isOn: $settings.value.notifyOnStart)

@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import QuartzCore
 import SwiftUI
 import XCastKit
 
@@ -7,10 +8,39 @@ final class LauncherHostingView<Content: View>: NSHostingView<Content> {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
+final class LauncherChromeView: NSVisualEffectView {
+    static let cornerRadius: CGFloat = 16
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        material = .hudWindow
+        blendingMode = .behindWindow
+        state = .active
+        wantsLayer = true
+        layer?.cornerRadius = Self.cornerRadius
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        updateBorderColor()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateBorderColor()
+    }
+
+    private func updateBorderColor() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.13) : NSColor.black.withAlphaComponent(0.10)).cgColor
+    }
+}
+
 @MainActor
 final class LauncherWindowController: NSObject {
-    static let size = NSSize(width: 750, height: 474)
-    static let resizeDuration: TimeInterval = 0.15
+    static let size = NSSize(width: 740, height: 474)
+    static let resizeDuration: TimeInterval = 0.14
     static let teardownDelay: TimeInterval = 15
 
     let panel: LauncherPanel
@@ -37,17 +67,14 @@ final class LauncherWindowController: NSObject {
     private func ensureContent() {
         guard !hasInstalledContent else { return }
         hasInstalledContent = true
-        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: panel.frame.size))
-        effect.material = .popover
-        effect.blendingMode = .behindWindow
-        effect.state = .active
-        effect.autoresizingMask = [.width, .height]
+        let chrome = LauncherChromeView(frame: NSRect(origin: .zero, size: panel.frame.size))
+        chrome.autoresizingMask = [.width, .height]
 
         let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
-        hosting.frame = effect.bounds
+        hosting.frame = chrome.bounds
         hosting.autoresizingMask = [.width, .height]
-        effect.addSubview(hosting)
-        panel.contentView = effect
+        chrome.addSubview(hosting)
+        panel.contentView = chrome
     }
 
     var isVisible: Bool { panel.isVisible }
@@ -60,20 +87,42 @@ final class LauncherWindowController: NSObject {
         teardownTask?.cancel()
         teardownTask = nil
         ensureContent()
-        if !panel.isVisible {
+        let wasVisible = panel.isVisible
+        if !wasVisible {
             viewModel.environment.clipboard.poll()
             let front = NSWorkspace.shared.frontmostApplication
             previousApp = front == NSRunningApplication.current ? previousApp : front
             viewModel.prepareForShow()
             position()
+            panel.alphaValue = 0
         }
         panel.makeKeyAndOrderFront(nil)
+        if !wasVisible {
+            animateIn()
+        }
         focusSearchField()
+    }
+
+    private func animateIn() {
+        if let layer = panel.contentView?.layer {
+            let scale = CABasicAnimation(keyPath: "transform.scale")
+            scale.fromValue = 0.985
+            scale.toValue = 1.0
+            scale.duration = 0.11
+            scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+            layer.add(scale, forKey: "launcherShowScale")
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.11
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+            panel.animator().alphaValue = 1
+        }
     }
 
     func hide() {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
+        panel.alphaValue = 1
         viewModel.didHide()
         scheduleTeardown()
     }
@@ -123,7 +172,7 @@ final class LauncherWindowController: NSObject {
         }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = LauncherWindowController.resizeDuration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             panel.animator().setFrame(frame, display: true)
         }
     }

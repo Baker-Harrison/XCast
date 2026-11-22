@@ -27,8 +27,6 @@ private struct TimerTab: View {
                 stepper("Long break", value: $model.longBreakMinutes, range: 1...120, unit: "min")
                 stepper("Long break every", value: $model.tomatoesUntilLong, range: 0...12,
                         unit: model.tomatoesUntilLong == 1 ? "session" : "sessions")
-                Text("Set “Long break every” to 0 to never take long breaks. Type “focus 50” or “break 10” in the launcher for a one-off length.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("When a Session Ends") {
                 Picker("When a session ends", selection: $model.endMode) {
@@ -36,9 +34,7 @@ private struct TimerTab: View {
                 }
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
-                Text(model.endMode.detail)
-                    .font(.caption).foregroundStyle(.secondary)
-                Toggle("Play a sound when a session ends", isOn: $model.playSound)
+                Toggle("Play sound", isOn: $model.playSound)
             }
         }
         .formStyle(.grouped)

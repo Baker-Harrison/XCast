@@ -22,21 +22,21 @@ struct GeneralSettingsView: View {
     private var clipboardSummary: String {
         let total = clipboard.history.entries.count
         if pinnedCount > 0 {
-            return "\(total) \(total == 1 ? "entry" : "entries") (\(pinnedCount) pinned)"
+            return "\(total) stored (\(pinnedCount) pinned)"
         }
-        return "\(total) \(total == 1 ? "entry" : "entries") stored"
+        return "\(total) stored"
     }
 
     var body: some View {
         Form {
-            Section {
-                LabeledContent("XCast Hotkey") {
+            Section("Launcher") {
+                LabeledContent("Hotkey") {
                     HotKeyRecorderField(
                         combo: Binding(get: { settings.launcherHotKey }, set: { settings.launcherHotKey = $0 ?? .defaultLauncher }),
                         defaultCombo: .defaultLauncher,
                         recordingChanged: { environment.setHotKeyPaused($0) })
                 }
-                Toggle("Launch XCast at login", isOn: Binding(
+                Toggle("Launch at login", isOn: Binding(
                     get: { launchAtLogin },
                     set: { setLaunchAtLogin($0) }
                 ))
@@ -51,48 +51,35 @@ struct GeneralSettingsView: View {
                 Toggle("Capture copied images", isOn: $settings.clipboardCapturesImages)
                     .disabled(!settings.clipboardHistoryEnabled)
                 TextField("Ignored apps", text: $settings.clipboardIgnoredApps,
-                          prompt: Text("Comma-separated, e.g. Keychain Access, Terminal"))
+                          prompt: Text("Keychain Access, Terminal"))
                     .disabled(!settings.clipboardHistoryEnabled)
                 Picker("Keep up to", selection: $settings.clipboardHistoryLimit) {
                     ForEach([50, 100, 300, 500, 1000], id: \.self) { Text("\($0) entries").tag($0) }
                 }
                 .disabled(!settings.clipboardHistoryEnabled)
-                HStack {
-                    Text(clipboardSummary)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Clear Unpinned History") { clipboard.clear() }
-                        .disabled(unpinnedCount == 0)
-                }
-                Text("Content marked as concealed by password managers is never recorded.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Search") {
-                Toggle("Personalized ranking", isOn: $settings.personalizedRankingEnabled)
-                HStack(alignment: .center, spacing: 12) {
-                    Text("Learns from what you type, when you launch and what you were using. Stored only on this Mac.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Clear Learned Data") {
-                        environment.usage.clearLearnedData()
-                        environment.host.showHUD("Cleared learned search data", symbol: "checkmark.circle.fill")
+                LabeledContent("Stored") {
+                    HStack(spacing: 10) {
+                        Text(clipboardSummary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Button("Clear Unpinned") { clipboard.clear() }
+                            .controlSize(.small)
+                            .disabled(unpinnedCount == 0)
                     }
                 }
             }
 
-            Section("File Search") {
-                Toggle("Only search my home folder", isOn: $settings.fileSearchInHomeOnly)
-            }
-
-            Section {
-                Button("Review Permissions…") { environment.host.openPermissions() }
-            } footer: {
-                Text("Accessibility and the permissions modules use are on the Permissions page.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Section("Search") {
+                Toggle("Personalized ranking", isOn: $settings.personalizedRankingEnabled)
+                Toggle("Only search home folder", isOn: $settings.fileSearchInHomeOnly)
+                LabeledContent("Ranking data") {
+                    Button("Reset") {
+                        environment.usage.clearLearnedData()
+                        environment.host.showHUD("Cleared learned search data", symbol: "checkmark.circle.fill")
+                    }
+                    .controlSize(.small)
+                }
             }
         }
         .formStyle(.grouped)

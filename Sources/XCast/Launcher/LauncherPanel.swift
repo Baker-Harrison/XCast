@@ -1,4 +1,5 @@
 import AppKit
+
 final class LauncherPanel: NSPanel {
     var keyDownHandler: ((NSEvent) -> Bool)?
     var onResignKey: (() -> Void)?
@@ -17,7 +18,7 @@ final class LauncherPanel: NSPanel {
         backgroundColor = .clear
         isOpaque = false
         hasShadow = true
-        animationBehavior = .utilityWindow
+        animationBehavior = .none
     }
 
     override var canBecomeKey: Bool { true }
@@ -35,6 +36,7 @@ final class LauncherPanel: NSPanel {
         }
         super.sendEvent(event)
     }
+
     private func handleEditingShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard flags == .command || flags == [.command, .shift] else { return false }

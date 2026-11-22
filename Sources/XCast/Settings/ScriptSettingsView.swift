@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCastCore
+import XCastKit
 
 struct ScriptSettingsView: View {
     @ObservedObject var settings: AppSettings
@@ -8,9 +9,9 @@ struct ScriptSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
+            Section("Folder") {
                 HStack(spacing: 8) {
-                    TextField("Folder", text: $settings.scriptDirectoryPath, prompt: Text("~/Library/Application Support/XCast/Script Commands"))
+                    TextField("Path", text: $settings.scriptDirectoryPath, prompt: Text("~/Library/Application Support/XCast/Script Commands"))
                         .onSubmit { scripts.reload() }
                     Button("Choose…") { chooseFolder() }
                 }
@@ -19,27 +20,16 @@ struct ScriptSettingsView: View {
                         scripts.prepareDirectory()
                         NSWorkspace.shared.open(scripts.directory)
                     }
-                    Button("Reload Scripts") { scripts.reload() }
+                    Button("Reload") { scripts.reload() }
                     Spacer()
                 }
-            } header: {
-                Text("Scripts Folder")
-            } footer: {
-                Text("Any script in this folder with an `@xcast.title` comment becomes a command. Existing `@raycast.*` script commands work as-is.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
 
-            Section("Loaded Scripts (\(scripts.commands.count))") {
+            Section("Scripts (\(scripts.commands.count))") {
                 if scripts.commands.isEmpty {
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("No script commands found.")
-                                .foregroundStyle(.secondary)
-                            Text("Add executable scripts with `@xcast.title` metadata, or open the folder to inspect the sample script.")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
+                        Text("No script commands found.")
+                            .foregroundStyle(.secondary)
                         Spacer(minLength: 12)
                         Button("Create Sample") {
                             scripts.prepareDirectory()
@@ -47,14 +37,18 @@ struct ScriptSettingsView: View {
                         }
                         .controlSize(.small)
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 2)
                 } else {
                     ForEach(scripts.commands) { command in
                         HStack(spacing: 10) {
-                            Text(command.icon ?? "⚙️")
-                                .font(.system(size: 16))
-                                .frame(width: 24)
-                            VStack(alignment: .leading, spacing: 2) {
+                            if let icon = command.icon, !icon.isEmpty {
+                                Text(icon)
+                                    .font(.system(size: 15))
+                                    .frame(width: 22)
+                            } else {
+                                XCastIconBadge(symbol: "terminal", color: .indigo, size: 22)
+                            }
+                            VStack(alignment: .leading, spacing: 1) {
                                 Text(command.title)
                                 Text((command.path as NSString).abbreviatingWithTildeInPath)
                                     .font(.caption)
@@ -64,7 +58,7 @@ struct ScriptSettingsView: View {
                             }
                             Spacer(minLength: 8)
                             Text(command.mode.rawValue)
-                                .font(.caption)
+                                .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)

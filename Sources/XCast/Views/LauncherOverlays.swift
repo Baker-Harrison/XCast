@@ -10,21 +10,25 @@ struct QuickLookOverlay: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            Rectangle().fill(Color.black.opacity(0.35))
-            VStack(spacing: 10) {
-                FilePreviewView(path: path, size: 1400, cornerRadius: 8)
-                    .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+            Rectangle().fill(Color.black.opacity(0.4))
+            VStack(spacing: 12) {
+                FilePreviewView(path: path, size: 1400, cornerRadius: 10)
+                    .shadow(color: .black.opacity(0.4), radius: 18, y: 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .onDrag { FileDrag.provider(path) }
                 HStack(spacing: 8) {
-                    Text(item.title).font(.system(size: 13, weight: .semibold))
+                    Text(item.title)
+                        .font(.system(size: 13, weight: .semibold))
                     if let subtitle = item.subtitle {
-                        Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text(subtitle)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("← → to browse").font(.system(size: 11)).foregroundStyle(.secondary)
-                    KeyCap(text: "Space")
-                    Text("to close").font(.system(size: 11)).foregroundStyle(.secondary)
+                    HStack(spacing: 5) {
+                        KeyCap(text: "← →")
+                        KeyCap(text: "Space")
+                    }
                 }
                 .foregroundStyle(.white)
             }
@@ -45,7 +49,7 @@ struct DetailPaneView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let path = detail.previewPath {
                     FilePreviewView(path: path, size: 320, cornerRadius: 8)
-                        .frame(maxWidth: .infinity, maxHeight: 220)
+                        .frame(maxWidth: .infinity, maxHeight: 210)
                         .padding([.horizontal, .top], 14)
                 }
                 ScrollView {
@@ -56,21 +60,25 @@ struct DetailPaneView: View {
                         .padding(14)
                 }
                 if !detail.metadata.isEmpty {
-                    Divider().opacity(0.6)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Information")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.08))
+                        .frame(height: 1)
+                    VStack(alignment: .leading, spacing: 5) {
                         ForEach(Array(detail.metadata.enumerated()), id: \.offset) { _, entry in
-                            HStack {
-                                Text(entry.label).foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                Text(entry.label)
+                                    .foregroundStyle(.tertiary)
                                 Spacer()
-                                Text(entry.value).lineLimit(1)
+                                Text(entry.value)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
-                            .font(.system(size: 12))
+                            .font(.system(size: 11.5))
                         }
                     }
-                    .padding(14)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                 }
             }
         } else {
@@ -89,30 +97,32 @@ struct ActionPanelView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(item.title)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .padding(.horizontal, 10)
-                .padding(.top, 8)
+                .padding(.top, 6)
                 .padding(.bottom, 4)
             ForEach(Array(item.actions.enumerated()), id: \.element.id) { index, action in
-                HStack(spacing: 10) {
+                let selected = index == selectedIndex
+                HStack(spacing: 9) {
                     Image(systemName: action.symbol)
+                        .font(.system(size: 12, weight: .medium))
                         .frame(width: 16)
-                        .foregroundColor(action.isDestructive ? .red : .primary)
+                        .foregroundStyle(action.isDestructive ? Color.red : (selected ? Color.primary : Color.secondary))
                     Text(action.title)
-                        .foregroundColor(action.isDestructive ? .red : .primary)
+                        .font(.system(size: 12.5, weight: selected ? .medium : .regular))
+                        .foregroundStyle(action.isDestructive ? Color.red : Color.primary)
                         .lineLimit(1)
                     Spacer(minLength: 12)
                     if let shortcut = shortcutText(index: index, action: action) {
                         KeyCap(text: shortcut)
                     }
                 }
-                .font(.system(size: 13))
                 .padding(.horizontal, 10)
-                .frame(height: 32)
+                .frame(height: 30)
                 .background(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(index == selectedIndex ? Color.primary.opacity(0.11) : Color.clear)
+                        .fill(selected ? Color.primary.opacity(0.11) : Color.clear)
                 )
                 .contentShape(Rectangle())
                 .onContinuousHover { phase in
@@ -122,15 +132,15 @@ struct ActionPanelView: View {
             }
         }
         .padding(6)
-        .frame(width: 320)
+        .frame(width: 280)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(.regularMaterial)
-                .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+                .shadow(color: .black.opacity(0.32), radius: 22, y: 8)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.1))
+                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
         )
     }
 
@@ -141,20 +151,19 @@ struct ActionPanelView: View {
     }
 }
 
-struct ToastBar: View {
+struct ToastInlineView: View {
     let toast: Toast
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 7) {
             Image(systemName: toastSymbol(toast.style))
-                .foregroundColor(toastColor(toast.style))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(toastColor(toast.style))
             Text(toast.message)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
-            Spacer()
         }
-        .font(.system(size: 12))
-        .padding(.horizontal, 14)
-        .frame(height: 40)
     }
 
     private func toastSymbol(_ style: Toast.Style) -> String {
@@ -169,7 +178,7 @@ struct ToastBar: View {
         switch style {
         case .success: return .green
         case .failure: return .red
-        case .info: return .blue
+        case .info: return .accentColor
         }
     }
 }

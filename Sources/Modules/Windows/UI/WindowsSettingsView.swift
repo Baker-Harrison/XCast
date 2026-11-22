@@ -47,17 +47,9 @@ struct PreferencesPane: View {
 
     var body: some View {
         Form {
-            Section {
+            Section("Mouse") {
                 Toggle("Snap windows by dragging", isOn: $s.snapWindows)
-                Toggle(isOn: $s.restoreToOriginalSize) {
-                    Text("Restore windows to original size")
-                    Text("Dragging a snapped window away gives it back the size it had before.")
-                }
-            } header: {
-                Text("Mouse")
-            } footer: {
-                Text("Window Snapping is also in XCast’s menu bar menu, and every command is in the launcher. Set a command’s shortcut on the Commands tab.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Restore original size on drag away", isOn: $s.restoreToOriginalSize)
             }
 
             Section("Activation Areas") {

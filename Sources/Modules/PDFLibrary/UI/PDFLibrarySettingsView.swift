@@ -20,12 +20,9 @@ struct PDFLibrarySettingsView: View {
                     LabeledContent("Recent PDFs", value: "\(store.recents().count)")
                     LabeledContent("Study Sets", value: "\(store.studySets().count)")
                 }
-            } footer: {
-                Text("XPDF stays its own app. XCast reads its recent files and Study Sets, and opens them in XPDF. The first time, macOS may ask whether XCast can access XPDF's data.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Toggle("Show matching PDFs and Study Sets in the main search", isOn: $settings.value.showInSearch)
+                Toggle("Include PDFs and Study Sets in search", isOn: $settings.value.showInSearch)
             }
         }
         .formStyle(.grouped)

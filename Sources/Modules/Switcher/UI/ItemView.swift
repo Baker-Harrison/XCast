@@ -125,6 +125,7 @@ final class ItemView: NSView {
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
         build()
     }
 
@@ -156,7 +157,8 @@ final class ItemView: NSView {
             let thumbFrame = NSRect(x: m.padding, y: m.padding + m.titleHeight + m.spacing, width: b.width - m.padding * 2, height: m.thumbHeight)
             thumbLayer.frame = thumbFrame
             thumbLayer.contentsGravity = .resizeAspect
-            thumbLayer.cornerRadius = 4
+            thumbLayer.cornerRadius = 7
+            thumbLayer.cornerCurve = .continuous
             thumbLayer.masksToBounds = true
             layer?.addSublayer(thumbLayer)
             if item.isWindowless || item.thumbnail == nil {
@@ -317,11 +319,11 @@ final class ItemView: NSView {
     override func updateLayer() {
         guard let layer else { return }
         if isSelected {
-            layer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.16).cgColor
-            layer.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.6).cgColor
-            layer.borderWidth = 2
+            layer.backgroundColor = NSColor.labelColor.withAlphaComponent(0.13).cgColor
+            layer.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.65).cgColor
+            layer.borderWidth = 1.5
         } else {
-            layer.backgroundColor = isHovered ? NSColor.labelColor.withAlphaComponent(0.08).cgColor : nil
+            layer.backgroundColor = isHovered ? NSColor.labelColor.withAlphaComponent(0.07).cgColor : nil
             layer.borderWidth = 0
         }
     }

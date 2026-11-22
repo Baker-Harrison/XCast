@@ -16,14 +16,12 @@ struct ModulePageView: View {
                 if let view = module.settingsView() {
                     view.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 } else {
-                    EmptyEditor(symbol: info.3, title: "No Additional Settings",
-                                subtitle: "\(info.1) works out of the box with no extra configuration.")
+                    EmptyEditor(symbol: info.3, title: "No Settings")
                 }
             } else {
                 EmptyEditor(
                     symbol: "power",
                     title: "\(info.1) is Off",
-                    subtitle: "Its commands, menu items and shortcuts stay hidden until you turn it back on.",
                     actionTitle: "Turn On \(info.1)",
                     action: { registry.setEnabled(module, true) }
                 )
@@ -45,44 +43,49 @@ struct AboutView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(LinearGradient(colors: [.purple, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    Image(systemName: "command")
-                        .font(.system(size: 44, weight: .bold))
-                        .foregroundColor(.white)
+            VStack(spacing: 14) {
+                XCastIconBadge(symbol: "command", color: .accentColor, size: 64)
+                VStack(spacing: 3) {
+                    Text("XCast")
+                        .font(.system(size: 22, weight: .bold))
+                    Text("\(version) · \(registry.enabledIDs.count)/\(registry.modules.count) modules active")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
-                .frame(width: 88, height: 88)
-                Text("XCast").font(.system(size: 24, weight: .bold))
-                Text(version).foregroundStyle(.secondary)
-                Text("A fast, keyboard-first launcher for macOS.")
-                Text("\(registry.enabledIDs.count) of \(registry.modules.count) modules on")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 6) {
-                    shortcut(settings.launcherHotKey.displayString, "Open XCast (configurable)")
-                    shortcut("↑ ↓", "Move selection")
+                VStack(spacing: 6) {
+                    shortcut(settings.launcherHotKey.displayString, "Open XCast")
+                    shortcut("↑ ↓", "Navigate")
                     shortcut("↵ / ⌘↵", "Primary / secondary action")
-                    shortcut("⌘K", "Show all actions")
-                    shortcut("Esc", "Go back / close")
+                    shortcut("⌘K", "Actions")
+                    shortcut("Esc", "Back / close")
                     shortcut("⌘,", "Settings")
                 }
-                .padding(.top, 10)
+                .padding(14)
+                .frame(maxWidth: 320)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.primary.opacity(0.04))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+                )
+                .padding(.top, 8)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 48)
+            .padding(.vertical, 44)
             .padding(.horizontal, 24)
         }
     }
 
     private func shortcut(_ keys: String, _ description: String) -> some View {
-        HStack(spacing: 12) {
-            Text(keys)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .frame(width: 100, alignment: .trailing)
+        HStack {
             Text(description)
+                .font(.system(size: 12))
                 .foregroundStyle(.secondary)
+            Spacer()
+            XCastKeyCap(keys)
         }
     }
 }

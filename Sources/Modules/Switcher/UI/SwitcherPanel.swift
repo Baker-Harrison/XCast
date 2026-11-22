@@ -10,6 +10,7 @@ final class SwitcherPanel: NSPanel {
     private let effect = NSVisualEffectView()
     private let scroll = NSScrollView()
     private let grid = FlippedView()
+    private let searchIcon = NSImageView()
     private let searchField = NSTextField(labelWithString: "")
     private let hintField = NSTextField(labelWithString: "")
     private let emptyField = NSTextField(labelWithString: "No open windows")
@@ -42,8 +43,11 @@ final class SwitcherPanel: NSPanel {
         effect.blendingMode = .behindWindow
         effect.state = .active
         effect.wantsLayer = true
-        effect.layer?.cornerRadius = 18
+        effect.layer?.cornerRadius = 16
+        effect.layer?.cornerCurve = .continuous
         effect.layer?.masksToBounds = true
+        effect.layer?.borderWidth = 1
+        effect.layer?.borderColor = NSColor.white.withAlphaComponent(0.12).cgColor
         contentView = effect
 
         scroll.drawsBackground = false
@@ -53,7 +57,12 @@ final class SwitcherPanel: NSPanel {
         scroll.documentView = grid
         effect.addSubview(scroll)
 
-        searchField.font = .systemFont(ofSize: 15, weight: .medium)
+        searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Search")?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
+        searchIcon.contentTintColor = .secondaryLabelColor
+        effect.addSubview(searchIcon)
+
+        searchField.font = .systemFont(ofSize: 14.5, weight: .medium)
         searchField.textColor = .labelColor
         searchField.lineBreakMode = .byTruncatingHead
         effect.addSubview(searchField)
@@ -133,11 +142,12 @@ final class SwitcherPanel: NSPanel {
             for i in row { itemViews[i].frame.origin.x += dx }
         }
 
+        searchIcon.isHidden = search == nil
         searchField.isHidden = search == nil
-        searchField.stringValue = "🔍  " + (search ?? "")
-        if search?.isEmpty == true { searchField.stringValue = "🔍  Search — find a window by typing" }
+        searchField.stringValue = search?.isEmpty == true ? "Filter windows…" : (search ?? "")
         searchField.textColor = search?.isEmpty == true ? .tertiaryLabelColor : .labelColor
-        searchField.frame = NSRect(x: outer + 4, y: panelSize.height - outer - 24, width: panelSize.width - outer * 2 - 8, height: 22)
+        searchIcon.frame = NSRect(x: outer + 4, y: panelSize.height - outer - 22, width: 16, height: 18)
+        searchField.frame = NSRect(x: outer + 26, y: panelSize.height - outer - 23, width: panelSize.width - outer * 2 - 30, height: 22)
         hintField.isHidden = hint == nil
         hintField.stringValue = hint ?? ""
         hintField.frame = NSRect(x: outer, y: 6, width: panelSize.width - outer * 2, height: 16)

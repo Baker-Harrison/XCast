@@ -8,66 +8,66 @@ enum BuiltInCommands {
         xcastCommands(environment) + systemCommands() + utilityCommands()
     }
 
-    private static func command(_ id: String, _ title: String, subtitle: String, symbol: String, color: Color,
+    private static func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String, color: Color,
                                 keywords: [String] = [], actions: [ItemAction]) -> ResultItem {
         ResultItem(id: "cmd:\(id)", title: title, subtitle: subtitle, icon: .symbol(symbol, color),
-                   accessory: "Command", keywords: keywords, actions: actions)
+                   accessory: nil, keywords: keywords, actions: actions)
     }
 
     private static func xcastCommands(_ env: AppEnvironment) -> [ResultItem] {
         [
-            command("clipboard-history", "Clipboard History", subtitle: "Clipboard", symbol: "doc.on.clipboard.fill",
-                    color: .orange, keywords: ["paste", "copy", "history"],
+            command("clipboard-history", "Clipboard History", symbol: "doc.on.clipboard.fill",
+                    color: .orange, keywords: ["clipboard", "paste", "copy", "history"],
                     actions: [ItemAction("Open Clipboard History", symbol: "arrow.right") { vm in
                         vm.push(ClipboardScreen(environment: env))
                     }]),
-            command("search-snippets", "Search Snippets", subtitle: "Snippets", symbol: "text.quote",
-                    color: .purple, keywords: ["text", "expand", "template"],
+            command("search-snippets", "Search Snippets", symbol: "text.quote",
+                    color: .purple, keywords: ["snippets", "text", "expand", "template"],
                     actions: [ItemAction("Search Snippets", symbol: "arrow.right") { vm in
                         vm.push(SnippetsScreen(environment: env))
                     }]),
-            command("create-snippet", "Create Snippet", subtitle: "Snippets", symbol: "plus.square.on.square",
-                    color: .purple, keywords: ["new snippet", "add"],
+            command("create-snippet", "Create Snippet", symbol: "plus.square.on.square",
+                    color: .purple, keywords: ["snippets", "new snippet", "add"],
                     actions: [ItemAction("Create Snippet", symbol: "plus") { vm in
                         let created = env.snippets.add()
                         vm.openSettings(.snippets, selecting: created.id)
                     }]),
-            command("search-emoji", "Search Emoji & Symbols", subtitle: "Emoji", symbol: "face.smiling.inverse",
+            command("search-emoji", "Search Emoji & Symbols", symbol: "face.smiling.inverse",
                     color: .yellow, keywords: ["emoji", "smiley", "symbol"],
                     actions: [ItemAction("Search Emoji", symbol: "arrow.right") { vm in
                         vm.push(EmojiScreen())
                     }]),
-            command("search-files", "Search Files", subtitle: "Files", symbol: "doc.text.magnifyingglass",
-                    color: .blue, keywords: ["find", "spotlight", "documents"],
+            command("search-files", "Search Files", symbol: "doc.text.magnifyingglass",
+                    color: .blue, keywords: ["files", "find", "spotlight", "documents"],
                     actions: [ItemAction("Search Files", symbol: "arrow.right") { vm in
                         vm.push(FileSearchScreen(environment: env))
                     }]),
-            command("search-quicklinks", "Search Quick Links", subtitle: "Quick Links", symbol: "link",
-                    color: .teal, keywords: ["bookmarks", "web"],
+            command("search-quicklinks", "Search Quick Links", symbol: "link",
+                    color: .teal, keywords: ["quick links", "bookmarks", "web"],
                     actions: [ItemAction("Search Quick Links", symbol: "arrow.right") { vm in
                         vm.push(QuickLinksScreen(environment: env))
                     }]),
-            command("create-quicklink", "Create Quick Link", subtitle: "Quick Links", symbol: "link.badge.plus",
-                    color: .teal, keywords: ["new quicklink", "bookmark"],
+            command("create-quicklink", "Create Quick Link", symbol: "link.badge.plus",
+                    color: .teal, keywords: ["quick links", "new quicklink", "bookmark"],
                     actions: [ItemAction("Create Quick Link", symbol: "plus") { vm in
                         let created = env.quickLinks.add()
                         vm.openSettings(.quickLinks, selecting: created.id)
                     }]),
-            command("reload-scripts", "Reload Script Commands", subtitle: "Script Commands", symbol: "arrow.clockwise",
-                    color: .gray, keywords: ["refresh"],
+            command("reload-scripts", "Reload Script Commands", symbol: "arrow.clockwise",
+                    color: .gray, keywords: ["scripts", "refresh"],
                     actions: [ItemAction("Reload", symbol: "arrow.clockwise") { vm in
                         env.scripts.reload()
                         vm.closeWithHUD("Reloaded Script Commands")
                     }]),
-            command("open-scripts-folder", "Open Script Commands Folder", subtitle: "Script Commands", symbol: "folder.fill",
-                    color: .gray, actions: [ItemAction("Open Folder", symbol: "folder") { vm in
+            command("open-scripts-folder", "Open Script Commands Folder", symbol: "folder.fill",
+                    color: .gray, keywords: ["scripts"], actions: [ItemAction("Open Folder", symbol: "folder") { vm in
                         env.scripts.prepareDirectory()
                         vm.open(env.scripts.directory)
                     }]),
-            command("settings", "XCast Settings", subtitle: "XCast", symbol: "gearshape.fill", color: .gray,
-                    keywords: ["preferences", "config", "hotkey"],
+            command("settings", "XCast Settings", symbol: "gearshape.fill", color: .gray,
+                    keywords: ["xcast", "preferences", "config", "hotkey"],
                     actions: [ItemAction("Open Settings", symbol: "gearshape") { vm in vm.openSettings() }]),
-            command("quit", "Quit XCast", subtitle: "XCast", symbol: "power", color: .red,
+            command("quit", "Quit XCast", symbol: "power", color: .red, keywords: ["xcast"],
                     actions: [ItemAction("Quit XCast", symbol: "power") { _ in NSApp.terminate(nil) }])
         ]
     }
@@ -96,7 +96,7 @@ enum BuiltInCommands {
     private static func systemCommands() -> [ResultItem] {
         func system(_ id: String, _ title: String, symbol: String, color: Color = .gray, keywords: [String] = [],
                     handler: @escaping (LauncherViewModel) -> Void) -> ResultItem {
-            command(id, title, subtitle: "System", symbol: symbol, color: color, keywords: keywords,
+            command(id, title, symbol: symbol, color: color, keywords: ["system"] + keywords,
                     actions: [ItemAction(title, symbol: symbol, handler: handler)])
         }
         return [
@@ -169,16 +169,16 @@ enum BuiltInCommands {
 
     private static func utilityCommands() -> [ResultItem] {
         [
-            command("generate-uuid", "Generate UUID", subtitle: "Utilities", symbol: "number.square.fill", color: .green,
-                    keywords: ["guid", "random id"],
+            command("generate-uuid", "Generate UUID", symbol: "number.square.fill", color: .green,
+                    keywords: ["utilities", "guid", "random id"],
                     actions: [
                         ItemAction("Copy UUID", symbol: "doc.on.doc") { vm in
                             vm.copy(UUID().uuidString, message: "Copied UUID")
                         },
                         ItemAction("Paste UUID", symbol: "doc.on.clipboard") { vm in vm.paste(UUID().uuidString) }
                     ]),
-            command("copy-date", "Copy Current Date", subtitle: "Utilities", symbol: "calendar", color: .green,
-                    keywords: ["today", "timestamp", "time"],
+            command("copy-date", "Copy Current Date", symbol: "calendar", color: .green,
+                    keywords: ["utilities", "today", "timestamp", "time"],
                     actions: [
                         ItemAction("Copy ISO 8601 Timestamp", symbol: "doc.on.doc") { vm in
                             vm.copy(ISO8601DateFormatter().string(from: Date()), message: "Copied Timestamp")
@@ -187,8 +187,8 @@ enum BuiltInCommands {
                             vm.copy(String(Int(Date().timeIntervalSince1970)), message: "Copied Unix Timestamp")
                         }
                     ]),
-            command("clear-clipboard", "Clear Clipboard History", subtitle: "Clipboard", symbol: "clear.fill", color: .orange,
-                    keywords: ["delete history"],
+            command("clear-clipboard", "Clear Clipboard History", symbol: "clear.fill", color: .orange,
+                    keywords: ["clipboard", "delete history"],
                     actions: [ItemAction("Clear History", symbol: "trash", isDestructive: true,
                                          handler: confirmed("Clear History", message: "Delete all unpinned clipboard entries?",
                                                             symbol: "trash.fill", color: .red) { vm in

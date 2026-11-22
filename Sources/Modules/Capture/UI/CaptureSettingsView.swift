@@ -117,11 +117,9 @@ struct RecordingSettings: View {
                 Picker("Frame rate", selection: $settings.value.recFPS) { Text("24 fps").tag(24); Text("30 fps").tag(30); Text("60 fps").tag(60) }
                 Picker("Quality", selection: $settings.value.recQuality) { Text("Low (small files)").tag(0); Text("High").tag(1); Text("Maximum").tag(2) }
                 Toggle("Show 3-second countdown", isOn: $settings.value.recCountdown)
-                Toggle("Show the elapsed time in the menu bar while recording", isOn: $settings.value.recStatusItem)
-                Text("XCast’s menu bar icon turns red while recording. Stop the recording from XCast’s menu.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Show elapsed time in menu bar", isOn: $settings.value.recStatusItem)
             }
-            Section("Defaults (can be changed before each recording)") {
+            Section("Recording defaults") {
                 Toggle("Show cursor", isOn: $settings.value.recShowCursor)
                 Toggle("Highlight mouse clicks", isOn: $settings.value.recShowClicks)
                 Toggle("Show keystrokes (requires Accessibility)", isOn: $settings.value.recShowKeys)
@@ -155,10 +153,6 @@ struct QuickAccessSettings: View {
                     }
                 }
             }
-            Section("Tips") {
-                Text("Drag the thumbnail into any app to share the file. Double-click to annotate. Hover for Copy, Save, Pin, OCR and Delete.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
         }
         .formStyle(.grouped)
     }
@@ -172,13 +166,11 @@ struct ShortcutSettings: View {
         let _ = hotkeys.revision
         Form {
             Section {
-                Toggle("Use ⌘⇧3, ⌘⇧4 and ⌘⇧5 for Capture", isOn: $settings.value.useSystemShortcuts)
+                Toggle("Replace macOS shortcuts (⌘⇧3, ⌘⇧4, ⌘⇧5)", isOn: $settings.value.useSystemShortcuts)
                     .onChange(of: settings.value.useSystemShortcuts) { _, on in
                         SystemShortcuts.apply(takeOver: on)
                         hotkeys.notifyDefaultsChanged()
                     }
-                Text("Replaces the built-in macOS screenshot shortcuts. Turn off to give them back to macOS.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Global shortcuts") {
                 ForEach(HotkeyAction.allCases) { a in
