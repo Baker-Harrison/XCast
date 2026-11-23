@@ -9,6 +9,7 @@ struct SpotifyPlayerView: View {
     @State private var isScrubberHovered = false
     @State private var volumeFraction: Double?
     @State private var isVolumeHovered = false
+    @State private var isCanvasHovered = false
 
     var body: some View {
         ZStack {
@@ -21,6 +22,7 @@ struct SpotifyPlayerView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
+        .onHover { isCanvasHovered = $0 }
         .onAppear { controller.beginLiveDisplay() }
         .onDisappear { controller.endLiveDisplay() }
     }
@@ -32,19 +34,19 @@ struct SpotifyPlayerView: View {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .scaleEffect(1.35)
-                    .blur(radius: 64)
-                    .saturation(1.25)
+                    .scaleEffect(1.4)
+                    .blur(radius: 72)
+                    .saturation(1.2)
                 LinearGradient(
-                    colors: [Color.black.opacity(0.46), Color.black.opacity(0.68)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    colors: [Color.black.opacity(0.42), Color.black.opacity(0.72)],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
             }
             .allowsHitTesting(false)
         } else {
             LinearGradient(
-                colors: [Color.black.opacity(0.28), Color.black.opacity(0.48)],
+                colors: [Color.black.opacity(0.24), Color.black.opacity(0.46)],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -53,101 +55,73 @@ struct SpotifyPlayerView: View {
     }
 
     private func activePlayer(_ snapshot: SpotifySnapshot) -> some View {
-        HStack(spacing: 30) {
-            SpotifyArtworkView(artwork: controller.artwork, size: 216, cornerRadius: 16)
-                .shadow(color: .black.opacity(0.48), radius: 28, y: 14)
+        VStack(spacing: 0) {
+            Spacer(minLength: 26)
+
+            SpotifyArtworkView(artwork: controller.artwork, size: 212, cornerRadius: 16)
+                .shadow(color: .black.opacity(0.46), radius: 28, y: 14)
                 .scaleEffect(snapshot.isPlaying ? 1.0 : 0.94)
-                .animation(.spring(response: 0.36, dampingFraction: 0.78), value: snapshot.isPlaying)
+                .animation(.spring(response: 0.34, dampingFraction: 0.8), value: snapshot.isPlaying)
 
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(snapshot.trackName)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !snapshot.artist.isEmpty {
-                        Text(snapshot.artist)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.76))
-                            .lineLimit(1)
-                    }
-                    if !snapshot.album.isEmpty {
-                        Text(snapshot.album)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Color.white.opacity(0.5))
-                            .lineLimit(1)
-                    }
+            Spacer(minLength: 22)
+
+            VStack(spacing: 4) {
+                Text(snapshot.trackName)
+                    .font(.system(size: 17.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                if !snapshot.artist.isEmpty {
+                    Text(snapshot.artist)
+                        .font(.system(size: 13.5, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.62))
+                        .lineLimit(1)
                 }
-
-                Spacer(minLength: 18)
-
-                scrubber(snapshot)
-
-                Spacer(minLength: 16)
-
-                HStack(spacing: 12) {
-                    MediaTransportButton(
-                        symbol: "shuffle",
-                        help: snapshot.isShuffling ? "Disable Shuffle (S)" : "Enable Shuffle (S)",
-                        size: 32,
-                        iconSize: 12.5,
-                        active: snapshot.isShuffling,
-                        onDarkSurface: true
-                    ) {
-                        _ = controller.toggleShuffle()
-                    }
-                    Spacer(minLength: 0)
-                    MediaTransportButton(
-                        symbol: "backward.fill",
-                        help: "Previous Track (⌘←)",
-                        size: 38,
-                        iconSize: 15,
-                        onDarkSurface: true
-                    ) {
-                        controller.previousTrack()
-                    }
-                    MediaTransportButton(
-                        symbol: snapshot.isPlaying ? "pause.fill" : "play.fill",
-                        help: snapshot.isPlaying ? "Pause (Space)" : "Play (Space)",
-                        size: 52,
-                        iconSize: 20,
-                        prominent: true,
-                        onDarkSurface: true
-                    ) {
-                        controller.playPause()
-                    }
-                    MediaTransportButton(
-                        symbol: "forward.fill",
-                        help: "Next Track (⌘→)",
-                        size: 38,
-                        iconSize: 15,
-                        onDarkSurface: true
-                    ) {
-                        controller.nextTrack()
-                    }
-                    Spacer(minLength: 0)
-                    MediaTransportButton(
-                        symbol: "repeat",
-                        help: snapshot.isRepeating ? "Disable Repeat (R)" : "Enable Repeat (R)",
-                        size: 32,
-                        iconSize: 12.5,
-                        active: snapshot.isRepeating,
-                        onDarkSurface: true
-                    ) {
-                        _ = controller.toggleRepeat()
-                    }
-                }
-
-                Spacer(minLength: 16)
-
-                bottomBar(snapshot)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 236)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 36)
+
+            Spacer(minLength: 20)
+
+            scrubber(snapshot)
+                .padding(.horizontal, 36)
+
+            Spacer(minLength: 14)
+
+            HStack(spacing: 38) {
+                glyphButton(symbol: "backward.fill", size: 20, help: "Previous Track (⌘←)") {
+                    controller.previousTrack()
+                }
+                glyphButton(
+                    symbol: snapshot.isPlaying ? "pause.fill" : "play.fill",
+                    size: 30,
+                    help: snapshot.isPlaying ? "Pause (Space)" : "Play (Space)"
+                ) {
+                    controller.playPause()
+                }
+                glyphButton(symbol: "forward.fill", size: 20, help: "Next Track (⌘→)") {
+                    controller.nextTrack()
+                }
+            }
+
+            Spacer(minLength: 20)
+
+            volumeBar(snapshot)
+                .padding(.horizontal, 56)
+
+            Spacer(minLength: 22)
         }
-        .padding(.horizontal, 34)
-        .padding(.vertical, 28)
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 6) {
+                cornerAction(symbol: "pip.enter", help: "Mini Player (P)", action: onPopOut)
+                cornerAction(symbol: "arrow.up.forward.app", help: "Open in Spotify (O)") {
+                    controller.openSpotify()
+                }
+            }
+            .padding(.top, 14)
+            .padding(.trailing, 14)
+            .opacity(isCanvasHovered ? 0.9 : 0.35)
+            .animation(.easeOut(duration: 0.16), value: isCanvasHovered)
+        }
     }
 
     private func scrubber(_ snapshot: SpotifySnapshot) -> some View {
@@ -157,22 +131,15 @@ struct SpotifyPlayerView: View {
         let remaining = max(0, snapshot.duration - elapsed)
         let active = scrubFraction != nil || isScrubberHovered
 
-        return VStack(spacing: 6) {
+        return VStack(spacing: 5) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.2))
-                        .frame(height: active ? 6 : 4)
+                        .fill(Color.white.opacity(0.18))
+                        .frame(height: active ? 5 : 3.5)
                     Capsule()
-                        .fill(Color.white.opacity(active ? 0.96 : 0.82))
-                        .frame(width: max(0, geo.size.width * fraction), height: active ? 6 : 4)
-                    if active {
-                        Circle()
-                            .fill(Color.white)
-                            .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
-                            .frame(width: 12, height: 12)
-                            .offset(x: max(0, min(geo.size.width - 12, geo.size.width * fraction - 6)))
-                    }
+                        .fill(Color.white.opacity(active ? 0.95 : 0.78))
+                        .frame(width: max(0, geo.size.width * fraction), height: active ? 5 : 3.5)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -190,7 +157,7 @@ struct SpotifyPlayerView: View {
                         }
                 )
             }
-            .frame(height: 14)
+            .frame(height: 12)
             .onHover { isScrubberHovered = $0 }
             .animation(.easeOut(duration: 0.12), value: active)
 
@@ -199,26 +166,24 @@ struct SpotifyPlayerView: View {
                 Spacer()
                 Text("-\(SpotifySnapshot.formatTime(remaining))")
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 10.5, weight: .medium))
             .monospacedDigit()
-            .foregroundStyle(Color.white.opacity(0.58))
+            .foregroundStyle(Color.white.opacity(0.46))
         }
     }
 
-    private func bottomBar(_ snapshot: SpotifySnapshot) -> some View {
+    private func volumeBar(_ snapshot: SpotifySnapshot) -> some View {
         let fraction = volumeFraction ?? (Double(snapshot.volume) / 100.0)
-        let currentVolume = Int((fraction * 100).rounded())
-        let speakerSymbol = currentVolume == 0 ? "speaker.slash.fill" : (currentVolume < 50 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
         let active = volumeFraction != nil || isVolumeHovered
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: 9) {
             Button {
                 _ = controller.toggleMute()
             } label: {
-                Image(systemName: speakerSymbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.72))
-                    .frame(width: 18)
+                Image(systemName: snapshot.volume == 0 ? "speaker.slash.fill" : "speaker.fill")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.white.opacity(0.45))
+                    .frame(width: 14)
             }
             .buttonStyle(.plain)
             .help("Mute / Unmute (M)")
@@ -226,11 +191,11 @@ struct SpotifyPlayerView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(0.2))
-                        .frame(height: active ? 5 : 3.5)
+                        .fill(Color.white.opacity(0.15))
+                        .frame(height: active ? 4.5 : 3)
                     Capsule()
-                        .fill(Color.white.opacity(active ? 0.94 : 0.72))
-                        .frame(width: max(0, geo.size.width * fraction), height: active ? 5 : 3.5)
+                        .fill(Color.white.opacity(active ? 0.85 : 0.52))
+                        .frame(width: max(0, geo.size.width * fraction), height: active ? 4.5 : 3)
                 }
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -250,17 +215,32 @@ struct SpotifyPlayerView: View {
                         }
                 )
             }
-            .frame(height: 14)
+            .frame(height: 12)
             .onHover { isVolumeHovered = $0 }
             .animation(.easeOut(duration: 0.12), value: active)
 
-            HStack(spacing: 4) {
-                MediaTransportButton(symbol: "pip.enter", help: "Pop Out Mini Player (P)", size: 28, iconSize: 11.5, onDarkSurface: true, action: onPopOut)
-                MediaTransportButton(symbol: "arrow.up.forward.app", help: "Open Spotify (O)", size: 28, iconSize: 11.5, onDarkSurface: true) {
-                    controller.openSpotify()
-                }
-            }
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 10.5))
+                .foregroundStyle(Color.white.opacity(0.45))
+                .frame(width: 14)
         }
+    }
+
+    private func glyphButton(symbol: String, size: CGFloat, help: String, action: @escaping () -> Void) -> some View {
+        GlyphTransportButton(symbol: symbol, size: size, help: help, action: action)
+    }
+
+    private func cornerAction(symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.85))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(0.12)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var emptyState: some View {
@@ -269,40 +249,50 @@ struct SpotifyPlayerView: View {
                 .shadow(color: .black.opacity(0.3), radius: 18, y: 8)
             VStack(spacing: 5) {
                 Text("Nothing Playing")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                Text("Play a song in Spotify to see album art and live controls here.")
+                Text("Start a song in Spotify to control playback here.")
                     .font(.system(size: 12.5))
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .foregroundStyle(Color.white.opacity(0.6))
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
+                    .frame(maxWidth: 260)
             }
-            HStack(spacing: 10) {
-                Button {
-                    controller.openSpotify()
-                } label: {
-                    Label("Open Spotify", systemImage: "arrow.up.forward.app")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Capsule().fill(Color.white))
-                        .foregroundStyle(.black)
-                }
-                .buttonStyle(.plain)
-
-                Button {
-                    controller.playPause()
-                } label: {
-                    Label("Play", systemImage: "play.fill")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Capsule().fill(Color.white.opacity(0.14)))
-                        .foregroundStyle(.white)
-                }
-                .buttonStyle(.plain)
+            Button {
+                controller.openSpotify()
+            } label: {
+                Text("Open Spotify")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 8)
+                    .background(Capsule().fill(Color.white))
+                    .foregroundStyle(.black)
             }
+            .buttonStyle(.plain)
         }
         .padding(28)
+    }
+}
+
+private struct GlyphTransportButton: View {
+    let symbol: String
+    let size: CGFloat
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(isHovered ? 1.0 : 0.88))
+                .frame(width: size + 20, height: size + 16)
+                .contentShape(Rectangle())
+                .scaleEffect(isHovered ? 1.08 : 1.0)
+                .animation(.easeOut(duration: 0.12), value: isHovered)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { isHovered = $0 }
     }
 }

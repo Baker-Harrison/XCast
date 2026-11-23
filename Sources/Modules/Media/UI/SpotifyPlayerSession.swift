@@ -25,13 +25,9 @@ final class SpotifyPlayerSession {
         let hostingView = NSHostingView(rootView: rootView)
         hosted = HostedEditor(
             title: "Now Playing",
-            preferredSize: CGSize(width: 640, height: 380),
+            preferredSize: CGSize(width: 400, height: 474),
             contentView: hostingView,
-            footerHints: [
-                .init(keys: "Space", label: "Play / Pause"),
-                .init(keys: "⌘← →", label: "Skip"),
-                .init(keys: "P", label: "Mini Player")
-            ],
+            footerHints: [],
             focus: {},
             handleKey: { event in
                 sessionRef?.handleKey(event) ?? false
