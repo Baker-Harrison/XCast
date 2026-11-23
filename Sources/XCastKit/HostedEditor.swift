@@ -7,6 +7,7 @@ public final class HostedEditor: ObservableObject {
     public let preferredSize: CGSize
     public let contentView: NSView
     public let footerHints: [FooterHint]
+    public let showsFooter: Bool
     @Published public private(set) var isConfirmingDiscard = false
     private let focusContent: () -> Void
     private let consumeKey: (NSEvent) -> Bool
@@ -31,6 +32,7 @@ public final class HostedEditor: ObservableObject {
     }
 
     public init(title: String, preferredSize: CGSize, contentView: NSView, footerHints: [FooterHint],
+                showsFooter: Bool = true,
                 focus: @escaping () -> Void, handleKey: @escaping (NSEvent) -> Bool,
                 handleEscape: @escaping () -> EscapeResponse, saveChanges: @escaping () -> Void,
                 didClose: @escaping () -> Void) {
@@ -38,6 +40,7 @@ public final class HostedEditor: ObservableObject {
         self.preferredSize = preferredSize
         self.contentView = contentView
         self.footerHints = footerHints
+        self.showsFooter = showsFooter
         self.focusContent = focus
         self.consumeKey = handleKey
         self.respondToEscape = handleEscape

@@ -229,6 +229,6 @@ private final class FakeSpotifyBridge: SpotifyBridging, Sendable {
         let editor = context.detachedHost?.presentedEditors.first
         #expect(editor?.title == "Now Playing")
         #expect(editor?.preferredSize == CGSize(width: 740, height: 474))
-        #expect(editor?.footerHints.isEmpty == false)
+        #expect(editor?.showsFooter == false)
     }
 }

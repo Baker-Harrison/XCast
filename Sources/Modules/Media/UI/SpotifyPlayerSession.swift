@@ -16,26 +16,15 @@ final class SpotifyPlayerSession {
         self.openMiniPlayer = openMiniPlayer
 
         var sessionRef: SpotifyPlayerSession?
-        let rootView = SpotifyPlayerView(
-            controller: controller,
-            onPopOut: {
-                sessionRef?.popOutToMiniPlayer()
-            },
-            onCopyLink: {
-                sessionRef?.copyTrackLink()
-            }
-        )
+        let rootView = SpotifyPlayerView(controller: controller)
         let hostingView = NSHostingView(rootView: rootView)
         hostingView.sizingOptions = []
         hosted = HostedEditor(
             title: "Now Playing",
             preferredSize: CGSize(width: 740, height: 474),
             contentView: hostingView,
-            footerHints: [
-                .init(keys: "Space", label: "Play / Pause"),
-                .init(keys: "⌘← ⌘→", label: "Track"),
-                .init(keys: "P", label: "Mini Player")
-            ],
+            footerHints: [],
+            showsFooter: false,
             focus: {},
             handleKey: { event in
                 sessionRef?.handleKey(event) ?? false

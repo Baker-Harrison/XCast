@@ -3,12 +3,11 @@ import SwiftUI
 
 struct SpotifyPlayerView: View {
     @ObservedObject var controller: SpotifyController
-    let onPopOut: () -> Void
-    let onCopyLink: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var scrubFraction: Double?
     @State private var volumeFraction: Double?
+    @State private var isVolumePopoverOpen = false
 
     var body: some View {
         ZStack {
@@ -54,85 +53,48 @@ struct SpotifyPlayerView: View {
     }
 
     private func activePlayer(_ snapshot: SpotifySnapshot) -> some View {
-        HStack(spacing: 34) {
+        HStack(spacing: 38) {
             artworkStage(isPlaying: snapshot.isPlaying)
 
-            VStack(alignment: .leading, spacing: 0) {
-                headerStrip(snapshot)
-                Spacer(minLength: 14)
+            VStack(alignment: .leading, spacing: 26) {
                 trackMetadata(snapshot)
-                Spacer(minLength: 18)
                 scrubber(snapshot)
-                Spacer(minLength: 14)
                 transportRow(snapshot)
-                Spacer(minLength: 16)
-                volumeBar(snapshot)
             }
-            .frame(maxWidth: .infinity, maxHeight: 248, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 40)
-        .padding(.vertical, 28)
+        .padding(.horizontal, 44)
+        .padding(.vertical, 36)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func artworkStage(isPlaying: Bool) -> some View {
         let shadowOpacity = colorScheme == .dark ? 0.44 : 0.18
         let contactOpacity = colorScheme == .dark ? 0.28 : 0.10
-        return SpotifyArtworkView(artwork: controller.artwork, size: 248, cornerRadius: 16)
-            .shadow(color: .black.opacity(shadowOpacity), radius: 26, y: 12)
+        return SpotifyArtworkView(artwork: controller.artwork, size: 268, cornerRadius: 18)
+            .shadow(color: .black.opacity(shadowOpacity), radius: 28, y: 12)
             .shadow(color: .black.opacity(contactOpacity), radius: 4, y: 2)
             .scaleEffect(isPlaying ? 1.0 : 0.96)
             .animation(.spring(response: 0.36, dampingFraction: 0.82), value: isPlaying)
     }
 
-    private func headerStrip(_ snapshot: SpotifySnapshot) -> some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(snapshot.isPlaying ? spotifyGreen : Color.secondary.opacity(0.45))
-                    .frame(width: 6.5, height: 6.5)
-                Text(snapshot.isPlaying ? "Playing" : "Paused")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text("·")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(.quaternary)
-                Text("Spotify")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.tertiary)
-            }
-
-            Spacer(minLength: 12)
-
-            HStack(spacing: 4) {
-                if snapshot.webURL != nil {
-                    PlayerIconButton(symbol: "link", help: "Copy Spotify Link (⌘C)", action: onCopyLink)
-                }
-                PlayerIconButton(symbol: "pip.enter", help: "Mini Player (P)", action: onPopOut)
-                PlayerIconButton(symbol: "arrow.up.forward.app", help: "Open in Spotify (O)") {
-                    controller.openSpotify()
-                }
-            }
-        }
-    }
-
     private func trackMetadata(_ snapshot: SpotifySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             Text(snapshot.trackName)
-                .font(.system(size: 21, weight: .bold))
-                .tracking(-0.3)
+                .font(.system(size: 24, weight: .bold))
+                .tracking(-0.35)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             if !snapshot.artist.isEmpty {
                 Text(snapshot.artist)
-                    .font(.system(size: 14.5, weight: .medium))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             if !snapshot.album.isEmpty {
                 Text(snapshot.album)
-                    .font(.system(size: 12, weight: .regular))
+                    .font(.system(size: 12.5, weight: .regular))
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
             }
@@ -171,26 +133,37 @@ struct SpotifyPlayerView: View {
     }
 
     private func transportRow(_ snapshot: SpotifySnapshot) -> some View {
-        HStack(spacing: 0) {
-            PlayerToggleButton(
-                symbol: "shuffle",
-                isActive: snapshot.isShuffling,
-                help: snapshot.isShuffling ? "Disable Shuffle (S)" : "Enable Shuffle (S)"
-            ) {
-                _ = controller.toggleShuffle()
+        let fraction = volumeFraction ?? (Double(snapshot.volume) / 100.0)
+        let percent = Int((fraction * 100).rounded())
+
+        return HStack(spacing: 0) {
+            HStack(spacing: 4) {
+                PlayerToggleButton(
+                    symbol: "shuffle",
+                    isActive: snapshot.isShuffling,
+                    help: snapshot.isShuffling ? "Disable Shuffle (S)" : "Enable Shuffle (S)"
+                ) {
+                    _ = controller.toggleShuffle()
+                }
+                PlayerToggleButton(
+                    symbol: "repeat",
+                    isActive: snapshot.isRepeating,
+                    help: snapshot.isRepeating ? "Disable Repeat (R)" : "Enable Repeat (R)"
+                ) {
+                    _ = controller.toggleRepeat()
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer()
-
-            HStack(spacing: 20) {
+            HStack(spacing: 16) {
                 MediaTransportButton(symbol: "backward.fill", help: "Previous Track (⌘←)", size: 38, iconSize: 16) {
                     controller.previousTrack()
                 }
                 MediaTransportButton(
                     symbol: snapshot.isPlaying ? "pause.fill" : "play.fill",
                     help: snapshot.isPlaying ? "Pause (Space)" : "Play (Space)",
-                    size: 46,
-                    iconSize: 18,
+                    size: 50,
+                    iconSize: 19,
                     prominent: true
                 ) {
                     controller.playPause()
@@ -201,23 +174,23 @@ struct SpotifyPlayerView: View {
                 }
             }
 
-            Spacer()
-
-            PlayerToggleButton(
-                symbol: "repeat",
-                isActive: snapshot.isRepeating,
-                help: snapshot.isRepeating ? "Disable Repeat (R)" : "Enable Repeat (R)"
-            ) {
-                _ = controller.toggleRepeat()
+            HStack(spacing: 0) {
+                PlayerIconButton(
+                    symbol: volumeSymbol(for: percent),
+                    help: "Volume (\(percent)%)"
+                ) {
+                    isVolumePopoverOpen.toggle()
+                }
+                .popover(isPresented: $isVolumePopoverOpen, arrowEdge: .top) {
+                    volumePopover(fraction: fraction, percent: percent)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
-    private func volumeBar(_ snapshot: SpotifySnapshot) -> some View {
-        let fraction = volumeFraction ?? (Double(snapshot.volume) / 100.0)
-        let percent = Int((fraction * 100).rounded())
-
-        return HStack(spacing: 10) {
+    private func volumePopover(fraction: Double, percent: Int) -> some View {
+        HStack(spacing: 10) {
             Button {
                 _ = controller.toggleMute()
             } label: {
@@ -232,11 +205,11 @@ struct SpotifyPlayerView: View {
 
             PlayerSlider(
                 fraction: fraction,
-                idleHeight: 3.5,
-                activeHeight: 5,
+                idleHeight: 4,
+                activeHeight: 5.5,
                 thumbSize: 10,
-                idleFillOpacity: 0.50,
-                activeFillOpacity: 0.80,
+                idleFillOpacity: 0.65,
+                activeFillOpacity: 0.90,
                 onChange: { next in
                     volumeFraction = next
                     controller.setVolume(Int((next * 100).rounded()))
@@ -246,13 +219,16 @@ struct SpotifyPlayerView: View {
                     controller.setVolume(Int((next * 100).rounded()))
                 }
             )
+            .frame(width: 128)
 
             Text("\(percent)%")
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
-                .frame(width: 32, alignment: .trailing)
+                .foregroundStyle(.secondary)
+                .frame(width: 36, alignment: .trailing)
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 
     private func volumeSymbol(for percent: Int) -> String {

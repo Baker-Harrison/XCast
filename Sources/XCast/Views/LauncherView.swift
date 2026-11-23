@@ -11,8 +11,10 @@ struct LauncherView: View {
                 EditorContainer(editor: editor)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
-                Divider().opacity(0.45)
-                EditorFooterView(viewModel: viewModel, editor: editor)
+                if editor.showsFooter || editor.isConfirmingDiscard {
+                    Divider().opacity(0.45)
+                    EditorFooterView(viewModel: viewModel, editor: editor)
+                }
             } else {
                 searchBar
                     .transition(.opacity)
