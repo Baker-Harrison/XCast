@@ -218,17 +218,16 @@ private final class FakeSpotifyBridge: SpotifyBridging, Sendable {
         #expect(module.results(for: "unrelated").isEmpty)
     }
 
-    @Test func openingPlayerPresentsHostedEditor() async {
+    @Test func openingPlayerOpensMediaWorkspaceInLauncher() async {
         let context = ModuleContext.sandboxed("media-player")
         let bridge = FakeSpotifyBridge(snapshot: sampleSnapshot())
         let module = MediaModule(context: context, bridge: bridge)
         await module.controller.refresh()
 
         module.openPlayer()
-        #expect(context.detachedHost?.presentedEditors.count == 1)
-        let editor = context.detachedHost?.presentedEditors.first
-        #expect(editor?.title == "Now Playing")
-        #expect(editor?.preferredSize == CGSize(width: 400, height: 474))
-        #expect(editor?.showsFooter == false)
+        #expect(context.detachedHost?.openedWorkspaces == ["media"])
+        #expect(module.workspace()?.title == "Now Playing")
+        #expect(module.livePills().count == 1)
+        #expect(module.livePills().first?.title == "Starlight")
     }
 }

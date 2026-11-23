@@ -31,16 +31,7 @@ final class SpotifyMiniPlayer {
             return
         }
         let frame = defaultFrame()
-        let chrome = NSVisualEffectView(frame: NSRect(origin: .zero, size: frame.size))
-        chrome.material = .hudWindow
-        chrome.blendingMode = .behindWindow
-        chrome.state = .active
-        chrome.wantsLayer = true
-        chrome.layer?.cornerRadius = 15
-        chrome.layer?.cornerCurve = .continuous
-        chrome.layer?.masksToBounds = true
-        chrome.layer?.borderWidth = 1
-        chrome.layer?.borderColor = NSColor.white.withAlphaComponent(0.14).cgColor
+        let chrome = XCastSurfaceView(frame: NSRect(origin: .zero, size: frame.size), cornerRadius: 15)
 
         let root = MiniPlayerContentView(
             controller: controller,

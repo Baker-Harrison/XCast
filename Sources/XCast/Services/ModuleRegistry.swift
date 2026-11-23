@@ -47,6 +47,10 @@ final class ModuleRegistry: ObservableObject {
         modules.filter { enabledIDs.contains($0.id) }
     }
 
+    func module(withID id: String) -> XCastModule? {
+        active.first { $0.id == id }
+    }
+
     func isEnabled(_ module: XCastModule) -> Bool {
         enabledIDs.contains(module.id)
     }
@@ -108,6 +112,14 @@ final class ModuleRegistry: ObservableObject {
 
     func commandItems() -> [ResultItem] {
         commandSections().flatMap(\.items)
+    }
+
+    func livePills() -> [ModuleLivePill] {
+        active.flatMap { $0.livePills() }.sorted { $0.priority > $1.priority }
+    }
+
+    func workspace(for moduleID: String) -> ModuleWorkspace? {
+        module(withID: moduleID)?.workspace()
     }
 
     func highlightSections() -> [(id: String, name: String, items: [ResultItem])] {
@@ -221,6 +233,7 @@ final class ModuleListScreen: LauncherScreen {
     private let live: ModuleLiveList?
     private var refreshTimer: Timer?
     let layout: ResultLayout
+    var moduleID: String? { module.id }
     var showsDetailPane: Bool { layout == .list && hasDetail }
     var initialSelectionID: String? { live?.initialSelection.map { "list:\(title):\($0)" } }
 

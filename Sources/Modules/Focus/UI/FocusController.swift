@@ -108,27 +108,11 @@ final class FocusController: NSObject, NSMenuDelegate, NSWindowDelegate {
     }
 
     func showTimer() {
-        NSApp.activate()
-        let window = mainWindow ?? makeMainWindow()
-        window.makeKeyAndOrderFront(nil)
+        host.openWorkspace(moduleID)
     }
 
     func showStats() {
-        NSApp.activate()
-        if statsWindow == nil {
-            let host = NSHostingController(rootView: StatsView().environmentObject(model))
-            let window = NSWindow(contentViewController: host)
-            window.title = "Weekly Focus Stats"
-            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            window.setContentSize(NSSize(width: 920, height: 520))
-            window.minSize = NSSize(width: 760, height: 470)
-            window.isReleasedWhenClosed = false
-            window.delegate = self
-            window.appearance = model.appearance.nsAppearance
-            window.center()
-            statsWindow = window
-        }
-        statsWindow?.makeKeyAndOrderFront(nil)
+        host.openWorkspace(moduleID)
     }
 
     func makeMainWindow() -> FocusWindow {

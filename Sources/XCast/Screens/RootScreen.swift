@@ -6,7 +6,7 @@ import XCastKit
 @MainActor
 final class RootScreen: LauncherScreen {
     let title = "XCast"
-    let searchPlaceholder = "Search apps and commands…"
+    let searchPlaceholder = "Search apps, windows, commands, files…"
     var onUpdate: (() -> Void)?
 
     private let environment: AppEnvironment
@@ -96,24 +96,56 @@ final class RootScreen: LauncherScreen {
         let suggestions = suggestionIDs.compactMap { byID[$0] }.map(Self.asRow)
         let suggested = Set(suggestions.map(\.id))
 
-        let commands = BuiltInCommands.all(environment: environment)
-            .filter { !suggested.contains($0.id) }
         var sections: [ResultSection] = []
         if let setup = setupItem() {
             sections.append(ResultSection(id: "setup", title: nil, items: [setup]))
         }
-        for highlight in environment.modules.highlightSections() {
-            sections.append(ResultSection(id: "highlight-\(highlight.id)", title: highlight.name, items: highlight.items))
+        if !suggestions.isEmpty {
+            sections.append(ResultSection(id: "suggestions", title: "Frequent", items: suggestions))
         }
-        sections.append(ResultSection(id: "suggestions", title: "Suggestions", items: suggestions))
-        sections.append(ResultSection(id: "commands", title: "Commands", items: commands))
-        for module in environment.modules.commandSections() {
-            let items = module.items.filter { !suggested.contains($0.id) }.map(Self.asRow)
-            if !items.isEmpty {
-                sections.append(ResultSection(id: "module-\(module.id)", title: module.name, items: items))
-            }
+        let quick = curatedQuickActions(excluding: suggested)
+        if !quick.isEmpty {
+            sections.append(ResultSection(id: "quick-actions", title: "Quick Actions", items: quick))
         }
         return sections
+    }
+
+    private func curatedQuickActions(excluding suggested: Set<String>) -> [ResultItem] {
+        let env = environment
+        var items: [ResultItem] = [
+            ResultItem(id: "cmd:search-files", title: "Search Files", subtitle: "Find documents across your Mac",
+                       icon: .symbol("doc.text.magnifyingglass", .blue),
+                       actions: [ItemAction("Search Files", symbol: "arrow.right") { vm in
+                           vm.push(FileSearchScreen(environment: env))
+                       }]),
+            ResultItem(id: "cmd:search-snippets", title: "Snippets", subtitle: "Expand and manage text snippets",
+                       icon: .symbol("text.quote", .purple),
+                       actions: [ItemAction("Open Snippets", symbol: "arrow.right") { vm in
+                           vm.push(SnippetsScreen(environment: env))
+                       }]),
+            ResultItem(id: "cmd:search-quicklinks", title: "Quick Links", subtitle: "Open saved web searches and links",
+                       icon: .symbol("link", .teal),
+                       actions: [ItemAction("Open Quick Links", symbol: "arrow.right") { vm in
+                           vm.push(QuickLinksScreen(environment: env))
+                       }]),
+            ResultItem(id: "cmd:search-emoji", title: "Emoji & Symbols", subtitle: "Browse and paste emoji",
+                       icon: .symbol("face.smiling.inverse", .yellow),
+                       actions: [ItemAction("Open Emoji", symbol: "arrow.right") { vm in
+                           vm.push(EmojiScreen())
+                       }]),
+        ]
+        if let switcher = env.modules.module(withID: "switcher"),
+           let cmd = switcher.commands().first(where: { $0.id == "switch" }) {
+            items.append(ModuleItems.item(cmd, module: switcher))
+        }
+        if let pdfs = env.modules.module(withID: "pdfs"),
+           let cmd = pdfs.commands().first(where: { $0.id == "recent" }) {
+            items.append(ModuleItems.item(cmd, module: pdfs))
+        }
+        items.append(ResultItem(id: "cmd:settings", title: "XCast Settings", subtitle: "Preferences, modules and hotkeys",
+                                icon: .symbol("gearshape.fill", .gray), accessory: "⌘,",
+                                actions: [ItemAction("Open Settings", symbol: "gearshape") { vm in vm.openSettings() }]))
+        return items.filter { !suggested.contains($0.id) }
     }
 
     private static func asRow(_ item: ResultItem) -> ResultItem {
@@ -297,76 +329,3 @@ final class RootScreen: LauncherScreen {
     }
 }
 
-@MainActor
-enum ScriptRunnerFlow {
-    static func start(_ script: ScriptCommand, environment: AppEnvironment, vm: LauncherViewModel) {
-        if !script.arguments.isEmpty {
-            askArguments(script, collected: [], environment: environment, vm: vm)
-        } else if script.needsConfirmation {
-            vm.push(ConfirmScreen(title: script.title, message: "Run “\(script.title)”?", confirmTitle: "Run Script",
-                                  icon: .symbol("terminal.fill", .gray)) { vm in
-                execute(script, arguments: [], environment: environment, vm: vm)
-            })
-        } else {
-            execute(script, arguments: [], environment: environment, vm: vm)
-        }
-    }
-
-    private static func askArguments(_ script: ScriptCommand, collected: [String],
-                                     environment: AppEnvironment, vm: LauncherViewModel) {
-        let index = collected.count
-        guard index < script.arguments.count else {
-            execute(script, arguments: collected, environment: environment, vm: vm)
-            return
-        }
-        let argument = script.arguments[index]
-        let isLast = index == script.arguments.count - 1
-        let screen = ArgumentScreen(title: script.title, placeholder: argument.placeholder,
-                                    icon: .symbol("terminal.fill", .gray),
-                                    actionTitle: isLast ? "Run with" : "Next:",
-                                    allowsEmpty: argument.isOptional) { value, vm in
-            let next = collected + [value]
-            if isLast {
-                execute(script, arguments: next, environment: environment, vm: vm)
-            } else {
-                vm.pop()
-                askArguments(script, collected: next, environment: environment, vm: vm)
-            }
-        }
-        vm.push(screen)
-    }
-
-    private static func execute(_ script: ScriptCommand, arguments: [String],
-                                environment: AppEnvironment, vm: LauncherViewModel) {
-        switch script.mode {
-        case .fullOutput:
-            let output = TextOutputScreen(title: script.title, loading: true)
-            if vm.isAtRoot { vm.push(output) } else { vm.replaceTop(with: output) }
-            environment.scripts.run(script, arguments: arguments) { result in
-                output.finish(with: result.output)
-                if !result.succeeded { vm.showToast(result.failureSummary, style: .failure) }
-            }
-        case .silent:
-            vm.close()
-            environment.scripts.run(script, arguments: arguments) { result in
-                let line = ScriptCommandParser.lastLine(of: result.output)
-                if !result.succeeded {
-                    HUD.show(result.timedOut ? result.failureSummary : (line ?? "Script failed"), symbol: "exclamationmark.triangle.fill")
-                } else if let line {
-                    HUD.show(line)
-                }
-            }
-        case .compact, .inline:
-            if !vm.isAtRoot { vm.popToRoot() }
-            vm.showToast("Running \(script.title)…", style: .info)
-            environment.scripts.run(script, arguments: arguments) { result in
-                let line = result.timedOut ? result.failureSummary : (ScriptCommandParser.lastLine(of: result.output) ?? (result.succeeded ? "Done" : "Failed"))
-                if vm.controller?.isVisible == true {
-                    vm.showToast(line, style: result.succeeded ? .success : .failure)
-                } else {
-                    HUD.show(line, symbol: result.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                }
-            }
-        }
-    }
-}

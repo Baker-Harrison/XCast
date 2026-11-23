@@ -19,6 +19,7 @@ final class LauncherViewModel: ObservableObject {
         }
     }
     @Published var sections: [ResultSection] = []
+    @Published var livePills: [ModuleLivePill] = []
     let selection = SelectionState()
     var selectedID: String? {
         get { selection.id }
@@ -60,9 +61,60 @@ final class LauncherViewModel: ObservableObject {
     var currentScreen: LauncherScreen { stack[stack.count - 1] }
     var isAtRoot: Bool { stack.count == 1 }
     var isEditing: Bool { currentScreen.hostedEditor != nil }
+    var isInWorkspace: Bool { currentScreen.moduleWorkspace != nil }
     var selectedItem: ResultItem? { selectedID.flatMap { itemsByID[$0] } ?? items.first }
     var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
     var previousApp: NSRunningApplication? { controller?.previousApp }
+
+    var dockWorkspaces: [WorkspaceDockItem] {
+        var list: [(id: String, title: String, symbol: String, color: Color)] = [
+            ("clipboard", "Clipboard", "doc.on.clipboard.fill", .orange)
+        ]
+        let order: [(id: String, title: String, symbol: String, color: Color)] = [
+            ("capture", "Captures", "camera.viewfinder", .pink),
+            ("monitor", "Monitor", "gauge.with.dots.needle.67percent", XCastAccent.monitor),
+            ("focus", "Focus", "timer", XCastAccent.focus),
+            ("awake", "Awake", "bolt.fill", XCastAccent.awake),
+            ("windows", "Windows", "rectangle.split.2x2.fill", XCastAccent.windows),
+            ("media", "Media", "music.note", XCastAccent.media),
+        ]
+        for entry in order where environment.modules.module(withID: entry.id) != nil {
+            list.append(entry)
+        }
+        return list.enumerated().map { index, item in
+            WorkspaceDockItem(id: item.id, title: item.title, symbol: item.symbol, color: item.color, shortcutNumber: index + 1)
+        }
+    }
+
+    func openWorkspace(_ id: String) {
+        if currentScreen.moduleID == id && !isAtRoot { return }
+        if !isAtRoot { popToRoot() }
+        switch id {
+        case "clipboard":
+            push(ClipboardScreen(environment: environment))
+        case "snippets":
+            push(SnippetsScreen(environment: environment))
+        case "files":
+            push(FileSearchScreen(environment: environment))
+        case "emoji":
+            push(EmojiScreen())
+        case "quicklinks":
+            push(QuickLinksScreen(environment: environment))
+        default:
+            if let workspace = environment.modules.workspace(for: id) {
+                push(WorkspaceScreen(workspace: workspace, moduleID: id))
+            } else if let module = environment.modules.module(withID: id),
+                      let firstList = module.commands().first(where: {
+                          switch $0.action {
+                          case .list, .grid, .liveList: return true
+                          default: return false
+                          }
+                      }) {
+                let item = ModuleItems.item(firstList, module: module)
+                run(item)
+            }
+        }
+    }
 
     func prepareForShow() {
         Signpost.measure("prepareForShow") { prepareForShowBody() }
@@ -75,6 +127,7 @@ final class LauncherViewModel: ObservableObject {
         environment.appIndex.reloadIfStale()
         environment.clipboard.poll()
         environment.modules.invalidateCommands()
+        livePills = environment.modules.livePills()
         reload(resetSelection: true)
         startLiveUpdates()
     }
@@ -94,6 +147,7 @@ final class LauncherViewModel: ObservableObject {
         syncContentSize()
         setQuerySilently("")
         sections = []
+        livePills = []
         items = []
         itemsByID = [:]
         selectedID = nil
@@ -141,6 +195,7 @@ final class LauncherViewModel: ObservableObject {
         top.onUpdate = nil
         setQuerySilently(savedQueries.popLast() ?? "")
         let restoredSelection = savedSelections.popLast() ?? nil
+        livePills = environment.modules.livePills()
         reload(resetSelection: true)
         if let restoredSelection, items.contains(where: { $0.id == restoredSelection }) {
             selectedID = restoredSelection
@@ -198,8 +253,12 @@ final class LauncherViewModel: ObservableObject {
 
     func startLiveUpdates() {
         liveTimer?.invalidate()
-        liveTimer = MainThread.repeating(every: 2, tolerance: 0.4) { [weak self] in
+        liveTimer = MainThread.repeating(every: 1, tolerance: 0.25) { [weak self] in
             guard let self, !self.isActionPanelOpen else { return }
+            if self.isAtRoot && self.query.isEmpty {
+                self.livePills = self.environment.modules.livePills()
+                return
+            }
             let hasLiveCard = self.items.contains { item in
                 if case .metric = item.style { return true }
                 return item.id.hasPrefix("highlight:")
@@ -210,6 +269,7 @@ final class LauncherViewModel: ObservableObject {
 
     func refresh() {
         environment.modules.invalidateCommands()
+        livePills = environment.modules.livePills()
         reload(resetSelection: false)
     }
 
@@ -264,129 +324,5 @@ final class LauncherViewModel: ObservableObject {
     func performActionPanelSelection() {
         guard let item = selectedItem, actionPanelIndex < item.actions.count else { return }
         perform(item.actions[actionPanelIndex], on: item)
-    }
-
-    func handleKeyDown(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(KeyShortcut.relevantModifiers)
-        let keyCode = Int(event.keyCode)
-        let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
-
-        if let editor = currentScreen.hostedEditor {
-            if keyCode == kVK_Escape { exitEditor(); return true }
-            if keyCode == kVK_ANSI_W && flags == .command { exitEditor(); return true }
-            if editor.isConfirmingDiscard {
-                if (keyCode == kVK_Return || keyCode == kVK_ANSI_KeypadEnter) && flags.isEmpty {
-                    saveAndExitEditor()
-                    return true
-                }
-                if keyCode == kVK_Delete && flags == .command {
-                    discardAndExitEditor()
-                    return true
-                }
-                editor.keepEditing()
-            }
-            return editor.handleKey(event)
-        }
-
-        if !isActionPanelOpen, selectedItem?.filePath != nil || isPreviewOpen {
-            if (keyCode == kVK_Space && flags.isEmpty && query.isEmpty) || (keyCode == kVK_ANSI_Y && flags == .command) {
-                togglePreview()
-                return true
-            }
-            if isPreviewOpen && keyCode == kVK_Escape {
-                closePreview()
-                return true
-            }
-        }
-        if keyCode == kVK_ANSI_C && flags == .command && (controller?.searchFieldHasSelection ?? false) {
-            return false
-        }
-        if keyCode == kVK_Delete && flags == .command && !query.isEmpty {
-            return false
-        }
-
-        if isActionPanelOpen {
-            switch keyCode {
-            case kVK_DownArrow:
-                actionPanelIndex = min(actionPanelIndex + 1, max(0, selectedActions.count - 1)); return true
-            case kVK_UpArrow:
-                actionPanelIndex = max(actionPanelIndex - 1, 0); return true
-            case kVK_Return, kVK_ANSI_KeypadEnter:
-                performActionPanelSelection(); return true
-            case kVK_Escape:
-                closeActionPanel(); return true
-            case kVK_ANSI_K where flags == .command:
-                closeActionPanel(); return true
-            default:
-                break
-            }
-        }
-
-        if case .grid(let columns) = currentScreen.layout, flags.intersection([.command, .control, .option]).isEmpty {
-            switch keyCode {
-            case kVK_LeftArrow: moveSelection(-1); return true
-            case kVK_RightArrow: moveSelection(1); return true
-            case kVK_DownArrow: moveGridRow(1, columns: columns); return true
-            case kVK_UpArrow: moveGridRow(-1, columns: columns); return true
-            default: break
-            }
-        }
-
-        switch keyCode {
-        case kVK_DownArrow:
-            if flags.contains(.option) { moveSelectionToSection(1) } else { moveSelection(1) }
-            return true
-        case kVK_UpArrow:
-            if flags.contains(.option) { moveSelectionToSection(-1) } else { moveSelection(-1) }
-            return true
-        case kVK_Return, kVK_ANSI_KeypadEnter:
-            guard let item = selectedItem else { return true }
-            if flags.isEmpty {
-                run(item, actionIndex: 0)
-            } else if flags == .command {
-                run(item, actionIndex: 1)
-            } else if let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
-                perform(action, on: item)
-            }
-            return true
-        case kVK_Escape:
-            if !query.isEmpty && isAtRoot {
-                query = ""
-            } else if !isAtRoot {
-                pop()
-            } else {
-                close()
-            }
-            return true
-        case kVK_ANSI_K where flags == .command:
-            toggleActionPanel()
-            return true
-        case kVK_ANSI_Comma where flags == .command:
-            openSettings()
-            return true
-        case kVK_ANSI_W where flags == .command:
-            close()
-            return true
-        case kVK_Delete where flags.isEmpty && query.isEmpty && !isAtRoot:
-            pop()
-            return true
-        case kVK_ANSI_LeftBracket where flags == .command:
-            pop()
-            return true
-        default:
-            break
-        }
-
-        if flags == .control {
-            if chars == "n" || chars == "j" { moveSelection(1); return true }
-            if chars == "p" { moveSelection(-1); return true }
-        }
-
-        if !flags.isEmpty, let item = selectedItem,
-        let action = item.actions.first(where: { $0.shortcut?.matches(event) == true }) {
-            perform(action, on: item)
-            return true
-        }
-        return false
     }
 }

@@ -6,6 +6,7 @@ public protocol XCastHosting: AnyObject {
     func openPermissions()
     func showHUD(_ message: String, symbol: String)
     func showLauncher()
+    func openWorkspace(_ moduleID: String)
     func presentEditor(_ editor: HostedEditor)
     func dismissEditor(_ editor: HostedEditor)
     func previousApp() -> NSRunningApplication?
@@ -19,6 +20,7 @@ public protocol XCastHosting: AnyObject {
 public final class DetachedHost: XCastHosting {
     public private(set) var messages: [String] = []
     public private(set) var openedSettings: [String?] = []
+    public private(set) var openedWorkspaces: [String] = []
     public private(set) var requestedPermissions: [Permission] = []
     public private(set) var menuBarStatuses: [String: MenuBarStatus] = [:]
     public private(set) var notifications: [(title: String, body: String)] = []
@@ -31,6 +33,7 @@ public final class DetachedHost: XCastHosting {
     public func openPermissions() { openedSettings.append(nil) }
     public func showHUD(_ message: String, symbol: String) { messages.append(message) }
     public func showLauncher() {}
+    public func openWorkspace(_ moduleID: String) { openedWorkspaces.append(moduleID) }
     public func presentEditor(_ editor: HostedEditor) { presentedEditors.append(editor) }
     public func dismissEditor(_ editor: HostedEditor) { dismissedEditors.append(editor) }
     public func previousApp() -> NSRunningApplication? { NSWorkspace.shared.frontmostApplication }

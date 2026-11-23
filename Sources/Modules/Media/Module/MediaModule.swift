@@ -85,25 +85,65 @@ public final class MediaModule: XCastModule {
         AnyView(MediaSettingsView(controller: controller))
     }
 
+    public func livePills() -> [ModuleLivePill] {
+        guard let snapshot = controller.snapshot, snapshot.hasTrack else { return [] }
+        return [
+            ModuleLivePill(
+                id: "media-now-playing",
+                moduleID: id,
+                title: snapshot.trackName,
+                subtitle: snapshot.artist.isEmpty ? "Spotify" : snapshot.artist,
+                symbol: snapshot.isPlaying ? "waveform" : "music.note",
+                tint: XCastAccent.media,
+                priority: 40,
+                openAction: { [weak self] in
+                    guard let self else { return }
+                    self.context.host.openWorkspace(self.id)
+                },
+                quickAction: { [weak self] in
+                    guard let self else { return nil }
+                    let wasPlaying = self.controller.snapshot?.isPlaying == true
+                    self.controller.playPause()
+                    return wasPlaying ? "Paused" : "Playing"
+                },
+                quickActionSymbol: snapshot.isPlaying ? "pause.fill" : "play.fill",
+                quickActionHelp: snapshot.isPlaying ? "Pause" : "Play"
+            )
+        ]
+    }
+
+    public func workspace() -> ModuleWorkspace? {
+        let controller = self.controller
+        return ModuleWorkspace(
+            id: id,
+            title: "Now Playing",
+            symbol: symbol,
+            tint: XCastAccent.media,
+            subtitle: "Spotify playback, scrubber and volume",
+            footerHints: [
+                HostedEditor.FooterHint(keys: "Space", label: "Play / Pause"),
+                HostedEditor.FooterHint(keys: "⌘← →", label: "Track"),
+                HostedEditor.FooterHint(keys: "S / R", label: "Shuffle / Repeat")
+            ],
+            handleKey: { event in
+                let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+                let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+                if event.keyCode == 49 && flags.isEmpty { controller.playPause(); return true }
+                if event.keyCode == 123 && flags == .command { controller.previousTrack(); return true }
+                if event.keyCode == 124 && flags == .command { controller.nextTrack(); return true }
+                if chars == "s" && flags.isEmpty { _ = controller.toggleShuffle(); return true }
+                if chars == "r" && flags.isEmpty { _ = controller.toggleRepeat(); return true }
+                if chars == "m" && flags.isEmpty { _ = controller.toggleMute(); return true }
+                return false
+            },
+            makeView: { AnyView(MediaWorkspaceView(controller: controller)) }
+        )
+    }
+
     public func openPlayer() {
         miniPlayer.hide()
         controller.refreshNow()
-        if let existing = playerSession, !existing.hosted.isClosed {
-            context.host.presentEditor(existing.hosted)
-            return
-        }
-        let session = SpotifyPlayerSession(
-            controller: controller,
-            host: context.host,
-            openMiniPlayer: { [weak self] in
-                self?.miniPlayer.show()
-            },
-            onClose: { [weak self] in
-                self?.playerSession = nil
-            }
-        )
-        playerSession = session
-        context.host.presentEditor(session.hosted)
+        context.host.openWorkspace(id)
     }
 
     private func closePlayer() {

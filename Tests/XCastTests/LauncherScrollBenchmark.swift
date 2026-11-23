@@ -127,7 +127,8 @@ struct LauncherScrollBenchmark {
                                  modules: [])
         let viewModel = LauncherViewModel(environment: env)
         viewModel.push(screen)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 750, height: 474),
+        let size = LauncherWindowController.size
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: size.width, height: size.height),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
         window.orderFrontRegardless()
@@ -176,7 +177,9 @@ struct LauncherScrollBenchmark {
         let scale = Double(rep.pixelsHigh) / Double(window.contentView!.bounds.height)
         let x = Int(400 * scale)
         var rows: [Int] = []
-        for y in Int(62 * scale)..<Int(472 * scale) {
+        let minY = Int((XCastMetrics.headerHeight + 4) * scale)
+        let maxY = Int((LauncherWindowController.size.height - XCastMetrics.footerHeight - 2) * scale)
+        for y in minY..<maxY {
             guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
             if color.alphaComponent > 0.05 { rows.append(y) }
         }
@@ -205,7 +208,7 @@ struct LauncherScrollBenchmark {
                 Issue.record("no highlighted row at step \(step)")
                 continue
             }
-            #expect(band.lowerBound >= 58 && band.upperBound <= 474, "step \(step) band \(band)")
+            #expect(band.lowerBound >= Double(XCastMetrics.headerHeight) && band.upperBound <= Double(LauncherWindowController.size.height - XCastMetrics.footerHeight), "step \(step) band \(band)")
             #expect(abs((band.upperBound - band.lowerBound) - ListMetrics.standardRowHeight) < 1.5, "step \(step) band \(band)")
         }
         window.orderOut(nil)

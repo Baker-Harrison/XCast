@@ -64,6 +64,20 @@ public final class WindowsModule: XCastModule {
         menu = nil
     }
 
+    public func workspace() -> ModuleWorkspace? {
+        ModuleWorkspace(
+            id: id,
+            title: "Window Snapping",
+            symbol: symbol,
+            tint: XCastAccent.windows,
+            subtitle: "Click any layout to snap the active window",
+            footerHints: [
+                HostedEditor.FooterHint(keys: "⌘,", label: "Shortcuts & Grid")
+            ],
+            makeView: { [self] in AnyView(WindowsWorkspaceView(module: self)) }
+        )
+    }
+
     public func menuItems() -> [NSMenuItem] {
         guard let menu else { return [] }
         return [menu.makeMenuItem()]

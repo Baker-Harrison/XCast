@@ -65,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
 
     func showHUD(_ message: String, symbol: String) { HUD.show(message, symbol: symbol) }
     func showLauncher() { launcher.show() }
+    func openWorkspace(_ moduleID: String) { launcher.openWorkspace(moduleID) }
     func presentEditor(_ editor: HostedEditor) { launcher.present(editor) }
     func dismissEditor(_ editor: HostedEditor) { launcher.dismiss(editor) }
     func previousApp() -> NSRunningApplication? { launcher.previousApp ?? NSWorkspace.shared.frontmostApplication }
@@ -136,10 +137,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         open.image = NSImage(systemSymbolName: "command", accessibilityDescription: nil)
         open.toolTip = combo
         menu.addItem(open)
-        let clipboard = NSMenuItem(title: "Clipboard History", action: #selector(openClipboardHistory), keyEquivalent: "")
-        clipboard.target = self
-        clipboard.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
-        menu.addItem(clipboard)
+        menu.addItem(.separator())
+        let workspaces: [(id: String, title: String, symbol: String)] = [
+            ("clipboard", "Clipboard History", "doc.on.clipboard"),
+            ("capture", "Captures", "camera.viewfinder"),
+            ("monitor", "System Monitor", "gauge.with.dots.needle.67percent"),
+            ("focus", "Focus Timer", "timer"),
+            ("awake", "Keep Awake", "bolt.fill"),
+            ("windows", "Window Snapping", "rectangle.split.2x2.fill"),
+            ("media", "Now Playing", "music.note"),
+        ]
+        for ws in workspaces where ws.id == "clipboard" || environment.modules.module(withID: ws.id) != nil {
+            let item = NSMenuItem(title: ws.title, action: #selector(openWorkspaceFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = ws.id
+            item.image = NSImage(systemSymbolName: ws.symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
         let moduleItems = environment.modules.menuItems()
         if !moduleItems.isEmpty {
             menu.addItem(.separator())
@@ -194,9 +208,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         launcher.show()
     }
 
+    @objc private func openWorkspaceFromMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        launcher.openWorkspace(id)
+    }
+
     @objc private func openClipboardHistory() {
-        launcher.show()
-        launcher.viewModel.push(ClipboardScreen(environment: environment))
+        launcher.openWorkspace("clipboard")
     }
 
     @objc private func openSettingsWindow() {

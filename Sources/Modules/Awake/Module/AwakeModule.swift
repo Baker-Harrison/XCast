@@ -119,6 +119,46 @@ public final class AwakeModule: XCastModule {
         }
     }
 
+    public func livePills() -> [ModuleLivePill] {
+        guard let current = sessions.session else { return [] }
+        let title = current.remaining.map(AwakeFormat.countdown) ?? "Awake"
+        return [
+            ModuleLivePill(
+                id: "awake-active",
+                moduleID: id,
+                title: title,
+                subtitle: current.kind.title,
+                symbol: "bolt.fill",
+                tint: XCastAccent.awake,
+                priority: 60,
+                openAction: { [weak self] in
+                    guard let self else { return }
+                    self.context.host.openWorkspace(self.id)
+                },
+                quickAction: { [weak self] in
+                    self?.endSessionByUser()
+                    return "Your Mac can sleep again"
+                },
+                quickActionSymbol: "xmark",
+                quickActionHelp: "End Keep Awake Session"
+            )
+        ]
+    }
+
+    public func workspace() -> ModuleWorkspace? {
+        ModuleWorkspace(
+            id: id,
+            title: "Keep Awake",
+            symbol: symbol,
+            tint: XCastAccent.awake,
+            subtitle: "Prevent sleep for a duration, while an app runs, or via triggers",
+            footerHints: [
+                HostedEditor.FooterHint(keys: "⌘,", label: "Settings")
+            ],
+            makeView: { [self] in AnyView(AwakeWorkspaceView(awake: self)) }
+        )
+    }
+
     public func menuItems() -> [NSMenuItem] {
         statusMenu.map { [$0.makeEmbeddedMenuItem()] } ?? []
     }

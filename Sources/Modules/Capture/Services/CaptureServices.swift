@@ -65,7 +65,7 @@ final class CaptureServices {
         case .recordVideo: recordingFlow.toggle(gif: false)
         case .recordGIF: recordingFlow.toggle(gif: true)
         case .toggleDesktopIcons: desktopIcons.toggle()
-        case .history: historyWindow.show()
+        case .history: context.host.openWorkspace("capture")
         case .annotateClipboard: coordinator.annotateClipboard()
         case .pinClipboard: coordinator.pinClipboard()
         }

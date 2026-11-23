@@ -68,7 +68,43 @@ public final class MonitorModule: XCastModule {
     }
 
     func showDashboard(expanding kind: ModuleKind? = nil) {
-        presenter?.showDashboard(expanding: kind)
+        context.host.openWorkspace(id)
+    }
+
+    public func livePills() -> [ModuleLivePill] {
+        let kinds = settings.value.enabledModules.filter { $0 != .battery || BatteryReader.hasBattery }
+        let issues = Health.issues(kinds: kinds, services: services)
+        guard let first = issues.first else { return [] }
+        return [
+            ModuleLivePill(
+                id: "monitor-alert-\(first.kind.rawValue)",
+                moduleID: id,
+                title: first.kind.title,
+                subtitle: first.text,
+                symbol: first.status == .bad ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill",
+                tint: first.status.color,
+                priority: 55,
+                openAction: { [weak self] in
+                    guard let self else { return }
+                    self.context.host.openWorkspace(self.id)
+                }
+            )
+        ]
+    }
+
+    public func workspace() -> ModuleWorkspace? {
+        let services = self.services
+        return ModuleWorkspace(
+            id: id,
+            title: "System Monitor",
+            symbol: symbol,
+            tint: XCastAccent.monitor,
+            subtitle: "Live CPU, GPU, memory, disk, network, sensors, battery and weather",
+            footerHints: [
+                HostedEditor.FooterHint(keys: "⌘,", label: "Settings")
+            ],
+            makeView: { AnyView(MonitorWorkspaceView(services: services)) }
+        )
     }
 
     var isStatusItemVisible: Bool { settings.value.statusItem }

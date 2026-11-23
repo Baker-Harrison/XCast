@@ -216,6 +216,54 @@ public final class FocusModule: XCastModule {
         ModuleCommand(id: id, title: title, subtitle: subtitle, icon: .symbol(symbol, color), keywords: keywords, action: .run(run))
     }
 
+    public func livePills() -> [ModuleLivePill] {
+        guard let phase = model.phase else { return [] }
+        model.now = Date()
+        let tint = phase.isBreak ? XCastAccent.breakTint : XCastAccent.focus
+        var subtitle = phase.title
+        if model.isPaused { subtitle += " · Paused" }
+        let quickAction: (@MainActor () -> String?)?
+        if model.controlsEnabled {
+            quickAction = { [weak self] in self?.togglePause() }
+        } else {
+            quickAction = nil
+        }
+        return [
+            ModuleLivePill(
+                id: "focus-active",
+                moduleID: id,
+                title: model.bigTime,
+                subtitle: subtitle,
+                symbol: phase.isBreak ? "cup.and.saucer.fill" : "timer",
+                tint: tint,
+                priority: 80,
+                openAction: { [weak self] in
+                    guard let self else { return }
+                    self.context.host.openWorkspace(self.id)
+                },
+                quickAction: quickAction,
+                quickActionSymbol: model.isPaused ? "play.fill" : "pause.fill",
+                quickActionHelp: model.isPaused ? "Resume Focus Timer" : "Pause Focus Timer"
+            )
+        ]
+    }
+
+    public func workspace() -> ModuleWorkspace? {
+        let model = self.model
+        return ModuleWorkspace(
+            id: id,
+            title: "Focus Timer",
+            symbol: symbol,
+            tint: XCastAccent.focus,
+            subtitle: "Pomodoro sessions, goals, blocking and weekly stats",
+            footerHints: [
+                HostedEditor.FooterHint(keys: "⌘,", label: "Settings")
+            ],
+            onAppear: { model.now = Date() },
+            makeView: { AnyView(FocusWorkspaceView(model: model)) }
+        )
+    }
+
     public func menuItems() -> [NSMenuItem] {
         guard let controller else { return [] }
         return [controller.makeEmbeddedMenuItem()]

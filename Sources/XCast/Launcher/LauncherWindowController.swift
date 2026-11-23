@@ -8,38 +8,9 @@ final class LauncherHostingView<Content: View>: NSHostingView<Content> {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
-final class LauncherChromeView: NSVisualEffectView {
-    static let cornerRadius: CGFloat = 16
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        material = .hudWindow
-        blendingMode = .behindWindow
-        state = .active
-        wantsLayer = true
-        layer?.cornerRadius = Self.cornerRadius
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-        layer?.borderWidth = 1
-        updateBorderColor()
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateBorderColor()
-    }
-
-    private func updateBorderColor() {
-        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.13) : NSColor.black.withAlphaComponent(0.10)).cgColor
-    }
-}
-
 @MainActor
 final class LauncherWindowController: NSObject {
-    static let size = NSSize(width: 740, height: 474)
+    static let size = NSSize(width: XCastMetrics.launcherSize.width, height: XCastMetrics.launcherSize.height)
     static let resizeDuration: TimeInterval = 0.14
     static let teardownDelay: TimeInterval = 15
 
@@ -67,7 +38,7 @@ final class LauncherWindowController: NSObject {
     private func ensureContent() {
         guard !hasInstalledContent else { return }
         hasInstalledContent = true
-        let chrome = LauncherChromeView(frame: NSRect(origin: .zero, size: panel.frame.size))
+        let chrome = XCastSurfaceView(frame: NSRect(origin: .zero, size: panel.frame.size))
         chrome.autoresizingMask = [.width, .height]
 
         let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
@@ -101,7 +72,12 @@ final class LauncherWindowController: NSObject {
         if !wasVisible {
             animateIn()
         }
-        focusSearchField()
+        focusContent()
+    }
+
+    func openWorkspace(_ id: String) {
+        if !isVisible { show() }
+        viewModel.openWorkspace(id)
     }
 
     private func animateIn() {
@@ -180,11 +156,15 @@ final class LauncherWindowController: NSObject {
     }
 
     func focusContent() {
-        guard let editor = viewModel.currentScreen.hostedEditor else {
-            focusSearchField()
+        if let editor = viewModel.currentScreen.hostedEditor {
+            focus(editor, remainingAttempts: 8)
             return
         }
-        focus(editor, remainingAttempts: 8)
+        if viewModel.currentScreen.moduleWorkspace != nil {
+            panel.makeFirstResponder(nil)
+            return
+        }
+        focusSearchField()
     }
 
     private func focus(_ editor: HostedEditor, remainingAttempts: Int) {

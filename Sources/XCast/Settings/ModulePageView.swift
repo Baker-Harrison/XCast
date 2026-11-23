@@ -55,6 +55,7 @@ struct AboutView: View {
                 }
                 VStack(spacing: 6) {
                     shortcut(settings.launcherHotKey.displayString, "Open XCast")
+                    shortcut("⌘1 – ⌘7", "Open workspace")
                     shortcut("↑ ↓", "Navigate")
                     shortcut("↵ / ⌘↵", "Primary / secondary action")
                     shortcut("⌘K", "Actions")
@@ -63,14 +64,7 @@ struct AboutView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: 320)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.primary.opacity(0.04))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-                )
+                .xcastCard(radius: 10)
                 .padding(.top, 8)
             }
             .frame(maxWidth: .infinity)

@@ -328,6 +328,48 @@ public final class CaptureModule: XCastModule {
 
     static func dateText(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
 
+    public func livePills() -> [ModuleLivePill] {
+        let flow = services.recordingFlow
+        guard flow.isRecording else { return [] }
+        let paused = flow.ui.phase == .paused
+        return [
+            ModuleLivePill(
+                id: "capture-recording",
+                moduleID: id,
+                title: flow.elapsedString,
+                subtitle: paused ? "Recording · Paused" : "Recording",
+                symbol: "record.circle.fill",
+                tint: XCastAccent.recording,
+                priority: 100,
+                openAction: { [weak self] in
+                    guard let self else { return }
+                    self.services.context.host.openWorkspace(self.id)
+                },
+                quickAction: {
+                    Task { await flow.stop() }
+                    return "Stopping recording"
+                },
+                quickActionSymbol: "stop.fill",
+                quickActionHelp: "Stop Recording"
+            )
+        ]
+    }
+
+    public func workspace() -> ModuleWorkspace? {
+        let services = self.services
+        return ModuleWorkspace(
+            id: id,
+            title: "Captures",
+            symbol: symbol,
+            tint: color,
+            subtitle: "Screenshots, recordings, OCR and quick capture tools",
+            footerHints: [
+                HostedEditor.FooterHint(keys: "⌘,", label: "Settings")
+            ],
+            makeView: { AnyView(CaptureWorkspaceView(services: services)) }
+        )
+    }
+
     public func menuItems() -> [NSMenuItem] {
         guard let menu else { return [] }
         var items: [NSMenuItem] = []

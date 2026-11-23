@@ -96,8 +96,22 @@ struct AllInOneView: View {
 
 struct AIOButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(configuration.isPressed ? 0.15 : 0.0001)))
-            .onHover { _ in }
+        AIOButtonBody(label: configuration.label, isPressed: configuration.isPressed)
+    }
+}
+
+private struct AIOButtonBody: View {
+    let label: ButtonStyleConfiguration.Label
+    let isPressed: Bool
+    @State private var hovering = false
+
+    var body: some View {
+        label
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(isPressed ? 0.16 : (hovering ? 0.09 : 0.0001)))
+            )
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.1), value: hovering)
     }
 }

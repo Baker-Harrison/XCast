@@ -69,22 +69,22 @@ private struct HUDView: View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(symbol.contains("exclamation") ? Color.orange : Color.white.opacity(0.9))
+                .foregroundStyle(symbol.contains("exclamation") ? Color.orange : Color.primary)
             Text(message)
                 .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .lineLimit(2)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .background(
             Capsule()
-                .fill(Color(white: 0.10, opacity: 0.92))
-                .shadow(color: .black.opacity(0.32), radius: 14, y: 5)
+                .fill(.regularMaterial)
+                .shadow(color: .black.opacity(0.28), radius: 14, y: 5)
         )
         .overlay(
             Capsule()
-                .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.75)
+                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
         )
         .padding(14)
         .fixedSize()

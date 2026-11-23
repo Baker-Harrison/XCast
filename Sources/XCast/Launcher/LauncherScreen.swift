@@ -11,6 +11,9 @@ protocol LauncherScreen: AnyObject {
     var fullText: String? { get }
     var isLoading: Bool { get }
     var hostedEditor: HostedEditor? { get }
+    var moduleWorkspace: ModuleWorkspace? { get }
+    var workspaceView: AnyView? { get }
+    var moduleID: String? { get }
     var closesLauncherOnExit: Bool { get }
     var initialSelectionID: String? { get }
     var onUpdate: (() -> Void)? { get set }
@@ -26,6 +29,9 @@ extension LauncherScreen {
     var fullText: String? { nil }
     var isLoading: Bool { false }
     var hostedEditor: HostedEditor? { nil }
+    var moduleWorkspace: ModuleWorkspace? { nil }
+    var workspaceView: AnyView? { nil }
+    var moduleID: String? { nil }
     var closesLauncherOnExit: Bool { false }
     var initialSelectionID: String? { nil }
     func didAppear() {}
