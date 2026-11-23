@@ -38,8 +38,7 @@ extension MonitorModule {
             return metric("cpu", "CPU Usage", value: "…", caption: "CPU", subtitle: "Measuring…",
                           symbol: ModuleKind.cpu.symbol, keywords: words, expanding: .cpu)
         }
-        let load = c.loadAverage.first.map { String(format: "%.2f", $0) } ?? "—"
-        let subtitle = "Apps \(Fmt.percent(c.user + c.nice)) · System \(Fmt.percent(c.system)) · Load \(load) · Up \(Fmt.duration(c.uptime))"
+        let subtitle = "Apps \(Fmt.percent(c.user + c.nice)) · System \(Fmt.percent(c.system))"
         return metric("cpu", "CPU Usage", value: Fmt.percent(c.total), caption: "CPU", subtitle: subtitle,
                       symbol: ModuleKind.cpu.symbol, keywords: words, copy: Fmt.percent(c.total), expanding: .cpu)
     }
@@ -50,7 +49,7 @@ extension MonitorModule {
             return metric("memory", "Memory Usage", value: "…", caption: "Memory", subtitle: nil,
                           symbol: ModuleKind.memory.symbol, keywords: words, expanding: .memory)
         }
-        let subtitle = "\(Fmt.memory(m.used)) of \(Fmt.memory(m.total)) · Pressure \(m.pressureName) · Swap \(Fmt.memory(m.swapUsed))"
+        let subtitle = "\(Fmt.memory(m.used)) of \(Fmt.memory(m.total)) · \(m.pressureName)"
         return metric("memory", "Memory Usage", value: Fmt.percent(m.usage), caption: "Memory", subtitle: subtitle,
                       symbol: ModuleKind.memory.symbol, keywords: words, copy: Fmt.percent(m.usage), expanding: .memory)
     }
