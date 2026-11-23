@@ -95,6 +95,7 @@ struct PlayerSlider: View {
     let thumbSize: CGFloat
     let idleFillOpacity: Double
     let activeFillOpacity: Double
+    var onDarkSurface: Bool = false
     let onChange: (Double) -> Void
     let onEnd: (Double) -> Void
 
@@ -102,6 +103,7 @@ struct PlayerSlider: View {
     @State private var isDragging = false
 
     private var isActive: Bool { isDragging || isHovered }
+    private var ink: Color { onDarkSurface ? .white : .primary }
 
     var body: some View {
         GeometryReader { geo in
@@ -110,15 +112,15 @@ struct PlayerSlider: View {
             let fillWidth = max(0, min(geo.size.width, geo.size.width * clamped))
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.primary.opacity(0.11))
+                    .fill(ink.opacity(onDarkSurface ? 0.24 : 0.11))
                     .frame(height: trackHeight)
                 Capsule()
-                    .fill(Color.primary.opacity(isActive ? activeFillOpacity : idleFillOpacity))
+                    .fill(ink.opacity(isActive ? activeFillOpacity : idleFillOpacity))
                     .frame(width: fillWidth, height: trackHeight)
                 Circle()
-                    .fill(Color.primary)
+                    .fill(ink)
                     .frame(width: thumbSize, height: thumbSize)
-                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                    .shadow(color: .black.opacity(0.28), radius: 2, y: 1)
                     .offset(x: min(max(fillWidth - thumbSize / 2, 0), max(0, geo.size.width - thumbSize)))
                     .scaleEffect(isActive ? 1.0 : 0.01)
                     .opacity(isActive ? 1.0 : 0.0)
@@ -148,21 +150,26 @@ struct PlayerSlider: View {
 struct PlayerIconButton: View {
     let symbol: String
     let help: String
+    var onDarkSurface: Bool = false
     let action: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
+        let fg: Color = onDarkSurface
+            ? Color.white.opacity(isHovered ? 1.0 : 0.78)
+            : (isHovered ? .primary : .secondary)
+        let bg: Color = (onDarkSurface ? Color.white : Color.primary).opacity(isHovered ? (onDarkSurface ? 0.16 : 0.09) : 0.0)
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(isHovered ? .primary : .secondary)
-                .frame(width: 28, height: 28)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(fg)
+                .frame(width: 30, height: 30)
                 .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(Color.primary.opacity(isHovered ? 0.09 : 0.0))
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(bg)
                 )
-                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .help(help)
@@ -174,25 +181,30 @@ struct PlayerToggleButton: View {
     let symbol: String
     let isActive: Bool
     let help: String
+    var onDarkSurface: Bool = false
     let action: () -> Void
 
     @State private var isHovered = false
 
     var body: some View {
+        let inactiveColor: Color = onDarkSurface
+            ? Color.white.opacity(isHovered ? 1.0 : 0.72)
+            : (isHovered ? .primary : .secondary)
+        let bg: Color = (onDarkSurface ? Color.white : Color.primary).opacity(isHovered ? (onDarkSurface ? 0.15 : 0.08) : 0.0)
         Button(action: action) {
             VStack(spacing: 3) {
                 Image(systemName: symbol)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isActive ? spotifyGreen : (isHovered ? .primary : .secondary))
+                    .foregroundStyle(isActive ? spotifyGreen : inactiveColor)
                 Circle()
                     .fill(spotifyGreen)
                     .frame(width: 3.5, height: 3.5)
                     .opacity(isActive ? 1.0 : 0.0)
             }
-            .frame(width: 32, height: 32)
+            .frame(width: 30, height: 30)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(isHovered ? 0.08 : 0.0))
+                    .fill(bg)
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }

@@ -21,7 +21,7 @@ final class SpotifyPlayerSession {
         hostingView.sizingOptions = []
         hosted = HostedEditor(
             title: "Now Playing",
-            preferredSize: CGSize(width: 740, height: 474),
+            preferredSize: CGSize(width: 400, height: 474),
             contentView: hostingView,
             footerHints: [],
             showsFooter: false,
