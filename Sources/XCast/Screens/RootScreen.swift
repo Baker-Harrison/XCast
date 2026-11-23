@@ -117,11 +117,19 @@ final class RootScreen: LauncherScreen {
     }
 
     private static func asRow(_ item: ResultItem) -> ResultItem {
-        guard case .metric(let value, let caption, _, _) = item.style else { return item }
-        var row = item
-        row.style = .standard
-        row.accessory = "\(caption) \(value)"
-        return row
+        switch item.style {
+        case let .metric(value, caption, _, _):
+            var row = item
+            row.style = .standard
+            row.accessory = "\(caption) \(value)"
+            return row
+        case .card:
+            var row = item
+            row.style = .standard
+            return row
+        case .standard, .calculation:
+            return item
+        }
     }
 
     private func setupItem() -> ResultItem? {

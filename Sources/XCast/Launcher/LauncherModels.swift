@@ -71,6 +71,22 @@ enum ItemStyle: Equatable {
     case standard
     case calculation(expression: String, expressionCaption: String, resultCaption: String)
     case metric(value: String, caption: String, symbol: String, color: Color)
+    case card(id: String, height: CGFloat, view: @MainActor (Bool) -> AnyView)
+
+    static func == (lhs: ItemStyle, rhs: ItemStyle) -> Bool {
+        switch (lhs, rhs) {
+        case (.standard, .standard):
+            return true
+        case let (.calculation(a, b, c), .calculation(d, e, f)):
+            return a == d && b == e && c == f
+        case let (.metric(a, b, c, d), .metric(e, f, g, h)):
+            return a == e && b == f && c == g && d == h
+        case let (.card(a, b, _), .card(c, d, _)):
+            return a == c && b == d
+        default:
+            return false
+        }
+    }
 }
 
 struct ResultItem: Identifiable {

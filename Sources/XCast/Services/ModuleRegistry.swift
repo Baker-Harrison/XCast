@@ -3,6 +3,7 @@ import AwakeKit
 import CaptureKit
 import Combine
 import FocusKit
+import MediaKit
 import MonitorKit
 import SwitcherKit
 import PDFLibraryKit
@@ -24,7 +25,7 @@ final class ModuleRegistry: ObservableObject {
     static func builtInModules(context: ModuleContext) -> [XCastModule] {
         [CaptureModule(context: context), WindowsModule(context: context), SwitcherModule(context: context),
          MonitorModule(context: context), FocusModule(context: context), AwakeModule(context: context),
-         PDFLibraryModule(context: context)]
+         PDFLibraryModule(context: context), MediaModule(context: context)]
     }
 
     init(context: ModuleContext, modules: [XCastModule]? = nil) {
@@ -195,8 +196,13 @@ enum ModuleItems {
                               keywords: command.keywords + [moduleName],
                               detail: Self.detail(of: command),
                               actions: [action] + extras)
-        if case .metric(let value, let caption) = command.presentation.style {
+        switch command.presentation.style {
+        case .row:
+            break
+        case .metric(let value, let caption):
             item.style = .metric(value: value, caption: caption, symbol: command.icon.symbol, color: command.icon.color)
+        case .card(let id, let height, let view):
+            item.style = .card(id: id, height: height, view: view)
         }
         item.badge = command.presentation.badge
         item.section = command.presentation.section

@@ -14,6 +14,7 @@ enum ListMetrics {
         case .standard: return standardRowHeight
         case .calculation: return calculationRowHeight
         case .metric: return metricRowHeight
+        case .card(_, let height, _): return height
         }
     }
 

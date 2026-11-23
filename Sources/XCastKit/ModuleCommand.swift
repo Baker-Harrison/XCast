@@ -90,6 +90,7 @@ public struct CommandPresentation {
     public enum Style {
         case row
         case metric(value: String, caption: String)
+        case card(id: String, height: CGFloat, view: @MainActor (Bool) -> AnyView)
     }
 
     public var style: Style = .row
@@ -139,6 +140,9 @@ public struct ModuleCommand {
     public func actionTitle(_ title: String?) -> ModuleCommand { with { $0.presentation.actionTitle = title } }
     public func metric(value: String, caption: String) -> ModuleCommand {
         with { $0.presentation.style = .metric(value: value, caption: caption) }
+    }
+    public func card(id: String, height: CGFloat, view: @escaping @MainActor (Bool) -> AnyView) -> ModuleCommand {
+        with { $0.presentation.style = .card(id: id, height: height, view: view) }
     }
 
     private func with(_ change: (inout ModuleCommand) -> Void) -> ModuleCommand {

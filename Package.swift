@@ -90,11 +90,16 @@ let package = Package(
             dependencies: ["XCastKit"],
             path: "Sources/Modules/PDFLibrary"
         ),
+        .target(
+            name: "MediaKit",
+            dependencies: ["XCastKit"],
+            path: "Sources/Modules/Media"
+        ),
         .executableTarget(
             name: "XCast",
             dependencies: [
                 "XCastCore", "XCastKit",
-                "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit"
+                "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit", "MediaKit"
             ],
             path: "Sources/XCast"
         ),
@@ -151,6 +156,11 @@ let package = Package(
             name: "FocusKitTests",
             dependencies: ["FocusKit", "XCastKit"],
             path: "Tests/FocusKitTests"
+        ),
+        .testTarget(
+            name: "MediaKitTests",
+            dependencies: ["MediaKit", "XCastKit"],
+            path: "Tests/MediaKitTests"
         )
     ],
     swiftLanguageModes: [.v6]

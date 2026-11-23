@@ -21,10 +21,16 @@ struct ResultRow: View {
     }
 
     var body: some View {
-        content
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityDescription)
-            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        if case .card(_, let height, let build) = item.style, !compact {
+            build(isSelected)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+        } else {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilityDescription)
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        }
     }
 
     @ViewBuilder
