@@ -11,30 +11,24 @@ struct SpotifyArtworkView: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [spotifyGreen.opacity(0.32), spotifyGreen.opacity(0.12)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(Color.primary.opacity(0.08))
             if let image = artwork.currentImage {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
-                    .transition(.opacity.animation(.easeOut(duration: 0.18)))
+                    .transition(.opacity.animation(.easeOut(duration: 0.2)))
             } else {
                 Image(systemName: "music.note")
-                    .font(.system(size: size * 0.38, weight: .semibold))
-                    .foregroundStyle(spotifyGreen)
+                    .font(.system(size: size * 0.34, weight: .medium))
+                    .foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
         )
     }
 }
@@ -42,10 +36,11 @@ struct SpotifyArtworkView: View {
 struct MediaTransportButton: View {
     let symbol: String
     var help: String = ""
-    var size: CGFloat = 30
+    var size: CGFloat = 32
     var iconSize: CGFloat = 13
     var prominent: Bool = false
     var active: Bool = false
+    var onDarkSurface: Bool = false
     let action: () -> Void
 
     @State private var isHovered = false
@@ -61,7 +56,7 @@ struct MediaTransportButton: View {
             }
             .frame(width: size, height: size)
             .contentShape(Circle())
-            .scaleEffect(isHovered ? 1.05 : 1.0)
+            .scaleEffect(isHovered ? 1.06 : 1.0)
             .animation(.easeOut(duration: 0.12), value: isHovered)
         }
         .buttonStyle(.plain)
@@ -71,17 +66,24 @@ struct MediaTransportButton: View {
 
     private var backgroundColor: Color {
         if prominent {
-            return isHovered ? spotifyGreen.opacity(0.92) : spotifyGreen
+            if onDarkSurface {
+                return isHovered ? Color.white : Color.white.opacity(0.92)
+            }
+            return isHovered ? Color.primary : Color.primary.opacity(0.88)
         }
         if active {
-            return spotifyGreen.opacity(isHovered ? 0.28 : 0.2)
+            return (onDarkSurface ? Color.white : Color.primary).opacity(isHovered ? 0.24 : 0.16)
         }
-        return isHovered ? Color.primary.opacity(0.12) : Color.primary.opacity(0.05)
+        return (onDarkSurface ? Color.white : Color.primary).opacity(isHovered ? 0.14 : 0.0)
     }
 
     private var foregroundColor: Color {
-        if prominent { return .black }
-        if active { return spotifyGreen }
-        return .primary
+        if prominent {
+            return onDarkSurface ? .black : Color(nsColor: .windowBackgroundColor)
+        }
+        if active {
+            return onDarkSurface ? .white : .primary
+        }
+        return onDarkSurface ? Color.white.opacity(0.86) : Color.primary.opacity(0.82)
     }
 }

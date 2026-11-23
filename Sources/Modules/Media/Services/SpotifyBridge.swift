@@ -27,20 +27,20 @@ public struct AppleScriptSpotifyBridge: SpotifyBridging {
         guard isSpotifyRunning() else { return nil }
         let script = """
         tell application id "com.spotify.client"
-            set sep to character id 31
-            set st to player state as string
-            if st is "stopped" then return ""
-            set tName to name of current track
-            set tArtist to artist of current track
-            set tAlbum to album of current track
-            set tDur to duration of current track
-            set tPos to player position
-            set tArt to artwork url of current track
-            set tURL to spotify url of current track
-            set tVol to sound volume
-            set tShuf to shuffling
-            set tRep to repeating
-            return st & sep & tName & sep & tArtist & sep & tAlbum & sep & (tDur as string) & sep & (tPos as string) & sep & tArt & sep & tURL & sep & (tVol as string) & sep & (tShuf as string) & sep & (tRep as string)
+            set sep to ASCII character 31
+            set pState to (player state as string)
+            if pState is "stopped" then return ""
+            set tName to (name of current track)
+            set tArtist to (artist of current track)
+            set tAlbum to (album of current track)
+            set tDur to (duration of current track)
+            set tPos to (player position)
+            set tArt to (artwork url of current track)
+            set tURL to (spotify url of current track)
+            set tVol to (sound volume)
+            set tShuf to (shuffling)
+            set tRep to (repeating)
+            return pState & sep & tName & sep & tArtist & sep & tAlbum & sep & (tDur as string) & sep & (tPos as string) & sep & tArt & sep & tURL & sep & (tVol as string) & sep & (tShuf as string) & sep & (tRep as string)
         end tell
         """
         guard let output = await runAppleScript(script) else { return nil }

@@ -160,7 +160,7 @@ private struct MiniPlayerContentView: View {
             ZStack(alignment: .leading) {
                 Rectangle().fill(Color.primary.opacity(0.08))
                 Rectangle()
-                    .fill(spotifyGreen)
+                    .fill(Color.primary.opacity(0.45))
                     .frame(width: max(0, geo.size.width * fraction))
             }
         }

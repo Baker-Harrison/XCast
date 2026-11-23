@@ -55,14 +55,16 @@ struct EditorFooterView: View {
                     Text(viewModel.currentScreen.closesLauncherOnExit ? "Done" : "Back").foregroundStyle(.primary)
                     KeyCap(text: "Esc")
                 }
+                .fixedSize()
             }
             .buttonStyle(.plain)
-            Spacer()
+            Spacer(minLength: 12)
             ForEach(editor.footerHints.indices, id: \.self) { index in
                 HStack(spacing: 6) {
                     Text(editor.footerHints[index].label).foregroundStyle(.secondary)
                     KeyCap(text: editor.footerHints[index].keys)
                 }
+                .fixedSize()
             }
         }
     }

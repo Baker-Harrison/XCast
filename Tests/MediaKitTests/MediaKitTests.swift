@@ -170,11 +170,16 @@ private final class FakeSpotifyBridge: SpotifyBridging, Sendable {
         )
     }
 
-    @Test func highlightsAndMenuBarReflectPlayingTrack() async {
+    @Test func nowPlayingHighlightIsAlwaysAvailableWithoutCommandClutter() async {
         let context = ModuleContext.sandboxed("media-highlights")
-        let bridge = FakeSpotifyBridge(snapshot: sampleSnapshot(state: .playing))
+        let bridge = FakeSpotifyBridge(snapshot: nil)
         let module = MediaModule(context: context, bridge: bridge)
 
+        #expect(module.commands().isEmpty)
+        #expect(module.launcherHighlights().count == 1)
+        #expect(module.launcherHighlights().first?.title == "Now Playing")
+
+        bridge.setSnapshot(sampleSnapshot(state: .playing))
         await module.controller.refresh()
 
         let highlights = module.launcherHighlights()
@@ -202,12 +207,15 @@ private final class FakeSpotifyBridge: SpotifyBridging, Sendable {
         #expect(controller.snapshot?.volume == 65)
     }
 
-    @Test func volumeQueryParserAcceptsValidPhrases() {
-        #expect(MediaModule.parseVolumeQuery("vol 40") == 40)
-        #expect(MediaModule.parseVolumeQuery("spotify volume 85%") == 85)
-        #expect(MediaModule.parseVolumeQuery("volume 0") == 0)
-        #expect(MediaModule.parseVolumeQuery("vol 150") == nil)
-        #expect(MediaModule.parseVolumeQuery("play jazz") == nil)
+    @Test func searchQueryMatchesNowPlayingAndTrack() async {
+        let context = ModuleContext.sandboxed("media-search")
+        let bridge = FakeSpotifyBridge(snapshot: sampleSnapshot())
+        let module = MediaModule(context: context, bridge: bridge)
+        await module.controller.refresh()
+
+        #expect(module.results(for: "spotify").count == 1)
+        #expect(module.results(for: "starlight").count == 1)
+        #expect(module.results(for: "unrelated").isEmpty)
     }
 
     @Test func openingPlayerPresentsHostedEditor() async {
@@ -218,6 +226,6 @@ private final class FakeSpotifyBridge: SpotifyBridging, Sendable {
 
         module.openPlayer()
         #expect(context.detachedHost?.presentedEditors.count == 1)
-        #expect(context.detachedHost?.presentedEditors.first?.title == "Spotify Player")
+        #expect(context.detachedHost?.presentedEditors.first?.title == "Now Playing")
     }
 }
