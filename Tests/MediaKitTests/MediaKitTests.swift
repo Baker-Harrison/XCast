@@ -226,6 +226,9 @@ private final class FakeSpotifyBridge: SpotifyBridging, Sendable {
 
         module.openPlayer()
         #expect(context.detachedHost?.presentedEditors.count == 1)
-        #expect(context.detachedHost?.presentedEditors.first?.title == "Now Playing")
+        let editor = context.detachedHost?.presentedEditors.first
+        #expect(editor?.title == "Now Playing")
+        #expect(editor?.preferredSize == CGSize(width: 740, height: 474))
+        #expect(editor?.footerHints.isEmpty == false)
     }
 }

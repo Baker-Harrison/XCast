@@ -28,7 +28,7 @@ struct SpotifyArtworkView: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
         )
     }
 }
@@ -85,5 +85,119 @@ struct MediaTransportButton: View {
             return onDarkSurface ? .white : .primary
         }
         return onDarkSurface ? Color.white.opacity(0.86) : Color.primary.opacity(0.82)
+    }
+}
+
+struct PlayerSlider: View {
+    let fraction: Double
+    let idleHeight: CGFloat
+    let activeHeight: CGFloat
+    let thumbSize: CGFloat
+    let idleFillOpacity: Double
+    let activeFillOpacity: Double
+    let onChange: (Double) -> Void
+    let onEnd: (Double) -> Void
+
+    @State private var isHovered = false
+    @State private var isDragging = false
+
+    private var isActive: Bool { isDragging || isHovered }
+
+    var body: some View {
+        GeometryReader { geo in
+            let clamped = min(max(fraction, 0), 1)
+            let trackHeight = isActive ? activeHeight : idleHeight
+            let fillWidth = max(0, min(geo.size.width, geo.size.width * clamped))
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.11))
+                    .frame(height: trackHeight)
+                Capsule()
+                    .fill(Color.primary.opacity(isActive ? activeFillOpacity : idleFillOpacity))
+                    .frame(width: fillWidth, height: trackHeight)
+                Circle()
+                    .fill(Color.primary)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
+                    .offset(x: min(max(fillWidth - thumbSize / 2, 0), max(0, geo.size.width - thumbSize)))
+                    .scaleEffect(isActive ? 1.0 : 0.01)
+                    .opacity(isActive ? 1.0 : 0.0)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard geo.size.width > 0 else { return }
+                        isDragging = true
+                        onChange(min(max(value.location.x / geo.size.width, 0), 1))
+                    }
+                    .onEnded { value in
+                        guard geo.size.width > 0 else { return }
+                        isDragging = false
+                        onEnd(min(max(value.location.x / geo.size.width, 0), 1))
+                    }
+            )
+        }
+        .frame(height: 14)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isActive)
+    }
+}
+
+struct PlayerIconButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(isHovered ? .primary : .secondary)
+                .frame(width: 28, height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.primary.opacity(isHovered ? 0.09 : 0.0))
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { isHovered = $0 }
+    }
+}
+
+struct PlayerToggleButton: View {
+    let symbol: String
+    let isActive: Bool
+    let help: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(isActive ? spotifyGreen : (isHovered ? .primary : .secondary))
+                Circle()
+                    .fill(spotifyGreen)
+                    .frame(width: 3.5, height: 3.5)
+                    .opacity(isActive ? 1.0 : 0.0)
+            }
+            .frame(width: 32, height: 32)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? 0.08 : 0.0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { isHovered = $0 }
     }
 }

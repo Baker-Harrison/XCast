@@ -71,6 +71,7 @@ final class LauncherWindowController: NSObject {
         chrome.autoresizingMask = [.width, .height]
 
         let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
+        hosting.sizingOptions = []
         hosting.frame = chrome.bounds
         hosting.autoresizingMask = [.width, .height]
         chrome.addSubview(hosting)
@@ -166,6 +167,7 @@ final class LauncherWindowController: NSObject {
         origin.x = min(max(origin.x, visible.minX), visible.maxX - width)
         origin.y = min(max(origin.y, visible.minY), visible.maxY - height)
         let frame = NSRect(origin: origin.rounded(), size: NSSize(width: width, height: height))
+        panel.lockSize(frame.size)
         guard panel.isVisible, frame != old else {
             panel.setFrame(frame, display: true)
             return

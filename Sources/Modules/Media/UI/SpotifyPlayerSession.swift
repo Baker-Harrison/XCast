@@ -20,14 +20,22 @@ final class SpotifyPlayerSession {
             controller: controller,
             onPopOut: {
                 sessionRef?.popOutToMiniPlayer()
+            },
+            onCopyLink: {
+                sessionRef?.copyTrackLink()
             }
         )
         let hostingView = NSHostingView(rootView: rootView)
+        hostingView.sizingOptions = []
         hosted = HostedEditor(
             title: "Now Playing",
-            preferredSize: CGSize(width: 400, height: 474),
+            preferredSize: CGSize(width: 740, height: 474),
             contentView: hostingView,
-            footerHints: [],
+            footerHints: [
+                .init(keys: "Space", label: "Play / Pause"),
+                .init(keys: "⌘← ⌘→", label: "Track"),
+                .init(keys: "P", label: "Mini Player")
+            ],
             focus: {},
             handleKey: { event in
                 sessionRef?.handleKey(event) ?? false
@@ -44,6 +52,12 @@ final class SpotifyPlayerSession {
     private func popOutToMiniPlayer() {
         openMiniPlayer()
         host.dismissEditor(hosted)
+    }
+
+    private func copyTrackLink() {
+        if let msg = controller.copyTrackLink() {
+            host.showHUD(msg, symbol: "link")
+        }
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
@@ -63,9 +77,7 @@ final class SpotifyPlayerSession {
                 break
             }
             if chars == "c" {
-                if let msg = controller.copyTrackLink() {
-                    host.showHUD(msg, symbol: "link")
-                }
+                copyTrackLink()
                 return true
             }
         }

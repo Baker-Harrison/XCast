@@ -19,6 +19,14 @@ final class LauncherPanel: NSPanel {
         isOpaque = false
         hasShadow = true
         animationBehavior = .none
+        lockSize(contentRect.size)
+    }
+
+    func lockSize(_ size: NSSize) {
+        minSize = size
+        maxSize = size
+        contentMinSize = size
+        contentMaxSize = size
     }
 
     override var canBecomeKey: Bool { true }

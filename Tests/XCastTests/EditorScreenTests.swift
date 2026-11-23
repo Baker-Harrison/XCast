@@ -122,5 +122,10 @@ struct EditorScreenTests {
 
         #expect(controller.viewModel.contentSize == LauncherWindowController.size)
         #expect(controller.panel.frame.size == LauncherWindowController.size)
+        #expect(!controller.panel.styleMask.contains(.resizable))
+        #expect(controller.panel.minSize == LauncherWindowController.size)
+        #expect(controller.panel.maxSize == LauncherWindowController.size)
+        #expect(controller.panel.contentMinSize == LauncherWindowController.size)
+        #expect(controller.panel.contentMaxSize == LauncherWindowController.size)
     }
 }
