@@ -8,10 +8,8 @@ struct WorkspaceFooterBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.06))
-                .frame(height: 1)
-            HStack(spacing: 12) {
+            XCastHairline()
+            HStack(spacing: 14) {
                 if let toast = viewModel.toast {
                     ToastInlineView(toast: toast)
                         .transition(.opacity)
@@ -25,14 +23,14 @@ struct WorkspaceFooterBar: View {
                         Text(workspace.title)
                             .foregroundStyle(.secondary)
                     }
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                 }
                 Spacer(minLength: 12)
                 ForEach(workspace.footerHints.indices, id: \.self) { index in
                     HStack(spacing: 5) {
                         Text(workspace.footerHints[index].label)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.tertiary)
                         KeyCap(text: workspace.footerHints[index].keys)
                     }
                 }
@@ -46,7 +44,7 @@ struct WorkspaceFooterBar: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(height: XCastMetrics.footerHeight)
         }
     }
@@ -69,10 +67,8 @@ struct LauncherFooterBar: View {
         let hasPreview = item?.filePath != nil
 
         VStack(spacing: 0) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.06))
-                .frame(height: 1)
-            HStack(spacing: 10) {
+            XCastHairline()
+            HStack(spacing: 12) {
                 if let toast = viewModel.toast {
                     ToastInlineView(toast: toast)
                         .transition(.opacity)
@@ -88,7 +84,7 @@ struct LauncherFooterBar: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text("Preview")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(.secondary)
                             KeyCap(text: "Space")
                         }
@@ -103,7 +99,7 @@ struct LauncherFooterBar: View {
                         HStack(spacing: 6) {
                             Text(primaryAction.title)
                                 .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.primary.opacity(0.85))
+                                .foregroundStyle(.primary.opacity(0.9))
                             KeyCap(text: "↵")
                         }
                         .contentShape(Rectangle())
@@ -112,9 +108,8 @@ struct LauncherFooterBar: View {
                 }
 
                 if hasActions {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.1))
-                        .frame(width: 1, height: 12)
+                    XCastHairline(.vertical)
+                        .frame(height: 12)
                     Button {
                         viewModel.toggleActionPanel()
                     } label: {
@@ -129,7 +124,7 @@ struct LauncherFooterBar: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .frame(height: XCastMetrics.footerHeight)
         }
         .animation(.easeOut(duration: 0.14), value: viewModel.toast != nil)
@@ -164,7 +159,7 @@ struct LauncherFooterBar: View {
                 }
             }
         }
-        .font(.system(size: 11, weight: .medium))
+        .font(.system(size: 11.5, weight: .medium))
         .lineLimit(1)
     }
 }
@@ -213,11 +208,12 @@ struct ResultListView: View {
                         if let title = section.title {
                             Text(title)
                                 .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.2)
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
-                                .padding(.bottom, 3)
+                                .padding(.bottom, 4)
                                 .frame(height: ListMetrics.headerHeight, alignment: .bottomLeading)
-                                .padding(.horizontal, 10)
+                                .padding(.horizontal, 12)
                         }
                         ForEach(section.items) { item in
                             SelectableRow(selection: viewModel.selection, itemID: item.id) { isSelected in
@@ -244,7 +240,7 @@ struct ResultListView: View {
                     }
                 }
                 .background(RowScrollerAnchor(scroller: scroller))
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 10)
                 .padding(.vertical, ListMetrics.verticalPadding)
             }
             .onReceive(viewModel.selection.$id.dropFirst()) { id in

@@ -32,9 +32,10 @@ struct MetricRow<Details: View>: View {
     @EnvironmentObject private var state: DashboardState
     @State private var hovering = false
     @Environment(\.metricRowLayout) private var layout
+    @Environment(\.colorScheme) private var colorScheme
 
-    private var accentColor: Color {
-        MonitorModule.railColors[kind] ?? Palette.cpuUser
+    private var barColor: Color {
+        status == .ok ? XCastStatus.telemetry : status.color
     }
 
     var body: some View {
@@ -45,47 +46,51 @@ struct MetricRow<Details: View>: View {
     }
 
     private var detail: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 10) {
-                XCastIconBadge(symbol: kind.symbol, color: accentColor, size: 28, monochrome: kind == .disk)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .lastTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
                         Text(title ?? kind.title)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 16, weight: .semibold))
+                            .tracking(-0.2)
+                            .foregroundStyle(.primary)
                         if let badge = statusBadge, !badge.isEmpty {
                             StatusPill(text: badge, status: status)
                         }
                     }
                     if let middle, !middle.isEmpty {
                         Text(middle)
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }
-                Spacer(minLength: 8)
-                HStack(spacing: 5) {
+                Spacer(minLength: 12)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let valueSymbol {
                         Image(systemName: valueSymbol)
-                            .font(.system(size: 14))
+                            .font(.system(size: 18, weight: .medium))
                             .symbolRenderingMode(.multicolor)
                     }
                     Text(value)
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .font(.system(size: 34, weight: .semibold))
+                        .tracking(-0.8)
                         .monospacedDigit()
                         .foregroundStyle(status == .ok ? Color.primary : status.color)
                         .lineLimit(1)
                 }
                 .fixedSize()
             }
+
             if let fraction {
-                UsageBar(fraction: fraction, color: status == .ok ? accentColor : status.color, height: 6)
+                UsageBar(fraction: fraction, color: barColor, height: 4)
             }
-            VStack(alignment: .leading, spacing: 10) {
+
+            VStack(alignment: .leading, spacing: 14) {
                 details()
             }
         }
-        .padding(16)
+        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -99,14 +104,16 @@ struct MetricRow<Details: View>: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: kind.symbol)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13, weight: .medium))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(open ? .primary : .secondary)
                         .frame(width: 18)
                     Text(title ?? kind.title)
-                        .font(.system(size: 13, weight: open ? .medium : .regular))
-                        .frame(width: 92, alignment: .leading)
+                        .font(.system(size: 13, weight: open ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .frame(width: 90, alignment: .leading)
                     if let fraction {
-                        UsageBar(fraction: fraction, color: status == .ok ? accentColor : status.color, height: 6)
+                        UsageBar(fraction: fraction, color: barColor, height: 4)
                     } else {
                         Text(middle ?? "")
                             .font(.system(size: 12))
@@ -116,25 +123,31 @@ struct MetricRow<Details: View>: View {
                     }
                     HStack(spacing: 4) {
                         if let valueSymbol {
-                            Image(systemName: valueSymbol).font(.system(size: 11)).symbolRenderingMode(.multicolor)
+                            Image(systemName: valueSymbol)
+                                .font(.system(size: 11))
+                                .symbolRenderingMode(.multicolor)
                         }
                         Text(value)
-                            .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                            .font(.system(size: 13, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(status == .ok ? Color.primary : status.color)
                             .lineLimit(1)
                     }
                     .fixedSize()
-                    .frame(minWidth: 52, alignment: .trailing)
+                    .frame(minWidth: 54, alignment: .trailing)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 8.5, weight: .bold))
+                        .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(open ? 180 : 0))
                         .opacity(open || hovering ? 1 : 0)
-                        .frame(width: 8)
+                        .frame(width: 10)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 7)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0)))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: XCastMetrics.controlRadius, style: .continuous)
+                        .fill(hovering ? XCastSurface.hoverFill(for: colorScheme) : Color.clear)
+                )
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -142,14 +155,14 @@ struct MetricRow<Details: View>: View {
             .help(open ? "Hide details" : "Show details")
 
             if open {
-                VStack(alignment: .leading, spacing: 8) { details() }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.045)))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5))
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 6)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                VStack(alignment: .leading, spacing: 10) {
+                    XCastHairline()
+                    details()
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -168,12 +181,15 @@ struct StatusPill: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(Capsule().fill(tint.opacity(0.14)))
+        HStack(spacing: 5) {
+            XCastStatusDot(color: tint, size: 5)
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(status == .ok ? .secondary : tint)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2.5)
+        .background(Capsule().fill(tint.opacity(status == .ok ? 0.10 : 0.14)))
     }
 }
 
@@ -196,33 +212,30 @@ struct StatStrip: View {
 
     var body: some View {
         if !items.isEmpty {
-            HStack(spacing: 8) {
-                ForEach(items) { item in
+            HStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    if index > 0 {
+                        XCastHairline(.vertical)
+                            .frame(height: 28)
+                            .padding(.horizontal, 14)
+                    }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.label)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.tertiary)
                             .lineLimit(1)
                         Text(item.value)
-                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                            .font(.system(size: 15, weight: .semibold))
+                            .tracking(-0.2)
                             .monospacedDigit()
                             .foregroundStyle(item.tint ?? Color.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.primary.opacity(0.045))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5)
-                    )
                 }
             }
+            .padding(.vertical, 2)
         }
     }
 }
@@ -243,12 +256,12 @@ struct LegendItem: View {
     let label: String
     let value: String
     var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(label).foregroundStyle(.secondary)
-            Text(value).monospacedDigit().foregroundStyle(.primary.opacity(0.85))
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 5.5, height: 5.5)
+            Text(label).foregroundStyle(.tertiary)
+            Text(value).monospacedDigit().foregroundStyle(.primary.opacity(0.86))
         }
-        .font(.system(size: 11))
+        .font(.system(size: 11, weight: .medium))
         .lineLimit(1)
         .fixedSize()
     }
@@ -273,12 +286,14 @@ struct Row: View {
             Spacer(minLength: 8)
             Text(value)
                 .monospacedDigit()
+                .foregroundStyle(.primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
             if copyable { CopyButton(value: value) }
         }
         .font(.system(size: 12))
+        .padding(.vertical, 1)
     }
 }
 
@@ -308,8 +323,9 @@ struct GroupLabel: View {
     var body: some View {
         Text(text)
             .font(.system(size: 11, weight: .semibold))
+            .tracking(0.2)
             .foregroundStyle(.tertiary)
-            .padding(.top, 4)
+            .padding(.top, 6)
     }
 }
 
@@ -317,12 +333,12 @@ struct ProcessIcon: View {
     let pid: pid_t
     var body: some View {
         if let icon = NSRunningApplication(processIdentifier: pid)?.icon {
-            Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+            Image(nsImage: icon).resizable().interpolation(.high).frame(width: 18, height: 18)
         } else {
             Image(systemName: "app.dashed")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(.tertiary)
-                .frame(width: 16, height: 16)
+                .frame(width: 18, height: 18)
         }
     }
 }
@@ -338,12 +354,16 @@ struct CompactProcesses: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.tertiary)
         } else {
-            VStack(spacing: 4) {
-                ForEach(visible) { row in
-                    HStack(spacing: 8) {
+            VStack(spacing: 0) {
+                ForEach(Array(visible.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 {
+                        XCastHairline()
+                    }
+                    HStack(spacing: 9) {
                         ProcessIcon(pid: row.pid)
                         Text(row.name)
-                            .font(.system(size: 12))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.primary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 8)
@@ -352,7 +372,7 @@ struct CompactProcesses: View {
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 6)
                     .contentShape(Rectangle())
                     .contextMenu {
                         Button("Quit \(row.name)") { kill(row.pid, SIGTERM) }

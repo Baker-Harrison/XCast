@@ -4,8 +4,9 @@ Code is the source of truth. Intent lives in names, types and tests, so a reader
 
 ## Hard rule: code only
 
-The repository holds code, tests, build configuration and this file.
+The repository holds code, tests, build configuration, this file, and `DESIGN.md`.
 
+- Follow `DESIGN.md` for all UI, layout, iconography, material, color, and motion decisions.
 - Write self-explanatory code: name types, functions and values for what they mean, and pin behaviour down with a test.
 - Comments and documentation files are not allowed, in any language or format: no `//`, `/* */` or `#` comments, no doc comments, no READMEs, no `docs/` folder. Delete any you find in code you touch.
 - Required directives are not comments and stay: `// swift-tools-version`, shebang lines.

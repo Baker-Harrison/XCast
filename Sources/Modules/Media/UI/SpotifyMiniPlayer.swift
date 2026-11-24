@@ -31,7 +31,7 @@ final class SpotifyMiniPlayer {
             return
         }
         let frame = defaultFrame()
-        let chrome = XCastSurfaceView(frame: NSRect(origin: .zero, size: frame.size), cornerRadius: 15)
+        let chrome = XCastSurfaceView(frame: NSRect(origin: .zero, size: frame.size), cornerRadius: 18)
 
         let root = MiniPlayerContentView(
             controller: controller,

@@ -15,6 +15,7 @@ struct ResultRow: View {
     let item: ResultItem
     let isSelected: Bool
     var compact = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var accessibilityDescription: String {
         [item.title, item.subtitle, item.accessory].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
@@ -49,8 +50,8 @@ struct ResultRow: View {
     }
 
     private var standardRow: some View {
-        HStack(spacing: 10) {
-            IconView(icon: item.icon, size: 22)
+        HStack(spacing: 12) {
+            IconView(icon: item.icon, size: 24)
             Text(item.title)
                 .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
                 .foregroundStyle(.primary)
@@ -67,15 +68,15 @@ struct ResultRow: View {
                 accessoryView(accessory)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .frame(height: ListMetrics.standardRowHeight)
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.primary.opacity(0.10))
+                RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous)
+                    .fill(XCastSurface.selectionFill(for: colorScheme))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous)
+                            .strokeBorder(XCastSurface.hairline(for: colorScheme), lineWidth: 0.5)
                     )
             }
         }
@@ -84,12 +85,10 @@ struct ResultRow: View {
     @ViewBuilder
     private func accessoryView(_ accessory: String) -> some View {
         if accessory == "Running" {
-            HStack(spacing: 5) {
-                Circle()
-                    .fill(Color.green.opacity(0.85))
-                    .frame(width: 5.5, height: 5.5)
+            HStack(spacing: 6) {
+                XCastStatusDot(color: XCastStatus.nominal, size: 5.5)
                 Text("Running")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.secondary)
             }
         } else {
@@ -108,47 +107,43 @@ struct CalculationCard: View {
     let expressionCaption: String
     let resultCaption: String
     let isSelected: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 0) {
             side(text: expression, caption: expressionCaption, weight: .regular, primary: false)
-            Image(systemName: "arrow.right")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.tertiary)
-                .frame(width: 36)
+            XCastHairline(.vertical)
+                .padding(.vertical, 18)
             side(text: result, caption: resultCaption, weight: .semibold, primary: true)
         }
-        .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .frame(height: 100)
+        .frame(height: 102)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isSelected ? Color.primary.opacity(0.09) : Color.primary.opacity(0.04))
+            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
+                .fill(isSelected ? XCastSurface.selectionFill(for: colorScheme) : XCastSurface.wellFill(for: colorScheme))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isSelected ? Color.primary.opacity(0.16) : Color.primary.opacity(0.07), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
+                .strokeBorder(isSelected ? XCastSurface.subtleBorder(for: colorScheme) : XCastSurface.hairline(for: colorScheme), lineWidth: 0.5)
         )
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
     }
 
     private func side(text: String, caption: String, weight: Font.Weight, primary: Bool) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 5) {
             Text(text)
-                .font(.system(size: 28, weight: weight, design: .rounded))
+                .font(.system(size: 30, weight: weight))
+                .tracking(-0.6)
                 .monospacedDigit()
                 .foregroundStyle(primary ? Color.primary : Color.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.45)
                 .textSelection(.enabled)
             Text(caption)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2.5)
-                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
     }
 }
@@ -161,16 +156,22 @@ struct MetricCard: View {
     let symbol: String
     let color: Color
     let isSelected: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 14) {
-            XCastIconBadge(symbol: symbol, color: color, size: 38)
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
+                .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.primary)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
@@ -178,33 +179,35 @@ struct MetricCard: View {
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                    .font(.system(size: 28, weight: .semibold))
+                    .tracking(-0.6)
                     .monospacedDigit()
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
                 Text(caption)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.tertiary)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
-        .frame(height: 80)
+        .frame(height: 82)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isSelected ? Color.primary.opacity(0.09) : Color.primary.opacity(0.04))
+            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
+                .fill(isSelected ? XCastSurface.selectionFill(for: colorScheme) : XCastSurface.wellFill(for: colorScheme))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isSelected ? color.opacity(0.35) : Color.primary.opacity(0.07), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
+                .strokeBorder(isSelected ? XCastSurface.subtleBorder(for: colorScheme) : XCastSurface.hairline(for: colorScheme), lineWidth: 0.5)
         )
-        .padding(.vertical, 2)
+        .padding(.vertical, 3)
     }
 }
 
 struct IconView: View {
     let icon: ItemIcon
-    var size: CGFloat = 22
+    var size: CGFloat = 24
 
     var body: some View {
         switch icon {
@@ -213,14 +216,18 @@ struct IconView: View {
                 .resizable()
                 .interpolation(.high)
                 .frame(width: size, height: size)
-        case .symbol(let name, let color):
-            XCastIconBadge(symbol: name, color: color, size: size, monochrome: color == .gray || color == .black)
+        case .symbol(let name, _):
+            Image(systemName: name)
+                .font(.system(size: size * 0.62, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(.secondary)
+                .frame(width: size, height: size)
         case .text(let text):
             Text(text)
                 .font(.system(size: size * 0.82))
                 .frame(width: size, height: size)
         case .preview(let path):
-            FilePreviewView(path: path, size: size, cornerRadius: size * 0.2)
+            FilePreviewView(path: path, size: size, cornerRadius: size * 0.22)
                 .frame(width: size, height: size)
         }
     }

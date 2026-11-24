@@ -11,7 +11,7 @@ struct AreaGraph: View {
     var capacity: Int = 90
     var stacked = false
     var showGrid = true
-    var lineWidth: CGFloat = 1.2
+    var lineWidth: CGFloat = 1.4
 
     var body: some View {
         Canvas { ctx, size in
@@ -21,7 +21,7 @@ struct AreaGraph: View {
                     var p = Path()
                     p.move(to: CGPoint(x: 0, y: y))
                     p.addLine(to: CGPoint(x: size.width, y: y))
-                    ctx.stroke(p, with: .color(.primary.opacity(0.07)), lineWidth: 0.5)
+                    ctx.stroke(p, with: .color(.primary.opacity(0.06)), lineWidth: 0.5)
                 }
             }
             let top: Double = {
@@ -52,11 +52,11 @@ struct AreaGraph: View {
                     area.addLine(to: CGPoint(x: pts[i].x, y: size.height - CGFloat(min(baseline[i], top) / top) * size.height))
                 }
                 area.closeSubpath()
-                ctx.fill(area, with: .linearGradient(Gradient(colors: [s.color.opacity(0.55), s.color.opacity(0.15)]),
+                ctx.fill(area, with: .linearGradient(Gradient(colors: [s.color.opacity(0.28), s.color.opacity(0.02)]),
                                                       startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
                 var line = Path()
                 line.addLines(pts)
-                ctx.stroke(line, with: .color(s.color), lineWidth: lineWidth)
+                ctx.stroke(line, with: .color(s.color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                 if stacked { baseline = upper }
             }
         }
@@ -87,12 +87,12 @@ struct MirrorGraph: View {
 struct UsageBar: View {
     var fraction: Double
     var color: Color
-    var height: CGFloat = 6
+    var height: CGFloat = 4
 
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.1))
+                Capsule().fill(Color.primary.opacity(0.09))
                 Capsule().fill(color).frame(width: max(height, g.size.width * CGFloat(min(1, max(0, fraction)))))
                     .opacity(fraction > 0.001 ? 1 : 0)
             }
@@ -103,18 +103,18 @@ struct UsageBar: View {
 
 struct SegmentBar: View {
     var segments: [(Double, Color)]
-    var height: CGFloat = 10
+    var height: CGFloat = 6
 
     var body: some View {
         GeometryReader { g in
-            HStack(spacing: 1) {
+            HStack(spacing: 1.5) {
                 ForEach(Array(segments.enumerated()), id: \.offset) { _, seg in
                     Rectangle().fill(seg.1).frame(width: max(0, g.size.width * CGFloat(seg.0)))
                 }
                 Spacer(minLength: 0)
             }
-            .background(Color.primary.opacity(0.1))
-            .clipShape(RoundedRectangle(cornerRadius: height / 3))
+            .background(Color.primary.opacity(0.09))
+            .clipShape(Capsule())
         }
         .frame(height: height)
     }
@@ -123,7 +123,7 @@ struct SegmentBar: View {
 struct CoreBars: View {
     var values: [Double]
     var kinds: [CoreKind] = []
-    var spacing: CGFloat = 2
+    var spacing: CGFloat = 2.5
     var showLabels = false
 
     var body: some View {
@@ -132,7 +132,7 @@ struct CoreBars: View {
                 VStack(spacing: 2) {
                     GeometryReader { g in
                         ZStack(alignment: .bottom) {
-                            RoundedRectangle(cornerRadius: 1.5).fill(Color.primary.opacity(0.1))
+                            RoundedRectangle(cornerRadius: 1.5).fill(Color.primary.opacity(0.09))
                             RoundedRectangle(cornerRadius: 1.5)
                                 .fill(Palette.load(values[i]))
                                 .frame(height: g.size.height * CGFloat(min(1, values[i])))

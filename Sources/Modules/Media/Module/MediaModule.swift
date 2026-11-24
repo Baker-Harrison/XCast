@@ -213,7 +213,7 @@ public final class MediaModule: XCastModule {
         .accessory(isPlaying ? "Playing" : nil)
         .actionTitle("Open Player")
         .extraActions(extras)
-        .card(id: "spotify-now-playing", height: 76) { [weak self] isSelected in
+        .card(id: "spotify-now-playing", height: 92) { [weak self] isSelected in
             AnyView(NowPlayingCardView(controller: controller, isSelected: isSelected) {
                 self?.openPlayer()
             })

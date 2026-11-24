@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import XCastKit
 
 struct CPUSection: View {
     @EnvironmentObject var store: CPUStore
@@ -173,9 +174,10 @@ struct NetworkSection: View {
             StatStrip(items: stats)
             MirrorGraph(top: GraphSeries(values: store.download.values, color: Palette.netIn),
                         bottom: GraphSeries(values: store.upload.values, color: Palette.netOut), capacity: 90)
-                .frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.04)))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5))
+                .frame(height: 52)
+                .background(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous).fill(Color.primary.opacity(0.04)))
+                .overlay(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .clipShape(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous))
             if let ip = p?.ipv4.first { Row("Local IP", ip, copyable: true) }
             if settings.value.network.fetchPublicIP, let pub = store.publicIP { Row("Public IP", pub, copyable: true) }
             if !store.processes.isEmpty {

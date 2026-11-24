@@ -135,19 +135,17 @@ struct MediaWorkspaceView: View {
 
                     Spacer()
 
-                    Button {
+                    PlayerIconButton(
+                        symbol: "arrow.up.forward.app",
+                        help: "Open in Spotify"
+                    ) {
                         controller.openSpotify()
-                    } label: {
-                        Image(systemName: "arrow.up.forward.app")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 30, height: 30)
-                            .xcastCard(radius: 8)
                     }
-                    .buttonStyle(.plain)
-                    .help("Open in Spotify")
                 }
                 .padding(.top, 18)
+
+                XCastHairline()
+                    .padding(.top, 20)
 
                 HStack(spacing: 10) {
                     Button {
@@ -184,10 +182,7 @@ struct MediaWorkspaceView: View {
                         .foregroundStyle(.tertiary)
                         .frame(width: 34, alignment: .trailing)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .xcastCard(radius: 9)
-                .padding(.top, 18)
+                .padding(.top, 12)
 
                 Spacer(minLength: 0)
             }

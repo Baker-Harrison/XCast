@@ -41,8 +41,9 @@ private func hasComment(_ line: String) -> Bool {
     }
 
     @Test func onlyAgentsMarkdownExists() {
-        let markdown = SourceTree.trackedPaths().filter { $0.hasSuffix(".md") || $0.hasPrefix("docs") }
-        #expect(markdown == ["AGENTS.md"], "documentation files are not allowed: \(markdown)")
+        let markdown = Set(SourceTree.trackedPaths().filter { $0.hasSuffix(".md") || $0.hasPrefix("docs") })
+        let allowed: Set<String> = ["AGENTS.md", "DESIGN.md"]
+        #expect(markdown.isSubset(of: allowed), "documentation files are not allowed: \(markdown.subtracting(allowed).sorted())")
     }
 
     @Test func swiftFileNamesAreUniqueAcrossTargets() {

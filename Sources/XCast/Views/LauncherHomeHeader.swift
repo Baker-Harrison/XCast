@@ -13,15 +13,14 @@ struct LauncherHomeHeader: View {
     @ObservedObject var viewModel: LauncherViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             if !viewModel.livePills.isEmpty {
                 liveStrip
             }
-            workspaceDock
+            workspaceRail
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 10)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     private var liveStrip: some View {
@@ -34,14 +33,15 @@ struct LauncherHomeHeader: View {
                     }
                 }
             }
+            .padding(.horizontal, 2)
+            .padding(.vertical, 1)
         }
     }
 
-    private var workspaceDock: some View {
-        let items = viewModel.dockWorkspaces
-        return HStack(spacing: 6) {
-            ForEach(items) { item in
-                WorkspaceDockButton(item: item) {
+    private var workspaceRail: some View {
+        HStack(spacing: 2) {
+            ForEach(viewModel.dockWorkspaces) { item in
+                WorkspaceRailTab(item: item) {
                     viewModel.openWorkspace(item.id)
                 }
             }
@@ -53,6 +53,7 @@ private struct LivePillChip: View {
     let pill: ModuleLivePill
     let onQuickActionComplete: (String?) -> Void
     @State private var hovering = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 8) {
@@ -60,26 +61,17 @@ private struct LivePillChip: View {
                 pill.openAction()
             } label: {
                 HStack(spacing: 7) {
-                    ZStack {
-                        Circle()
-                            .fill(pill.tint.opacity(0.18))
-                            .frame(width: 24, height: 24)
-                        Image(systemName: pill.symbol)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(pill.tint)
-                    }
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(pill.title)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
+                    XCastStatusDot(color: pill.tint, size: 6.5)
+                    Text(pill.title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    if let subtitle = pill.subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        if let subtitle = pill.subtitle, !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -92,56 +84,55 @@ private struct LivePillChip: View {
                     onQuickActionComplete(message)
                 } label: {
                     Image(systemName: symbol)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(Color.primary.opacity(0.08)))
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(.primary.opacity(0.82))
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(XCastSurface.selectionFill(for: colorScheme)))
                 }
                 .buttonStyle(.plain)
                 .help(pill.quickActionHelp ?? "")
             }
         }
-        .padding(.leading, 8)
-        .padding(.trailing, pill.quickAction == nil ? 11 : 7)
-        .padding(.vertical, 6)
-        .xcastCard(selected: hovering, tint: pill.tint, radius: 10)
+        .padding(.leading, 10)
+        .padding(.trailing, pill.quickAction == nil ? 11 : 5)
+        .padding(.vertical, 5)
+        .xcastGlassCapsule(interactive: true)
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.1), value: hovering)
+        .scaleEffect(hovering ? 1.01 : 1.0)
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
-private struct WorkspaceDockButton: View {
+private struct WorkspaceRailTab: View {
     let item: WorkspaceDockItem
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 5) {
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    XCastIconBadge(symbol: item.symbol, color: item.color, size: 24)
-                    Spacer(minLength: 0)
-                }
-                .overlay(alignment: .topTrailing) {
-                    Text("⌘\(item.shortcutNumber)")
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(.tertiary)
-                        .opacity(hovering ? 1 : 0.7)
-                }
+            HStack(spacing: 5.5) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(hovering ? .primary : .secondary)
                 Text(item.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: hovering ? .medium : .regular))
                     .foregroundStyle(hovering ? .primary : .secondary)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
-            .xcastCard(selected: hovering, radius: 10)
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(
+                RoundedRectangle(cornerRadius: XCastMetrics.controlRadius, style: .continuous)
+                    .fill(hovering ? XCastSurface.hoverFill(for: colorScheme) : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: XCastMetrics.controlRadius, style: .continuous))
         }
         .buttonStyle(.plain)
+        .help("\(item.title) (⌘\(item.shortcutNumber))")
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.1), value: hovering)
+        .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }

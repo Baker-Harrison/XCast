@@ -32,7 +32,11 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if panel.contentViewController == nil {
-            let controller = NSHostingController(rootView: makeContent())
+            let root = Dashboard()
+                .monitorEnvironment(services)
+                .background(DashboardGlassBackdrop())
+                .clipShape(RoundedRectangle(cornerRadius: XCastMetrics.popoverRadius, style: .continuous))
+            let controller = NSHostingController(rootView: AnyView(root))
             controller.sizingOptions = [.standardBounds]
             panel.contentViewController = controller
         }
@@ -70,10 +74,11 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
 
     private func makePanel() -> Panel {
         let panel = Panel(contentRect: NSRect(x: 0, y: 0, width: Dashboard.width, height: 400),
-                          styleMask: [.titled, .closable, .utilityWindow, .fullSizeContentView],
+                          styleMask: [.borderless, .nonactivatingPanel],
                           backing: .buffered, defer: true)
-        panel.title = "System Monitor"
-        panel.titlebarAppearsTransparent = true
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.level = .floating
@@ -109,6 +114,14 @@ final class DashboardPanel: NSObject, NSWindowDelegate {
             services.monitor.releaseDropdownData()
         }
     }
+}
+
+private struct DashboardGlassBackdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> XCastSurfaceView {
+        XCastSurfaceView(frame: .zero, cornerRadius: XCastMetrics.popoverRadius)
+    }
+
+    func updateNSView(_ nsView: XCastSurfaceView, context: Context) {}
 }
 
 @MainActor

@@ -92,6 +92,7 @@ struct ActionPanelView: View {
     let selectedIndex: Int
     var onHover: (Int) -> Void = { _ in }
     let onSelect: (Int) -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -101,17 +102,21 @@ struct ActionPanelView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 10)
                 .padding(.top, 6)
-                .padding(.bottom, 4)
+                .padding(.bottom, 5)
+            XCastHairline()
+                .padding(.horizontal, 6)
+                .padding(.bottom, 3)
             ForEach(Array(item.actions.enumerated()), id: \.element.id) { index, action in
                 let selected = index == selectedIndex
-                HStack(spacing: 9) {
+                HStack(spacing: 10) {
                     Image(systemName: action.symbol)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .symbolRenderingMode(.hierarchical)
                         .frame(width: 16)
-                        .foregroundStyle(action.isDestructive ? Color.red : (selected ? Color.primary : Color.secondary))
+                        .foregroundStyle(action.isDestructive ? XCastStatus.critical : (selected ? Color.primary : Color.secondary))
                     Text(action.title)
                         .font(.system(size: 12.5, weight: selected ? .medium : .regular))
-                        .foregroundStyle(action.isDestructive ? Color.red : Color.primary)
+                        .foregroundStyle(action.isDestructive ? XCastStatus.critical : Color.primary)
                         .lineLimit(1)
                     Spacer(minLength: 12)
                     if let shortcut = shortcutText(index: index, action: action) {
@@ -119,10 +124,10 @@ struct ActionPanelView: View {
                     }
                 }
                 .padding(.horizontal, 10)
-                .frame(height: 30)
+                .frame(height: 32)
                 .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(selected ? Color.primary.opacity(0.11) : Color.clear)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(selected ? XCastSurface.selectionFill(for: colorScheme) : Color.clear)
                 )
                 .contentShape(Rectangle())
                 .onContinuousHover { phase in
@@ -131,17 +136,10 @@ struct ActionPanelView: View {
                 .onTapGesture { onSelect(index) }
             }
         }
-        .padding(6)
-        .frame(width: 280)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.regularMaterial)
-                .shadow(color: .black.opacity(0.32), radius: 22, y: 8)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-        )
+        .padding(7)
+        .frame(width: 284)
+        .xcastGlassSurface(cornerRadius: XCastMetrics.cardRadius)
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.36 : 0.14), radius: 24, y: 10)
     }
 
     private func shortcutText(index: Int, action: ItemAction) -> String? {
