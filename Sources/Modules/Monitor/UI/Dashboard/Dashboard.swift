@@ -9,7 +9,7 @@ private struct HeightKey: PreferenceKey {
 
 struct Dashboard: View {
     @EnvironmentObject var services: MonitorServices
-    static let width: CGFloat = 356
+    static let width: CGFloat = 372
 
     @EnvironmentObject var settings: MonitorConfig
     @State private var contentHeight: CGFloat = 400
@@ -44,34 +44,36 @@ struct Dashboard: View {
 struct DashboardSections: View {
     @EnvironmentObject var services: MonitorServices
     let kinds: [ModuleKind]
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if kinds.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: 10) {
                     Text("Nothing to show yet.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                     Button("Choose What to Show…") { services.openSettings() }
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
+                .padding(.vertical, 28)
             } else {
-                StatusLine(kinds: kinds)
+                DashboardHeader(kinds: kinds)
                     .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 10)
+                    .padding(.top, 16)
+                    .padding(.bottom, 12)
                 XCastHairline()
-                VStack(spacing: 0) {
+                VStack(spacing: 2) {
                     ForEach(kinds) { DashboardSection(kind: $0) }
                 }
                 .padding(.horizontal, 6)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
             }
         }
     }
 }
 
-private struct StatusLine: View {
+private struct DashboardHeader: View {
     @EnvironmentObject var services: MonitorServices
     let kinds: [ModuleKind]
     @EnvironmentObject var cpu: CPUStore
@@ -80,30 +82,43 @@ private struct StatusLine: View {
     @EnvironmentObject var sensors: SensorsStore
     @EnvironmentObject var battery: BatteryStore
     @EnvironmentObject var network: NetworkStore
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let issues = Health.issues(kinds: kinds, services: services)
-        VStack(alignment: .leading, spacing: 6) {
-            if issues.isEmpty {
-                HStack(spacing: 8) {
-                    XCastStatusDot(color: Palette.good, size: 6.5)
-                    Text("All systems normal")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Text("System")
+                    .font(.system(size: 18, weight: .semibold))
+                    .tracking(-0.3)
+                    .foregroundStyle(.primary)
+                if issues.isEmpty {
+                    StatusPill(text: "Normal", status: .ok)
                 }
-            } else {
-                ForEach(issues) { issue in
-                    HStack(spacing: 8) {
-                        XCastStatusDot(color: issue.status.color, size: 6.5)
-                        Text(issue.text)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        withAnimation(.snappy(duration: 0.16, extraBounce: 0)) {
-                            _ = services.dashboard.expanded.insert(issue.kind)
+                Spacer()
+                headerIconButton(symbol: "waveform.path.ecg", help: "Open Activity Monitor") {
+                    services.openActivityMonitor()
+                }
+                headerIconButton(symbol: "gearshape", help: "System Monitor Settings…") {
+                    services.openSettings()
+                }
+            }
+
+            if !issues.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(issues) { issue in
+                        HStack(spacing: 8) {
+                            XCastStatusDot(color: issue.status.color, size: 7)
+                            Text(issue.text)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            withAnimation(.snappy(duration: 0.16, extraBounce: 0)) {
+                                _ = services.dashboard.expanded.insert(issue.kind)
+                            }
                         }
                     }
                 }
@@ -111,39 +126,45 @@ private struct StatusLine: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private func headerIconButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(XCastSurface.control(for: colorScheme)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
 }
 
 private struct DashboardFooter: View {
     @EnvironmentObject var services: MonitorServices
     @EnvironmentObject var state: DashboardState
     @EnvironmentObject var settings: MonitorConfig
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let kinds = Set(settings.value.enabledModules)
         let anyOpen = !state.expanded.isDisjoint(with: kinds)
-        HStack(spacing: 14) {
-            Button(anyOpen ? "Hide Details" : "Show All Details") {
+        HStack {
+            Button {
                 withAnimation(.snappy(duration: 0.16, extraBounce: 0)) {
                     state.expanded = anyOpen ? [] : kinds
                 }
+            } label: {
+                Text(anyOpen ? "Hide Details" : "Show All Details")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
             }
+            .buttonStyle(.plain)
             Spacer()
-            Button { services.openActivityMonitor() } label: {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 12.5, weight: .medium))
-            }
-            .help("Open Activity Monitor")
-            Button { services.openSettings() } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 12.5, weight: .medium))
-            }
-            .help("System Monitor Settings…")
         }
-        .buttonStyle(.borderless)
-        .font(.system(size: 11.5, weight: .medium))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
     }
 }
 
@@ -173,17 +194,29 @@ private struct MonitorGraphFrame: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        AreaGraph(series: series, maxValue: maxValue, capacity: capacity, stacked: stacked, showGrid: layout == .detail)
-            .frame(height: layout == .detail ? 68 : 42)
-            .background(
-                RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous)
-                    .fill(XCastSurface.wellFill(for: colorScheme))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous)
-                    .strokeBorder(XCastSurface.hairline(for: colorScheme), lineWidth: 0.5)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous))
+        let chart = AreaGraph(
+            series: series,
+            maxValue: maxValue,
+            capacity: capacity,
+            stacked: stacked,
+            showGrid: layout == .detail,
+            showLiveDot: true
+        )
+        if layout == .detail {
+            chart
+                .frame(height: 116)
+                .padding(.vertical, 6)
+                .xcastElevated(cornerRadius: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        } else {
+            chart
+                .frame(height: 54)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(XCastSurface.control(for: colorScheme).opacity(0.45))
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
     }
 }
 

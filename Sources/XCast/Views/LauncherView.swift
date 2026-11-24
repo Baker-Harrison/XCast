@@ -26,9 +26,11 @@ struct LauncherView: View {
             } else {
                 searchBar
                     .transition(.opacity)
-                XCastHairline()
                 if viewModel.isAtRoot && viewModel.query.isEmpty {
                     LauncherHomeHeader(viewModel: viewModel)
+                    XCastHairline()
+                        .padding(.horizontal, 16)
+                } else {
                     XCastHairline()
                 }
                 content
@@ -45,8 +47,8 @@ struct LauncherView: View {
                     viewModel.actionPanelIndex = index
                     viewModel.performActionPanelSelection()
                 }
-                .padding(.trailing, 12)
-                .padding(.bottom, 46)
+                .padding(.trailing, 14)
+                .padding(.bottom, 50)
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
             }
         }
@@ -63,31 +65,26 @@ struct LauncherView: View {
     }
 
     private func workspaceHeader(_ workspace: ModuleWorkspace) -> some View {
-        HStack(spacing: 12) {
-            HeaderIconButton(symbol: "chevron.left", help: "Back (Esc)") {
+        HStack(spacing: 14) {
+            HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") {
                 viewModel.pop()
             }
-            Image(systemName: workspace.symbol)
-                .font(.system(size: 15, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(workspace.title)
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .tracking(-0.15)
+                    .font(.system(size: 16, weight: .semibold))
+                    .tracking(-0.25)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 if let subtitle = workspace.subtitle, !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                         .lineLimit(1)
                 }
             }
             Spacer(minLength: 12)
             if let moduleID = viewModel.currentScreen.moduleID {
-                HeaderIconButton(symbol: "gearshape", help: "\(workspace.title) Settings (⌘,)") {
+                HeaderCircleButton(symbol: "gearshape", help: "\(workspace.title) Settings (⌘,)") {
                     viewModel.openSettings(.module(moduleID))
                 }
             }
@@ -97,49 +94,54 @@ struct LauncherView: View {
     }
 
     private var searchBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             if !viewModel.isAtRoot {
-                HeaderIconButton(symbol: "chevron.left", help: "Back (Esc)") {
+                HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") {
                     viewModel.pop()
                 }
-            } else {
+            }
+
+            HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(viewModel.query.isEmpty ? .tertiary : .primary)
-                    .frame(width: 22)
-            }
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundStyle(viewModel.query.isEmpty ? XCastSurface.secondaryInk(for: colorScheme) : Color.primary)
+                    .frame(width: 20)
 
-            SearchField(text: $viewModel.query, placeholder: viewModel.currentScreen.searchPlaceholder)
-                .frame(height: 28)
+                SearchField(text: $viewModel.query, placeholder: viewModel.currentScreen.searchPlaceholder)
+                    .frame(height: 26)
 
-            if viewModel.currentScreen.isLoading {
-                ProgressView()
-                    .controlSize(.small)
-            }
-            if !viewModel.query.isEmpty {
-                Button {
-                    viewModel.query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(.tertiary)
+                if viewModel.currentScreen.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
                 }
-                .buttonStyle(.plain)
-                .help("Clear")
+                if !viewModel.query.isEmpty {
+                    Button {
+                        viewModel.query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 15))
+                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Clear")
+                }
+                if !viewModel.isAtRoot {
+                    Text(viewModel.currentScreen.title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule()
+                                .fill(XCastSurface.control(for: colorScheme))
+                        )
+                }
             }
-            if !viewModel.isAtRoot {
-                Text(viewModel.currentScreen.title)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(
-                        Capsule()
-                            .fill(XCastSurface.hoverFill(for: colorScheme))
-                    )
-            }
+            .padding(.horizontal, 15)
+            .frame(height: 44)
+            .xcastElevated(cornerRadius: 13)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
         .frame(height: XCastMetrics.headerHeight)
     }
 
@@ -154,20 +156,20 @@ struct LauncherView: View {
                     .padding(18)
             }
         } else if viewModel.sections.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 22, weight: .light))
-                    .foregroundStyle(.quaternary)
+                    .font(.system(size: 24, weight: .light))
+                    .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                 Text("No results")
-                    .font(.system(size: 13.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
             }
         } else if case .grid(let columns) = viewModel.currentScreen.layout {
             ResultGridView(viewModel: viewModel, columns: columns)
         } else if viewModel.currentScreen.showsDetailPane {
             HStack(spacing: 0) {
                 ResultListView(viewModel: viewModel)
-                    .frame(width: 286)
+                    .frame(width: 292)
                 XCastHairline(.vertical)
                 SelectedDetailPane(viewModel: viewModel)
             }
@@ -177,7 +179,7 @@ struct LauncherView: View {
     }
 }
 
-private struct HeaderIconButton: View {
+private struct HeaderCircleButton: View {
     let symbol: String
     let help: String
     let action: () -> Void
@@ -187,14 +189,15 @@ private struct HeaderIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(hovering ? .primary : .secondary)
-                .frame(width: 28, height: 28)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(hovering ? XCastSurface.invertedInk(for: colorScheme) : Color.primary)
+                .frame(width: 34, height: 34)
                 .background(
                     Circle()
-                        .fill(hovering ? XCastSurface.selectionFill(for: colorScheme) : XCastSurface.hoverFill(for: colorScheme))
+                        .fill(hovering ? XCastSurface.invertedFill(for: colorScheme) : XCastSurface.control(for: colorScheme))
                 )
                 .contentShape(Circle())
+                .scaleEffect(hovering ? 1.04 : 1.0)
         }
         .buttonStyle(.plain)
         .help(help)

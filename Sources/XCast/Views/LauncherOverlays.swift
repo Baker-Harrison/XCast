@@ -97,25 +97,25 @@ struct ActionPanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(item.title)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                 .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.top, 6)
-                .padding(.bottom, 5)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
             XCastHairline()
-                .padding(.horizontal, 6)
-                .padding(.bottom, 3)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
             ForEach(Array(item.actions.enumerated()), id: \.element.id) { index, action in
                 let selected = index == selectedIndex
-                HStack(spacing: 10) {
+                HStack(spacing: 11) {
                     Image(systemName: action.symbol)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 13, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
-                        .frame(width: 16)
-                        .foregroundStyle(action.isDestructive ? XCastStatus.critical : (selected ? Color.primary : Color.secondary))
+                        .frame(width: 18)
+                        .foregroundStyle(action.isDestructive ? XCastStatus.critical : (selected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme)))
                     Text(action.title)
-                        .font(.system(size: 12.5, weight: selected ? .medium : .regular))
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
                         .foregroundStyle(action.isDestructive ? XCastStatus.critical : Color.primary)
                         .lineLimit(1)
                     Spacer(minLength: 12)
@@ -123,10 +123,10 @@ struct ActionPanelView: View {
                         KeyCap(text: shortcut)
                     }
                 }
-                .padding(.horizontal, 10)
-                .frame(height: 32)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(selected ? XCastSurface.selectionFill(for: colorScheme) : Color.clear)
                 )
                 .contentShape(Rectangle())
@@ -137,9 +137,9 @@ struct ActionPanelView: View {
             }
         }
         .padding(7)
-        .frame(width: 284)
-        .xcastGlassSurface(cornerRadius: XCastMetrics.cardRadius)
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.36 : 0.14), radius: 24, y: 10)
+        .frame(width: 292)
+        .xcastElevated(cornerRadius: XCastMetrics.cardRadius, highlighted: true)
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.44 : 0.16), radius: 28, y: 12)
     }
 
     private func shortcutText(index: Int, action: ItemAction) -> String? {

@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
+import XCastKit
 
-let spotifyGreen = Color(red: 0.11, green: 0.73, blue: 0.33)
+let spotifyGreen = XCastStatus.nominal
 
 struct SpotifyArtworkView: View {
     @ObservedObject var artwork: ArtworkCache
@@ -44,6 +45,7 @@ struct MediaTransportButton: View {
     let action: () -> Void
 
     @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Button(action: action) {
@@ -67,24 +69,27 @@ struct MediaTransportButton: View {
     private var backgroundColor: Color {
         if prominent {
             if onDarkSurface {
-                return isHovered ? Color.white : Color.white.opacity(0.92)
+                return isHovered ? Color.white : Color.white.opacity(0.94)
             }
-            return isHovered ? Color.primary : Color.primary.opacity(0.88)
+            return XCastSurface.invertedFill(for: colorScheme).opacity(isHovered ? 1.0 : 0.94)
         }
         if active {
             return (onDarkSurface ? Color.white : Color.primary).opacity(isHovered ? 0.24 : 0.16)
         }
-        return (onDarkSurface ? Color.white : Color.primary).opacity(isHovered ? 0.14 : 0.0)
+        if onDarkSurface {
+            return Color.white.opacity(isHovered ? 0.16 : 0.0)
+        }
+        return isHovered ? XCastSurface.control(for: colorScheme) : Color.clear
     }
 
     private var foregroundColor: Color {
         if prominent {
-            return onDarkSurface ? .black : Color(nsColor: .windowBackgroundColor)
+            return onDarkSurface ? .black : XCastSurface.invertedInk(for: colorScheme)
         }
         if active {
             return onDarkSurface ? .white : .primary
         }
-        return onDarkSurface ? Color.white.opacity(0.86) : Color.primary.opacity(0.82)
+        return onDarkSurface ? Color.white.opacity(0.90) : Color.primary
     }
 }
 

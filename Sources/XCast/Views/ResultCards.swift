@@ -50,19 +50,21 @@ struct ResultRow: View {
     }
 
     private var standardRow: some View {
-        HStack(spacing: 12) {
-            IconView(icon: item.icon, size: 24)
-            Text(item.title)
-                .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .layoutPriority(1)
-            if let subtitle = item.subtitle, !subtitle.isEmpty, !compact {
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
+        HStack(spacing: 13) {
+            IconView(icon: item.icon, size: 28, isSelected: isSelected)
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(item.title)
+                    .font(.system(size: 14, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
+                if let subtitle = item.subtitle, !subtitle.isEmpty, !compact {
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                        .lineLimit(1)
+                }
             }
+            .layoutPriority(1)
             Spacer(minLength: 10)
             if let accessory = item.accessory, !accessory.isEmpty {
                 accessoryView(accessory)
@@ -86,16 +88,16 @@ struct ResultRow: View {
     private func accessoryView(_ accessory: String) -> some View {
         if accessory == "Running" {
             HStack(spacing: 6) {
-                XCastStatusDot(color: XCastStatus.nominal, size: 5.5)
+                XCastStatusDot(color: XCastStatus.nominal, size: 6)
                 Text("Running")
                     .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
             }
         } else {
             Text(accessory)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                 .lineLimit(1)
         }
     }
@@ -113,35 +115,28 @@ struct CalculationCard: View {
         HStack(spacing: 0) {
             side(text: expression, caption: expressionCaption, weight: .regular, primary: false)
             XCastHairline(.vertical)
-                .padding(.vertical, 18)
+                .padding(.vertical, 20)
             side(text: result, caption: resultCaption, weight: .semibold, primary: true)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 102)
-        .background(
-            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
-                .fill(isSelected ? XCastSurface.selectionFill(for: colorScheme) : XCastSurface.wellFill(for: colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
-                .strokeBorder(isSelected ? XCastSurface.subtleBorder(for: colorScheme) : XCastSurface.hairline(for: colorScheme), lineWidth: 0.5)
-        )
-        .padding(.vertical, 3)
+        .frame(height: 106)
+        .xcastElevated(cornerRadius: XCastMetrics.cardRadius, highlighted: isSelected)
+        .padding(.vertical, 4)
     }
 
     private func side(text: String, caption: String, weight: Font.Weight, primary: Bool) -> some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 6) {
             Text(text)
-                .font(.system(size: 30, weight: weight))
-                .tracking(-0.6)
+                .font(.system(size: 32, weight: weight))
+                .tracking(-0.8)
                 .monospacedDigit()
-                .foregroundStyle(primary ? Color.primary : Color.secondary)
+                .foregroundStyle(primary ? Color.primary : XCastSurface.secondaryInk(for: colorScheme))
                 .lineLimit(1)
                 .minimumScaleFactor(0.45)
                 .textSelection(.enabled)
             Text(caption)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.tertiary)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
         }
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
@@ -160,54 +155,52 @@ struct MetricCard: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.secondary)
-                .frame(width: 28)
+            ZStack {
+                Circle()
+                    .fill(isSelected ? XCastSurface.invertedFill(for: colorScheme) : XCastSurface.control(for: colorScheme))
+                    .frame(width: 38, height: 38)
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(isSelected ? XCastSurface.invertedInk(for: colorScheme) : Color.primary)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.primary)
                 if let subtitle {
                     Text(subtitle)
                         .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                         .lineLimit(2)
                 }
             }
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 28, weight: .semibold))
-                    .tracking(-0.6)
+                    .font(.system(size: 30, weight: .medium))
+                    .tracking(-0.8)
                     .monospacedDigit()
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.55)
                 Text(caption)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
             }
         }
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
-        .frame(height: 82)
-        .background(
-            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
-                .fill(isSelected ? XCastSurface.selectionFill(for: colorScheme) : XCastSurface.wellFill(for: colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: XCastMetrics.cardRadius, style: .continuous)
-                .strokeBorder(isSelected ? XCastSurface.subtleBorder(for: colorScheme) : XCastSurface.hairline(for: colorScheme), lineWidth: 0.5)
-        )
-        .padding(.vertical, 3)
+        .frame(height: 86)
+        .xcastElevated(cornerRadius: XCastMetrics.cardRadius, highlighted: isSelected)
+        .padding(.vertical, 4)
     }
 }
 
 struct IconView: View {
     let icon: ItemIcon
-    var size: CGFloat = 24
+    var size: CGFloat = 28
+    var isSelected: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         switch icon {
@@ -217,17 +210,21 @@ struct IconView: View {
                 .interpolation(.high)
                 .frame(width: size, height: size)
         case .symbol(let name, _):
-            Image(systemName: name)
-                .font(.system(size: size * 0.62, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.secondary)
-                .frame(width: size, height: size)
+            ZStack {
+                Circle()
+                    .fill(isSelected ? XCastSurface.invertedFill(for: colorScheme) : XCastSurface.control(for: colorScheme))
+                Image(systemName: name)
+                    .font(.system(size: size * 0.48, weight: .medium))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(isSelected ? XCastSurface.invertedInk(for: colorScheme) : Color.primary)
+            }
+            .frame(width: size + 4, height: size + 4)
         case .text(let text):
             Text(text)
                 .font(.system(size: size * 0.82))
                 .frame(width: size, height: size)
         case .preview(let path):
-            FilePreviewView(path: path, size: size, cornerRadius: size * 0.22)
+            FilePreviewView(path: path, size: size, cornerRadius: size * 0.24)
                 .frame(width: size, height: size)
         }
     }

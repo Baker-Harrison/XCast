@@ -6,6 +6,7 @@ struct MediaWorkspaceView: View {
     @ObservedObject var controller: SpotifyController
     @State private var scrubFraction: Double?
     @State private var volumeFraction: Double?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -206,11 +207,11 @@ struct MediaWorkspaceView: View {
                 controller.openSpotify()
             } label: {
                 Text("Open Spotify")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 8)
-                    .background(Capsule().fill(XCastAccent.media))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(XCastSurface.invertedInk(for: colorScheme))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(XCastSurface.invertedFill(for: colorScheme)))
             }
             .buttonStyle(.plain)
         }

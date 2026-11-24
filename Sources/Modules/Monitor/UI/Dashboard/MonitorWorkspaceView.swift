@@ -22,7 +22,7 @@ struct MonitorWorkspaceView: View {
             XCastHairline()
             HStack(spacing: 0) {
                 rail(kinds: kinds, active: activeKind)
-                    .frame(width: 218)
+                    .frame(width: 210)
                 XCastHairline(.vertical)
                 MonitorDetail(kind: activeKind)
                     .monitorEnvironment(services)
@@ -45,50 +45,50 @@ struct MonitorWorkspaceView: View {
         let issues = Health.issues(kinds: kinds, services: services)
         return HStack(spacing: 9) {
             if let first = issues.first {
-                XCastStatusDot(color: first.status.color, size: 6.5)
+                XCastStatusDot(color: first.status.color, size: 7)
                 Text(first.text)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 if issues.count > 1 {
                     Text("+\(issues.count - 1) more")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                 }
             } else {
-                XCastStatusDot(color: Palette.good, size: 6.5)
+                XCastStatusDot(color: Palette.good, size: 7)
                 Text("All systems normal")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
             }
             Spacer()
             Button {
                 services.openActivityMonitor()
             } label: {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Image(systemName: "waveform.path.ecg")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11.5, weight: .semibold))
                     Text("Activity Monitor")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 11.5, weight: .semibold))
                 }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
                 .background(
                     Capsule()
-                        .fill(XCastSurface.hoverFill(for: colorScheme))
+                        .fill(XCastSurface.control(for: colorScheme))
                 )
             }
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 9)
+        .frame(height: 46)
     }
 
     private func rail(kinds: [ModuleKind], active: ModuleKind) -> some View {
         let monitor = services.monitor
         return ScrollView {
-            LazyVStack(spacing: 2) {
+            LazyVStack(spacing: 4) {
                 ForEach(kinds) { kind in
                     let entry = railEntry(for: kind, monitor: monitor)
                     let isSelected = kind == active
@@ -98,38 +98,46 @@ struct MonitorWorkspaceView: View {
                             selectedKind = kind
                         }
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 11) {
                             Image(systemName: kind.symbol)
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.system(size: 14.5, weight: .medium))
                                 .symbolRenderingMode(.hierarchical)
-                                .foregroundStyle(isSelected ? .primary : .secondary)
-                                .frame(width: 18)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(kind.title)
-                                    .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
-                                    .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.86))
-                                    .lineLimit(1)
-                                if let sub = entry.subtitle, !sub.isEmpty {
-                                    Text(sub)
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(.tertiary)
-                                        .lineLimit(1)
-                                }
-                            }
+                                .foregroundStyle(isSelected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme))
+                                .frame(width: 20)
+                            Text(kind.title)
+                                .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme))
+                                .lineLimit(1)
                             Spacer(minLength: 6)
                             Text(entry.value)
-                                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                                 .monospacedDigit()
-                                .foregroundStyle(isSelected ? .primary : .secondary)
+                                .foregroundStyle(isSelected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme))
                                 .lineLimit(1)
                         }
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 8)
-                        .background(
-                            RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous)
-                                .fill(isSelected ? XCastSurface.selectionFill(for: colorScheme) : (isHovered ? XCastSurface.hoverFill(for: colorScheme) : Color.clear))
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous))
+                        .padding(.horizontal, 12)
+                        .frame(height: 42)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(XCastSurface.elevated(for: colorScheme))
+                                    .shadow(
+                                        color: .black.opacity(colorScheme == .dark ? 0.22 : 0.05),
+                                        radius: 6,
+                                        y: 2
+                                    )
+                            } else if isHovered {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .fill(XCastSurface.hoverFill(for: colorScheme))
+                            }
+                        }
+                        .overlay {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                    .strokeBorder(XCastSurface.subtleBorder(for: colorScheme), lineWidth: 0.5)
+                            }
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .onHover { hovering in

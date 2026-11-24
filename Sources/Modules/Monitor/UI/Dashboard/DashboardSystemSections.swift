@@ -174,10 +174,10 @@ struct NetworkSection: View {
             StatStrip(items: stats)
             MirrorGraph(top: GraphSeries(values: store.download.values, color: Palette.netIn),
                         bottom: GraphSeries(values: store.upload.values, color: Palette.netOut), capacity: 90)
-                .frame(height: 52)
-                .background(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous).fill(Color.primary.opacity(0.04)))
-                .overlay(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous).strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-                .clipShape(RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous))
+                .frame(height: 88)
+                .padding(.vertical, 4)
+                .xcastElevated(cornerRadius: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             if let ip = p?.ipv4.first { Row("Local IP", ip, copyable: true) }
             if settings.value.network.fetchPublicIP, let pub = store.publicIP { Row("Public IP", pub, copyable: true) }
             if !store.processes.isEmpty {

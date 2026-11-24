@@ -5,6 +5,7 @@ import XCastKit
 struct WorkspaceFooterBar: View {
     @ObservedObject var viewModel: LauncherViewModel
     let workspace: ModuleWorkspace
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,37 +15,37 @@ struct WorkspaceFooterBar: View {
                     ToastInlineView(toast: toast)
                         .transition(.opacity)
                 } else {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Text("XCast")
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                         Image(systemName: "chevron.right")
                             .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(.quaternary)
+                            .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                         Text(workspace.title)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                     }
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                 }
                 Spacer(minLength: 12)
                 ForEach(workspace.footerHints.indices, id: \.self) { index in
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Text(workspace.footerHints[index].label)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.tertiary)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                         KeyCap(text: workspace.footerHints[index].keys)
                     }
                 }
                 Button { viewModel.pop() } label: {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Text("Home")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.primary)
                         KeyCap(text: "Esc")
                     }
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .frame(height: XCastMetrics.footerHeight)
         }
     }
@@ -53,6 +54,7 @@ struct WorkspaceFooterBar: View {
 struct LauncherFooterBar: View {
     @ObservedObject var viewModel: LauncherViewModel
     @ObservedObject private var selection: SelectionState
+    @Environment(\.colorScheme) private var colorScheme
 
     init(viewModel: LauncherViewModel) {
         self.viewModel = viewModel
@@ -82,12 +84,27 @@ struct LauncherFooterBar: View {
                     Button {
                         viewModel.togglePreview()
                     } label: {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 6) {
                             Text("Preview")
                                 .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                             KeyCap(text: "Space")
                         }
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if hasActions {
+                    Button {
+                        viewModel.toggleActionPanel()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("Actions")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                            KeyCap(text: "⌘K")
+                        }
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -98,68 +115,57 @@ struct LauncherFooterBar: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text(primaryAction.title)
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.primary.opacity(0.9))
-                            KeyCap(text: "↵")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(XCastSurface.invertedInk(for: colorScheme))
+                            XCastKeyCap("↵", compact: true, inverted: true)
                         }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if hasActions {
-                    XCastHairline(.vertical)
-                        .frame(height: 12)
-                    Button {
-                        viewModel.toggleActionPanel()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("Actions")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            KeyCap(text: "⌘K")
-                        }
-                        .contentShape(Rectangle())
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(XCastSurface.invertedFill(for: colorScheme))
+                        )
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .frame(height: XCastMetrics.footerHeight)
         }
         .animation(.easeOut(duration: 0.14), value: viewModel.toast != nil)
     }
 
     private var breadcrumb: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             if viewModel.isAtRoot {
                 Text("XCast")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                 if !viewModel.query.isEmpty {
                     Text("·")
-                        .foregroundStyle(.quaternary)
+                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                     Text("\(viewModel.items.count) result\(viewModel.items.count == 1 ? "" : "s")")
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                 }
             } else {
                 Text("XCast")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(.quaternary)
+                    .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                 Text(viewModel.currentScreen.title)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                 if !viewModel.items.isEmpty {
                     Text("·")
-                        .foregroundStyle(.quaternary)
+                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                     Text("\(viewModel.items.count)")
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                 }
             }
         }
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.system(size: 12, weight: .medium))
         .lineLimit(1)
     }
 }
@@ -197,6 +203,7 @@ struct SelectableRow<Content: View>: View {
 struct ResultListView: View {
     @ObservedObject var viewModel: LauncherViewModel
     @State private var scroller = RowScroller()
+    @Environment(\.colorScheme) private var colorScheme
 
     private var compact: Bool { viewModel.currentScreen.showsDetailPane }
 
@@ -207,11 +214,10 @@ struct ResultListView: View {
                     ForEach(viewModel.sections) { section in
                         if let title = section.title {
                             Text(title)
-                                .font(.system(size: 11, weight: .semibold))
-                                .tracking(0.2)
-                                .foregroundStyle(.tertiary)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                                 .lineLimit(1)
-                                .padding(.bottom, 4)
+                                .padding(.bottom, 6)
                                 .frame(height: ListMetrics.headerHeight, alignment: .bottomLeading)
                                 .padding(.horizontal, 12)
                         }
@@ -240,7 +246,7 @@ struct ResultListView: View {
                     }
                 }
                 .background(RowScrollerAnchor(scroller: scroller))
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
                 .padding(.vertical, ListMetrics.verticalPadding)
             }
             .onReceive(viewModel.selection.$id.dropFirst()) { id in

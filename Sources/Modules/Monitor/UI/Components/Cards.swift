@@ -47,50 +47,48 @@ struct MetricRow<Details: View>: View {
 
     private var detail: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .lastTextBaseline, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(title ?? kind.title)
-                            .font(.system(size: 16, weight: .semibold))
-                            .tracking(-0.2)
-                            .foregroundStyle(.primary)
-                        if let badge = statusBadge, !badge.isEmpty {
-                            StatusPill(text: badge, status: status)
-                        }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 9) {
+                    Text(title ?? kind.title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                    if let badge = statusBadge, !badge.isEmpty {
+                        StatusPill(text: badge, status: status)
                     }
+                    Spacer(minLength: 8)
                     if let middle, !middle.isEmpty {
                         Text(middle)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                             .lineLimit(1)
                     }
                 }
-                Spacer(minLength: 12)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let valueSymbol {
                         Image(systemName: valueSymbol)
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: 24, weight: .medium))
                             .symbolRenderingMode(.multicolor)
                     }
                     Text(value)
-                        .font(.system(size: 34, weight: .semibold))
-                        .tracking(-0.8)
+                        .font(.system(size: 46, weight: .medium))
+                        .tracking(-1.4)
                         .monospacedDigit()
                         .foregroundStyle(status == .ok ? Color.primary : status.color)
                         .lineLimit(1)
                 }
-                .fixedSize()
-            }
 
-            if let fraction {
-                UsageBar(fraction: fraction, color: barColor, height: 4)
+                if let fraction {
+                    UsageBar(fraction: fraction, color: barColor, height: 8)
+                        .padding(.top, 6)
+                }
             }
 
             VStack(alignment: .leading, spacing: 14) {
                 details()
             }
         }
-        .padding(20)
+        .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -102,50 +100,50 @@ struct MetricRow<Details: View>: View {
                     state.toggle(kind)
                 }
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 11) {
                     Image(systemName: kind.symbol)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(open ? .primary : .secondary)
-                        .frame(width: 18)
+                        .foregroundStyle(open ? Color.primary : XCastSurface.secondaryInk(for: colorScheme))
+                        .frame(width: 20)
                     Text(title ?? kind.title)
-                        .font(.system(size: 13, weight: open ? .semibold : .regular))
+                        .font(.system(size: 13.5, weight: open ? .semibold : .medium))
                         .foregroundStyle(.primary)
                         .frame(width: 90, alignment: .leading)
                     if let fraction {
-                        UsageBar(fraction: fraction, color: barColor, height: 4)
+                        UsageBar(fraction: fraction, color: barColor, height: 6)
                     } else {
                         Text(middle ?? "")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     HStack(spacing: 4) {
                         if let valueSymbol {
                             Image(systemName: valueSymbol)
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .symbolRenderingMode(.multicolor)
                         }
                         Text(value)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(status == .ok ? Color.primary : status.color)
                             .lineLimit(1)
                     }
                     .fixedSize()
-                    .frame(minWidth: 54, alignment: .trailing)
+                    .frame(minWidth: 56, alignment: .trailing)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                         .rotationEffect(.degrees(open ? 180 : 0))
-                        .opacity(open || hovering ? 1 : 0)
+                        .opacity(open || hovering ? 1 : 0.45)
                         .frame(width: 10)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 9)
+                .padding(.horizontal, 12)
+                .frame(height: 46)
                 .background(
-                    RoundedRectangle(cornerRadius: XCastMetrics.controlRadius, style: .continuous)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
                         .fill(hovering ? XCastSurface.hoverFill(for: colorScheme) : Color.clear)
                 )
                 .contentShape(Rectangle())
@@ -155,13 +153,15 @@ struct MetricRow<Details: View>: View {
             .help(open ? "Hide details" : "Show details")
 
             if open {
-                VStack(alignment: .leading, spacing: 10) {
-                    XCastHairline()
+                VStack(alignment: .leading, spacing: 12) {
                     details()
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 12)
+                .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .xcastElevated(cornerRadius: 14)
+                .padding(.horizontal, 6)
+                .padding(.top, 2)
+                .padding(.bottom, 8)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -171,6 +171,7 @@ struct MetricRow<Details: View>: View {
 struct StatusPill: View {
     let text: String
     let status: RowStatus
+    @Environment(\.colorScheme) private var colorScheme
 
     private var tint: Color {
         switch status {
@@ -182,61 +183,17 @@ struct StatusPill: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            XCastStatusDot(color: tint, size: 5)
+            XCastStatusDot(color: tint, size: 5.5)
             Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(status == .ok ? .secondary : tint)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(status == .ok ? Color.primary : tint)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 2.5)
-        .background(Capsule().fill(tint.opacity(status == .ok ? 0.10 : 0.14)))
-    }
-}
-
-struct StatItem: Identifiable {
-    let id: String
-    let label: String
-    let value: String
-    var tint: Color? = nil
-
-    init(_ label: String, _ value: String, tint: Color? = nil) {
-        self.id = label
-        self.label = label
-        self.value = value
-        self.tint = tint
-    }
-}
-
-struct StatStrip: View {
-    let items: [StatItem]
-
-    var body: some View {
-        if !items.isEmpty {
-            HStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 {
-                        XCastHairline(.vertical)
-                            .frame(height: 28)
-                            .padding(.horizontal, 14)
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.label)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                        Text(item.value)
-                            .font(.system(size: 15, weight: .semibold))
-                            .tracking(-0.2)
-                            .monospacedDigit()
-                            .foregroundStyle(item.tint ?? Color.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding(.vertical, 2)
-        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 3)
+        .background(
+            Capsule()
+                .fill(status == .ok ? XCastSurface.control(for: colorScheme) : tint.opacity(0.16))
+        )
     }
 }
 
@@ -247,139 +204,6 @@ enum RowStatus: Equatable {
         case .ok: return Palette.cpuUser
         case .warn: return Palette.warn
         case .bad: return Palette.bad
-        }
-    }
-}
-
-struct LegendItem: View {
-    let color: Color
-    let label: String
-    let value: String
-    var body: some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 5.5, height: 5.5)
-            Text(label).foregroundStyle(.tertiary)
-            Text(value).monospacedDigit().foregroundStyle(.primary.opacity(0.86))
-        }
-        .font(.system(size: 11, weight: .medium))
-        .lineLimit(1)
-        .fixedSize()
-    }
-}
-
-struct Row: View {
-    let label: String
-    let value: String
-    var copyable = false
-
-    init(_ label: String, _ value: String, copyable: Bool = false) {
-        self.label = label
-        self.value = value
-        self.copyable = copyable
-    }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Text(value)
-                .monospacedDigit()
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
-            if copyable { CopyButton(value: value) }
-        }
-        .font(.system(size: 12))
-        .padding(.vertical, 1)
-    }
-}
-
-struct CopyButton: View {
-    let value: String
-    @State private var copied = false
-
-    var body: some View {
-        Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(value, forType: .string)
-            withAnimation(.easeOut(duration: 0.12)) { copied = true }
-            MainThread.after(1.2) { withAnimation(.easeOut(duration: 0.15)) { copied = false } }
-        } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(copied ? Palette.good : Color.secondary)
-        }
-        .buttonStyle(.plain)
-        .help("Copy \(value)")
-    }
-}
-
-struct GroupLabel: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .tracking(0.2)
-            .foregroundStyle(.tertiary)
-            .padding(.top, 6)
-    }
-}
-
-struct ProcessIcon: View {
-    let pid: pid_t
-    var body: some View {
-        if let icon = NSRunningApplication(processIdentifier: pid)?.icon {
-            Image(nsImage: icon).resizable().interpolation(.high).frame(width: 18, height: 18)
-        } else {
-            Image(systemName: "app.dashed")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
-                .frame(width: 18, height: 18)
-        }
-    }
-}
-
-struct CompactProcesses: View {
-    let rows: [ProcessRow]
-    let metric: (ProcessRow) -> String
-
-    var body: some View {
-        let visible = Array(rows.prefix(5))
-        if visible.isEmpty {
-            Text("No active apps")
-                .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
-        } else {
-            VStack(spacing: 0) {
-                ForEach(Array(visible.enumerated()), id: \.element.id) { index, row in
-                    if index > 0 {
-                        XCastHairline()
-                    }
-                    HStack(spacing: 9) {
-                        ProcessIcon(pid: row.pid)
-                        Text(row.name)
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 8)
-                        Text(metric(row))
-                            .font(.system(size: 12, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                    .contextMenu {
-                        Button("Quit \(row.name)") { kill(row.pid, SIGTERM) }
-                        Button("Force Quit \(row.name)") { kill(row.pid, SIGKILL) }
-                    }
-                }
-            }
         }
     }
 }
