@@ -13,6 +13,7 @@ struct AwakeSystem {
     var pingDrives: ([String]) -> Void
     var fileSize: @Sendable (String) -> UInt64?
     var readings: () -> TriggerReadings
+    var probeAsync: (@Sendable (Set<ConditionType>, Set<String>) async -> TriggerReadingsSnapshot)? = nil
 
     static func live(preferences: PreferenceStore) -> AwakeSystem {
         let closedDisplay = ClosedDisplaySleep(preferences: preferences)
@@ -30,6 +31,11 @@ struct AwakeSystem {
             nudgeCursor: SystemProbe.nudgeCursor,
             pingDrives: DriveAlive.ping,
             fileSize: SystemProbe.fileSize,
-            readings: { ProbeContext() })
+            readings: { ProbeContext() },
+            probeAsync: { needed, bundleIDs in
+                await Task.detached(priority: .utility) {
+                    SystemProbe.probe(needed: needed, runningBundleIDs: bundleIDs)
+                }.value
+            })
     }
 }

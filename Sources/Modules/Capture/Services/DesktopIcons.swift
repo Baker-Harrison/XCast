@@ -7,13 +7,9 @@ final class DesktopIcons {
     private(set) var hidden = false
     private var temporary = false
 
-    init(services: CaptureServices) {
-        self.services = services
-    }
+    init(services: CaptureServices) { self.services = services }
 
-    func toggle() {
-        hidden ? show() : hide()
-    }
+    func toggle() { hidden ? show() : hide() }
 
     func hide() {
         guard windows.isEmpty else { hidden = true; return }
@@ -30,10 +26,14 @@ final class DesktopIcons {
             v.wantsLayer = true
             v.layer?.contentsGravity = .resizeAspectFill
             v.layer?.masksToBounds = true
-            if let u = NSWorkspace.shared.desktopImageURL(for: s) {
-                v.layer?.contents = wallpaper(u, maxPixels: Int(max(s.frame.width, s.frame.height) * s.backingScaleFactor))
-            }
             v.layer?.backgroundColor = (NSWorkspace.shared.desktopImageOptions(for: s)?[.fillColor] as? NSColor ?? .black).cgColor
+            if let u = NSWorkspace.shared.desktopImageURL(for: s) {
+                let maxPx = Int(max(s.frame.width, s.frame.height) * s.backingScaleFactor)
+                Task.detached(priority: .userInitiated) {
+                    let img = Self.wallpaper(u, maxPixels: maxPx)
+                    await MainActor.run { [weak v] in v?.layer?.contents = img }
+                }
+            }
             w.contentView = v
             w.orderFrontRegardless()
             windows.append(w)
@@ -51,7 +51,7 @@ final class DesktopIcons {
         hidden = false
     }
 
-    private func wallpaper(_ url: URL, maxPixels: Int) -> CGImage? {
+    private nonisolated static func wallpaper(_ url: URL, maxPixels: Int) -> CGImage? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(src, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -65,7 +65,7 @@ final class DesktopIcons {
         guard services.config.hideIconsWhileCapturing, !hidden else { return false }
         hide()
         temporary = true
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        try? await Task.sleep(for: .milliseconds(150))
         return true
     }
 

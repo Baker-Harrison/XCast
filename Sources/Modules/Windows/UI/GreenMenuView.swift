@@ -16,17 +16,16 @@ struct PopoverShape: Shape {
 }
 
 struct GreenMenuView: View {
-    let commands: [Command]
-    let axis: Axis
-    let appearance: GreenButtonAppearance
-    let enabled: (Command) -> Bool
-    let pick: (Command) -> Void
+    let commands: [Command], axis: Axis, appearance: GreenButtonAppearance
+    let enabled: (Command) -> Bool, pick: (Command) -> Void
 
     var body: some View {
         Group {
-            switch appearance {
-            case .horizontal: HStack(spacing: 2) { items }.padding(.horizontal, 8).padding(.vertical, 6)
-            default: VStack(alignment: .leading, spacing: 0) { items }.padding(.vertical, 8).padding(.horizontal, 6).frame(width: appearance == .standard ? 170 : nil)
+            if appearance == .horizontal {
+                HStack(spacing: 2) { items }.padding(.horizontal, 8).padding(.vertical, 6)
+            } else {
+                VStack(alignment: .leading, spacing: 0) { items }.padding(.vertical, 8).padding(.horizontal, 6)
+                    .frame(width: appearance == .standard ? 170 : nil)
             }
         }
         .padding(.top, 8)
@@ -63,8 +62,6 @@ struct GreenMenuRow: View {
             .background(RoundedRectangle(cornerRadius: 5).fill(hover && enabled ? Color.white.opacity(0.1) : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(cmd.name)
+        .buttonStyle(.plain).onHover { hover = $0 }.help(cmd.name)
     }
 }

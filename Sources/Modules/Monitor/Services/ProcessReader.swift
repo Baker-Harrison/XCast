@@ -10,7 +10,7 @@ struct ProcessRow: Identifiable, Equatable, Sendable {
     var id: pid_t { pid }
 }
 
-final class ProcessReader {
+actor ProcessReader {
     private var previousTimes: [pid_t: UInt64] = [:]
     private var previousStamp: UInt64 = 0
     private var names: [pid_t: String] = [:]
@@ -22,10 +22,10 @@ final class ProcessReader {
         ticksToNanos = tb.denom == 0 ? 1 : Double(tb.numer) / Double(tb.denom)
     }
 
-    func sample() -> [ProcessRow] {
+    func sample() async -> [ProcessRow] {
         if previousStamp == 0 {
             _ = measure()
-            usleep(250_000)
+            try? await Task.sleep(for: .milliseconds(250))
         }
         return measure()
     }
@@ -76,8 +76,7 @@ final class ProcessReader {
         if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 {
             let path = String(nulTerminated: buf)
             if let range = path.range(of: ".app/Contents/MacOS/") {
-                let bundle = path[..<range.lowerBound]
-                let appName = (String(bundle) as NSString).lastPathComponent
+                let appName = (String(path[..<range.lowerBound]) as NSString).lastPathComponent
                 let exe = (path as NSString).lastPathComponent
                 name = exe == appName ? appName : exe
             } else {

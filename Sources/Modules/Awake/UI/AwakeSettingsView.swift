@@ -8,7 +8,7 @@ struct AwakeSettingsView: View {
     var body: some View {
         SettingsTabs([
             SettingsPane("General") { GeneralTab() },
-            SettingsPane("Sessions") { SessionsTab() },
+            SettingsPane("Sessions") { SessionsTab(awake: awake) },
             SettingsPane("Triggers") { TriggersTab(awake: awake) },
             SettingsPane("Drive Alive") { DriveAliveTab() },
             SettingsPane("Stats") { StatsTab() },
@@ -23,14 +23,10 @@ struct GeneralTab: View {
 
     var body: some View {
         Form {
-            Section("Startup") {
-                Toggle("Start session on launch", isOn: $settings.value.startSessionAtLaunch)
-            }
+            Section("Startup") { Toggle("Start session on launch", isOn: $settings.value.startSessionAtLaunch) }
             Section("Menu Bar") {
                 Picker("Session icon", selection: $settings.value.iconStyle) {
-                    ForEach(IconStyle.allCases) { style in
-                        Label(style.label, systemImage: style.activeSymbol).tag(style)
-                    }
+                    ForEach(IconStyle.allCases) { Label($0.label, systemImage: $0.activeSymbol).tag($0) }
                 }
                 Toggle("Show remaining time", isOn: $settings.value.showRemainingTime)
                 Toggle("Toggle shortcut (\(AwakeModule.hotKeyCombo.displayString))", isOn: $settings.value.hotkeyEnabled)
@@ -43,15 +39,14 @@ struct GeneralTab: View {
                     ForEach([1, 5, 10, 15, 30], id: \.self) { Text("\($0) min before").tag($0) }
                 }
             }
-            Section("Sleep") {
-                Toggle("End session when the Mac is put to sleep manually", isOn: $settings.value.endSessionOnSleep)
-            }
+            Section("Sleep") { Toggle("End session when the Mac is put to sleep manually", isOn: $settings.value.endSessionOnSleep) }
         }
         .formStyle(.grouped)
     }
 }
 
 struct SessionsTab: View {
+    let awake: AwakeModule
     @EnvironmentObject var settings: SettingsStore<AwakePreferences>
     @EnvironmentObject var sessions: SessionManager
 
@@ -60,22 +55,17 @@ struct SessionsTab: View {
             Section("Default Session") {
                 Picker("Default duration", selection: $settings.value.defaultDurationMinutes) {
                     Text("Indefinitely").tag(0)
-                    ForEach([5, 15, 30, 60, 120, 180, 240, 480], id: \.self) { m in
-                        Text(AwakeFormat.duration(Double(m) * 60)).tag(m)
-                    }
+                    ForEach([5, 15, 30, 60, 120, 180, 240, 480], id: \.self) { Text(AwakeFormat.duration(Double($0) * 60)).tag($0) }
                 }
-                Text("Used by “Start Session”, the left-click action, the global shortcut and session-at-launch.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Used by “Start Session”, the global shortcut and session-at-launch.").font(.caption).foregroundStyle(.secondary)
             }
-            Section("Default Session Options") {
-                OptionsEditor(options: $settings.value.defaultOptions)
-            }
+            Section("Default Session Options") { OptionsEditor(options: $settings.value.defaultOptions) }
             if let s = sessions.session {
                 Section("Current Session") {
                     LabeledContent("Type", value: s.kind.title)
                     LabeledContent("Started", value: AwakeFormat.dateTime(s.started))
                     if let e = s.endDate { LabeledContent("Ends", value: AwakeFormat.dateTime(e)) }
-                    Button("End Session") { sessions.end(reason: "You ended the session.", notify: false) }
+                    Button("End Session") { awake.endSessionByUser() }
                 }
             }
         }
@@ -96,15 +86,13 @@ struct OptionsEditor: View {
         HStack {
             Toggle("Move cursor when idle", isOn: $options.moveCursor)
             Spacer()
-            Stepper("every \(options.moveCursorMinutes) min", value: $options.moveCursorMinutes, in: 1...60)
-                .disabled(!options.moveCursor)
+            Stepper("every \(options.moveCursorMinutes) min", value: $options.moveCursorMinutes, in: 1...60).disabled(!options.moveCursor)
         }
         Toggle("End session when switching to battery power", isOn: $options.endOnBatteryPower)
         HStack {
             Toggle("End session when battery falls to", isOn: $options.batteryThresholdEnabled)
             Spacer()
-            Stepper("\(options.batteryThreshold)%", value: $options.batteryThreshold, in: 5...95, step: 5)
-                .disabled(!options.batteryThresholdEnabled)
+            Stepper("\(options.batteryThreshold)%", value: $options.batteryThreshold, in: 5...95, step: 5).disabled(!options.batteryThresholdEnabled)
         }
     }
 }
@@ -118,8 +106,7 @@ struct DriveAliveTab: View {
             Section {
                 Toggle("Keep selected drives from sleeping during sessions", isOn: $settings.value.driveAliveEnabled)
                 Stepper("Write to drives every \(settings.value.driveAliveIntervalSeconds) seconds",
-                        value: $settings.value.driveAliveIntervalSeconds, in: 10...600, step: 10)
-                    .disabled(!settings.value.driveAliveEnabled)
+                        value: $settings.value.driveAliveIntervalSeconds, in: 10...600, step: 10).disabled(!settings.value.driveAliveEnabled)
                 Text("Drive Alive periodically writes a tiny hidden file (.xamphetamine-drivealive) to each selected drive so it doesn't spin down.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -129,24 +116,15 @@ struct DriveAliveTab: View {
                     Toggle(isOn: Binding(
                         get: { settings.value.driveAliveVolumes.contains(url.path) },
                         set: { on in
-                            if on {
-                                if !settings.value.driveAliveVolumes.contains(url.path) {
-                                    settings.value.driveAliveVolumes.append(url.path)
-                                }
-                            } else {
-                                settings.value.driveAliveVolumes.removeAll { $0 == url.path }
-                            }
+                            if on { if !settings.value.driveAliveVolumes.contains(url.path) { settings.value.driveAliveVolumes.append(url.path) } }
+                            else { settings.value.driveAliveVolumes.removeAll { $0 == url.path } }
                         })) {
                         Label(FileManager.default.displayName(atPath: url.path), systemImage: "externaldrive")
                     }
                     .disabled(!settings.value.driveAliveEnabled)
                 }
             } header: {
-                HStack {
-                    Text("Drives")
-                    Spacer()
-                    Button("Refresh") { volumes = SystemProbe.externalVolumes() }.controlSize(.small)
-                }
+                HStack { Text("Drives"); Spacer(); Button("Refresh") { volumes = SystemProbe.externalVolumes() }.controlSize(.small) }
             }
         }
         .formStyle(.grouped)
@@ -164,9 +142,7 @@ struct StatsTab: View {
                 LabeledContent("Longest session", value: AwakeFormat.duration(settings.value.stats.longestSeconds))
                 LabeledContent("Average session", value: settings.value.stats.averageSeconds.map(AwakeFormat.duration) ?? "—")
             }
-            Section {
-                Button("Reset Statistics", role: .destructive) { settings.value.stats = AwakeStats() }
-            }
+            Section { Button("Reset Statistics", role: .destructive) { settings.value.stats = AwakeStats() } }
         }
         .formStyle(.grouped)
     }

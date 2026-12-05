@@ -19,25 +19,23 @@ extension NSScreen {
     static var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
 
     func cgGlobalRect(fromLocal r: CGRect) -> CGRect {
-        let topY = NSScreen.primaryHeight - frame.maxY
-        return CGRect(x: frame.minX + r.minX, y: topY + r.minY, width: r.width, height: r.height)
+        CGRect(x: frame.minX + r.minX, y: NSScreen.primaryHeight - frame.maxY + r.minY, width: r.width, height: r.height)
     }
     func localRect(fromCGGlobal r: CGRect) -> CGRect {
-        let topY = NSScreen.primaryHeight - frame.maxY
-        return CGRect(x: r.minX - frame.minX, y: r.minY - topY, width: r.width, height: r.height)
+        CGRect(x: r.minX - frame.minX, y: r.minY - (NSScreen.primaryHeight - frame.maxY), width: r.width, height: r.height)
     }
     func cocoaRect(fromLocal r: CGRect) -> CGRect {
         CGRect(x: frame.minX + r.minX, y: frame.maxY - r.maxY, width: r.width, height: r.height)
     }
-    static func under(_ p: NSPoint = NSEvent.mouseLocation) -> NSScreen {
-        screens.first { NSMouseInRect(p, $0.frame, false) } ?? NSScreen.main ?? screens[0]
+    static func under(_ p: NSPoint = NSEvent.mouseLocation) -> NSScreen? {
+        screens.first { NSMouseInRect(p, $0.frame, false) } ?? NSScreen.main ?? screens.first
     }
     static func with(displayID: CGDirectDisplayID) -> NSScreen? {
         screens.first { $0.displayID == displayID }
     }
 }
 
-func sRGB() -> CGColorSpace { CGColorSpace(name: CGColorSpace.sRGB)! }
+func sRGB() -> CGColorSpace { CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB() }
 
 func makeContext(width: Int, height: Int) -> CGContext? {
     CGContext(data: nil, width: max(1, width), height: max(1, height), bitsPerComponent: 8, bytesPerRow: 0,

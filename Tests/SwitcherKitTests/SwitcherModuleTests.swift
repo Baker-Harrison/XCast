@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Testing
 import XCastKit
 @testable import SwitcherKit
@@ -10,7 +11,7 @@ struct SwitcherModuleTests {
     private func commandTab() -> ShortcutConfig {
         var shortcut = ShortcutConfig()
         shortcut.holdModifiers = NSEvent.ModifierFlags.command.rawValue
-        shortcut.nextKey = KeyCombo(keyCode: KeyCode.tab, modifiers: 0)
+        shortcut.nextKey = KeyCombo(keyCode: UInt16(kVK_Tab), modifiers: 0)
         return shortcut
     }
 
@@ -68,16 +69,16 @@ struct SwitcherModuleTests {
         var settings = SwitcherSettings()
         settings.shortcuts = [ShortcutConfig(), commandTab()]
         settings.shortcuts[0].enabled = false
-        #expect(settings.firstActiveShortcut?.nextKey.keyCode == KeyCode.tab)
+        #expect(settings.firstActiveShortcut?.nextKey.keyCode == UInt16(kVK_Tab))
     }
 
     @Test func tapsRouteKeysToTheSwitcherOnlyWhenTheGateAllows() {
         let switcher = SwitcherModule(context: .sandboxed("switcher-gate"))
         switcher.taps.gate.setTriggers([commandTab()])
-        #expect(switcher.taps.gate.needsMain(type: .keyDown, keyCode: KeyCode.tab, flags: .maskCommand))
-        #expect(!switcher.taps.gate.needsMain(type: .keyDown, keyCode: KeyCode.tab, flags: []))
+        #expect(switcher.taps.gate.needsMain(type: .keyDown, keyCode: UInt16(kVK_Tab), flags: .maskCommand))
+        #expect(!switcher.taps.gate.needsMain(type: .keyDown, keyCode: UInt16(kVK_Tab), flags: []))
         switcher.taps.paused = true
-        #expect(!switcher.taps.gate.needsMain(type: .keyDown, keyCode: KeyCode.tab, flags: .maskCommand))
+        #expect(!switcher.taps.gate.needsMain(type: .keyDown, keyCode: UInt16(kVK_Tab), flags: .maskCommand))
     }
 
     @Test func stoppingBeforeStartingIsHarmless() {

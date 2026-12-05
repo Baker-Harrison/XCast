@@ -1,6 +1,6 @@
 import AppKit
-import XCastKit
 import SwiftUI
+import XCastKit
 
 @MainActor
 final class AllInOne {
@@ -8,15 +8,13 @@ final class AllInOne {
     private var panel: NSPanel?
     private var monitor: Any?
 
-    init(services: CaptureServices) {
-        self.services = services
-    }
+    init(services: CaptureServices) { self.services = services }
 
     func toggle() {
         if panel != nil { close(); return }
+        guard let s = NSScreen.under() else { return }
         let host = NSHostingView(rootView: AllInOneView(services: services, owner: self))
         let size = host.fittingSize
-        let s = NSScreen.under()
         let p = KeyPanel(contentRect: NSRect(x: s.frame.midX - size.width / 2, y: s.visibleFrame.maxY - size.height - 60, width: size.width, height: size.height),
                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .statusBar
@@ -42,11 +40,11 @@ final class AllInOne {
         monitor = nil
     }
 
-    func run(_ action: @escaping @MainActor @Sendable () -> Void) {
+    func run(_ action: HotkeyAction) {
         close()
         Task {
             try? await Task.sleep(for: .milliseconds(150))
-            action()
+            services.perform(action)
         }
     }
 }
@@ -59,18 +57,17 @@ struct AllInOneView: View {
     let services: CaptureServices
     let owner: AllInOne
 
+    private static let captureItems: [(String, HotkeyAction)] = [
+        ("Area", .captureArea), ("Window", .captureWindow), ("Fullscreen", .captureFullscreen),
+        ("Previous", .capturePrevious), ("Timer", .selfTimer), ("Scrolling", .scrolling), ("Text", .ocr),
+    ]
+    private static let recordItems: [(String, HotkeyAction)] = [("Video", .recordVideo), ("GIF", .recordGIF)]
+
     var body: some View {
         HStack(spacing: 4) {
-            item("rectangle.dashed", "Area") { services.coordinator.captureArea() }
-            item("macwindow", "Window") { services.coordinator.captureWindow() }
-            item("display", "Fullscreen") { services.coordinator.captureFullscreen() }
-            item("arrow.clockwise.square", "Previous") { services.coordinator.capturePrevious() }
-            item("timer", "Timer") { services.coordinator.selfTimer() }
-            item("arrow.up.and.down.text.horizontal", "Scrolling") { services.coordinator.scrollingCapture() }
-            item("text.viewfinder", "Text") { services.coordinator.captureText() }
+            ForEach(Self.captureItems, id: \.1) { item($0.0, $0.1) }
             Divider().frame(height: 40)
-            item("record.circle", "Video") { services.recordingFlow.toggle(gif: false) }
-            item("photo.stack", "GIF") { services.recordingFlow.toggle(gif: true) }
+            ForEach(Self.recordItems, id: \.1) { item($0.0, $0.1) }
             Divider().frame(height: 40)
             Button { owner.close() } label: { Image(systemName: "xmark").frame(width: 24, height: 24) }
                 .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -81,37 +78,14 @@ struct AllInOneView: View {
         .fixedSize()
     }
 
-    func item(_ symbol: String, _ title: String, _ action: @escaping @MainActor @Sendable () -> Void) -> some View {
+    private func item(_ title: String, _ action: HotkeyAction) -> some View {
         Button { owner.run(action) } label: {
             VStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 20))
+                Image(systemName: action.symbol).font(.system(size: 20))
                 Text(title).font(.system(size: 10, weight: .medium))
             }
             .frame(width: 64, height: 52)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(AIOButtonStyle())
-    }
-}
-
-struct AIOButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        AIOButtonBody(label: configuration.label, isPressed: configuration.isPressed)
-    }
-}
-
-private struct AIOButtonBody: View {
-    let label: ButtonStyleConfiguration.Label
-    let isPressed: Bool
-    @State private var hovering = false
-
-    var body: some View {
-        label
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(isPressed ? 0.16 : (hovering ? 0.09 : 0.0001)))
-            )
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.1), value: hovering)
+        .buttonStyle(CaptureHoverButtonStyle(radius: 10))
     }
 }

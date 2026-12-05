@@ -9,14 +9,13 @@ final class MonitorServices: ObservableObject {
     let context: ModuleContext
     let moduleID: String
     let settings: MonitorConfig
-    let dashboard: DashboardState
     let calendar = CalendarStore()
     let location = LocationProvider()
     private(set) lazy var monitor = Monitor(services: self)
     private(set) lazy var alerts = AlertManager(services: self)
     private(set) lazy var weather = WeatherStore(services: self)
     private(set) lazy var renderer = MenuBarRenderer(services: self)
-    weak var presenter: DashboardPresenter?
+    @Published var selectedKind: ModuleKind = .cpu
 
     static let settingsKey = "monitor.config.v2"
     static let legacyDomain = "app.statline.Statline"
@@ -27,15 +26,11 @@ final class MonitorServices: ObservableObject {
         self.moduleID = moduleID
         settings = SettingsStore(key: Self.settingsKey, defaults: Config(), preferences: context.preferences,
                                  migrations: [.legacyDomain(Self.legacyDomain, key: Self.legacyKey)])
-        dashboard = DashboardState(preferences: context.preferences)
     }
 
     var config: Config { settings.value }
 
-    func openSettings() {
-        presenter?.closeAll()
-        context.host.openSettings(moduleID)
-    }
+    func openSettings() { context.host.openSettings(moduleID) }
 
     func openActivityMonitor() { Self.openApp("com.apple.ActivityMonitor") }
 
@@ -56,7 +51,6 @@ extension View {
         let monitor = services.monitor
         return environmentObject(services)
             .environmentObject(services.settings)
-            .environmentObject(services.dashboard)
             .environmentObject(services.calendar)
             .environmentObject(services.weather)
             .environmentObject(services.location)

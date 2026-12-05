@@ -4,7 +4,42 @@ import CoreWLAN
 import IOKit
 import IOKit.ps
 
+struct TriggerReadingsSnapshot: Sendable {
+    var now = Date()
+    var power = PowerReading(onAC: true, batteryPercent: nil)
+    var runningBundleIDs: Set<String> = []
+    var externalDisplay = false
+    var ssid: String?
+    var audioPlaying = false
+    var usbDevices: [String] = []
+}
+
+@MainActor
+final class SnapshotReadings: TriggerReadings {
+    private let s: TriggerReadingsSnapshot
+    init(_ snapshot: TriggerReadingsSnapshot) { s = snapshot }
+    var now: Date { s.now }
+    var power: PowerReading { s.power }
+    var runningBundleIDs: Set<String> { s.runningBundleIDs }
+    var externalDisplay: Bool { s.externalDisplay }
+    var ssid: String? { s.ssid }
+    var audioPlaying: Bool { s.audioPlaying }
+    var usbDevices: [String] { s.usbDevices }
+}
+
 enum SystemProbe {
+    static func probe(needed: Set<ConditionType>, runningBundleIDs: Set<String>) -> TriggerReadingsSnapshot {
+        TriggerReadingsSnapshot(
+            now: Date(),
+            power: needed.contains(.powerAdapter) || needed.contains(.batteryAbove) ? power() : PowerReading(onAC: true, batteryPercent: nil),
+            runningBundleIDs: runningBundleIDs,
+            externalDisplay: needed.contains(.externalDisplay) ? hasExternalDisplay() : false,
+            ssid: needed.contains(.wifi) ? currentSSID() : nil,
+            audioPlaying: needed.contains(.audioPlaying) ? isAudioPlaying() : false,
+            usbDevices: needed.contains(.usbDevice) ? usbDeviceNames() : []
+        )
+    }
+
     static func power() -> PowerReading {
         guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return PowerReading(onAC: true, batteryPercent: nil) }
         let providing = IOPSGetProvidingPowerSourceType(blob)?.takeUnretainedValue() as String?

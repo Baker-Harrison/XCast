@@ -20,7 +20,7 @@ extension FocusModel {
             onAttention?()
             let next: Activity
             if finished == .tomato {
-                let long = tomatoesUntilLong > 0 && completedTomatoesInCycle >= tomatoesUntilLong
+                let long = self.tomatoesUntilLong > 0 && self.completedTomatoesInCycle >= self.tomatoesUntilLong
                 next = long ? .longBreak : .shortBreak
             } else {
                 next = .tomato
@@ -47,7 +47,7 @@ extension FocusModel {
 
     func makePrompt(for activity: Activity) -> Prompt {
         if activity == .tomato {
-            let long = tomatoesUntilLong > 0 && completedTomatoesInCycle >= tomatoesUntilLong
+            let long = self.tomatoesUntilLong > 0 && self.completedTomatoesInCycle >= self.tomatoesUntilLong
             return Prompt(
                 title: "Focus session is over",
                 detail: "You can add 5 more minutes, or take a break.",
@@ -66,15 +66,14 @@ extension FocusModel {
         guard !counted else { return }
         counted = true
         if activity == .tomato {
-            completedTomatoesInCycle += 1
-            nextIsBreak = true
+            self.completedTomatoesInCycle += 1
+            self.nextIsBreak = true
         } else if activity == .longBreak {
-            completedTomatoesInCycle = 0
-            nextIsBreak = false
+            self.completedTomatoesInCycle = 0
+            self.nextIsBreak = false
         } else {
-            nextIsBreak = false
+            self.nextIsBreak = false
         }
-        saveSettings()
     }
 
     func closeOpenSession(completed: Bool) {
@@ -87,7 +86,7 @@ extension FocusModel {
     }
 
     func updateSync(logBoundary: Bool) {
-        let slice = SyncSchedule.slice(at: now, workMinutes: tomatoMinutes, breakMinutes: shortBreakMinutes)
+        let slice = SyncSchedule.slice(at: now, workMinutes: self.tomatoMinutes, breakMinutes: self.shortBreakMinutes)
         if syncKind != slice.kind {
             if logBoundary, syncKind?.isBreak == true { chime(for: .shortBreak) }
             if logBoundary, let previous = syncKind, let syncStarted {

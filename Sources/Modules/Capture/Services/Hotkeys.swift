@@ -8,28 +8,30 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var title: String {
+    private var meta: (title: String, symbol: String) {
         switch self {
-        case .allInOne: return "All-In-One"
-        case .captureArea: return "Capture Area"
-        case .capturePrevious: return "Capture Previous Area"
-        case .captureFullscreen: return "Capture Fullscreen"
-        case .captureWindow: return "Capture Window"
-        case .selfTimer: return "Self-Timer"
-        case .scrolling: return "Scrolling Capture"
-        case .ocr: return "Capture Text (OCR)"
-        case .recordVideo: return "Record Screen"
-        case .recordGIF: return "Record GIF"
-        case .toggleDesktopIcons: return "Toggle Desktop Icons"
-        case .history: return "Open Capture History"
-        case .annotateClipboard: return "Annotate Clipboard Image"
-        case .pinClipboard: return "Pin Clipboard Image"
+        case .allInOne: return ("All-In-One", "square.grid.2x2")
+        case .captureArea: return ("Capture Area", "rectangle.dashed")
+        case .capturePrevious: return ("Capture Previous Area", "arrow.clockwise.square")
+        case .captureFullscreen: return ("Capture Fullscreen", "display")
+        case .captureWindow: return ("Capture Window", "macwindow")
+        case .selfTimer: return ("Self-Timer", "timer")
+        case .scrolling: return ("Scrolling Capture", "arrow.up.and.down.text.horizontal")
+        case .ocr: return ("Capture Text (OCR)", "text.viewfinder")
+        case .recordVideo: return ("Record Screen", "record.circle")
+        case .recordGIF: return ("Record GIF", "photo.stack")
+        case .toggleDesktopIcons: return ("Toggle Desktop Icons", "eye.slash")
+        case .history: return ("Open Capture History", "clock.arrow.circlepath")
+        case .annotateClipboard: return ("Annotate Clipboard Image", "doc.on.clipboard")
+        case .pinClipboard: return ("Pin Clipboard Image", "pin")
         }
     }
 
+    var title: String { meta.title }
+    var symbol: String { meta.symbol }
+
     func defaultHotkey(useSystemShortcuts: Bool) -> HotKeyCombo? {
-        let co = UInt32(controlKey | optionKey)
-        let cs = UInt32(cmdKey | shiftKey)
+        let co = UInt32(controlKey | optionKey), cs = UInt32(cmdKey | shiftKey)
         if useSystemShortcuts {
             switch self {
             case .captureFullscreen: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_3), carbonModifiers: cs)
@@ -38,21 +40,14 @@ enum HotkeyAction: String, CaseIterable, Identifiable, Sendable {
             default: break
             }
         }
-        switch self {
-        case .allInOne: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_1), carbonModifiers: co)
-        case .captureFullscreen: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_3), carbonModifiers: co)
-        case .captureArea: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_4), carbonModifiers: co)
-        case .recordVideo: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_5), carbonModifiers: co)
-        case .recordGIF: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_6), carbonModifiers: co)
-        case .captureWindow: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_W), carbonModifiers: co)
-        case .capturePrevious: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_P), carbonModifiers: co)
-        case .selfTimer: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_T), carbonModifiers: co | UInt32(shiftKey))
-        case .scrolling: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_S), carbonModifiers: co)
-        case .ocr: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_O), carbonModifiers: co)
-        case .history: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_H), carbonModifiers: co)
-        case .toggleDesktopIcons: return HotKeyCombo(keyCode: UInt32(kVK_ANSI_D), carbonModifiers: co | UInt32(shiftKey))
-        case .annotateClipboard, .pinClipboard: return nil
-        }
+        let map: [HotkeyAction: (Int, UInt32)] = [
+            .allInOne: (kVK_ANSI_1, co), .captureFullscreen: (kVK_ANSI_3, co), .captureArea: (kVK_ANSI_4, co),
+            .recordVideo: (kVK_ANSI_5, co), .recordGIF: (kVK_ANSI_6, co), .captureWindow: (kVK_ANSI_W, co),
+            .capturePrevious: (kVK_ANSI_P, co), .selfTimer: (kVK_ANSI_T, co | UInt32(shiftKey)),
+            .scrolling: (kVK_ANSI_S, co), .ocr: (kVK_ANSI_O, co), .history: (kVK_ANSI_H, co),
+            .toggleDesktopIcons: (kVK_ANSI_D, co | UInt32(shiftKey)),
+        ]
+        return map[self].map { HotKeyCombo(keyCode: UInt32($0.0), carbonModifiers: $0.1) }
     }
 }
 
@@ -73,7 +68,6 @@ final class HotkeyManager: ObservableObject {
     var handler: ((HotkeyAction) -> Void)?
     var onChange: (() -> Void)?
     var isActive = false
-
     private var registered: [HotKey] = []
 
     init(preferences: PreferenceStore, useSystemShortcuts: @escaping () -> Bool = { true }) {
@@ -95,36 +89,25 @@ final class HotkeyManager: ObservableObject {
     }
 
     func set(_ hk: HotKeyCombo?, for a: HotkeyAction) {
-        if let hk, let data = try? JSONEncoder().encode(hk) {
-            preferences.set(data, forKey: key(a))
-        } else {
-            preferences.set(Data(), forKey: key(a))
-        }
-        reload()
-        revision &+= 1
-        onChange?()
+        preferences.set(hk.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: key(a))
+        finishEdit()
     }
 
     func reset(_ a: HotkeyAction) {
         preferences.removeObject(forKey: key(a))
-        reload()
-        revision &+= 1
-        onChange?()
+        finishEdit()
     }
 
-    func notifyDefaultsChanged() {
-        reload()
-        revision &+= 1
-    }
+    func notifyDefaultsChanged() { reload(); revision &+= 1 }
+
+    private func finishEdit() { reload(); revision &+= 1; onChange?() }
 
     func reload() {
         unregisterAll()
         guard isActive else { return }
         for a in HotkeyAction.allCases {
             guard let combo = hotkey(for: a) else { continue }
-            if let hk = HotKey(combo: combo, handler: { [weak self] in
-                self?.handler?(a)
-            }) {
+            if let hk = HotKey(combo: combo, handler: { [weak self] in self?.handler?(a) }) {
                 registered.append(hk)
             } else {
                 NSLog("XCast Capture: could not register \(combo.display) for \(a.title)")
@@ -132,7 +115,5 @@ final class HotkeyManager: ObservableObject {
         }
     }
 
-    func unregisterAll() {
-        registered.removeAll()
-    }
+    func unregisterAll() { registered.removeAll() }
 }

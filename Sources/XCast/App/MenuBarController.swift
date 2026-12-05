@@ -68,13 +68,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     private func setSymbol(_ top: MenuBarStatus?, on button: NSStatusBarButton) {
-        let symbol = top?.symbol ?? "command.square"
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "XCast")
+        let image = NSImage(systemSymbolName: top?.symbol ?? "command.square", accessibilityDescription: "XCast")
         image?.isTemplate = top?.importance != .recording
-        if top?.importance == .recording,
-        let tinted = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
-            tinted.isTemplate = false
-            button.image = tinted
+        if top?.importance == .recording, let tinted = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
+            tinted.isTemplate = false; button.image = tinted
         } else {
             button.image = image
         }
@@ -88,8 +85,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         item.button?.setAccessibilityLabel("XCast")
         item.menu = menu
-        self.item = item
-        shown = nil
+        self.item = item; shown = nil
         if let window = item.button?.window {
             occlusionObserver = MainThread.observe(NSWindow.didChangeOcclusionStateNotification, object: window) { [weak self] in
                 self?.updateVisibleStatus()
@@ -98,8 +94,5 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         return item
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
-        populate(menu)
-    }
+    func menuNeedsUpdate(_ menu: NSMenu) { menu.removeAllItems(); populate(menu) }
 }

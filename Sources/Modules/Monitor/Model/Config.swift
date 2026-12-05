@@ -1,37 +1,23 @@
 import XCastKit
 import Foundation
-import Combine
 
 enum ModuleKind: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case cpu, gpu, memory, disk, network, sensors, battery, time, weather
-
     var id: String { rawValue }
+    var title: String { meta.0 }
+    var symbol: String { meta.1 }
 
-    var title: String {
+    private var meta: (String, String) {
         switch self {
-        case .cpu: return "CPU"
-        case .gpu: return "GPU"
-        case .memory: return "Memory"
-        case .disk: return "Disks"
-        case .network: return "Network"
-        case .sensors: return "Sensors"
-        case .battery: return "Battery"
-        case .time: return "Time"
-        case .weather: return "Weather"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .cpu: return "cpu"
-        case .gpu: return "cube.transparent"
-        case .memory: return "memorychip"
-        case .disk: return "internaldrive"
-        case .network: return "network"
-        case .sensors: return "thermometer.medium"
-        case .battery: return "battery.75percent"
-        case .time: return "clock"
-        case .weather: return "cloud.sun"
+        case .cpu: ("CPU", "cpu")
+        case .gpu: ("GPU", "cube.transparent")
+        case .memory: ("Memory", "memorychip")
+        case .disk: ("Disks", "internaldrive")
+        case .network: ("Network", "network")
+        case .sensors: ("Sensors", "thermometer.medium")
+        case .battery: ("Battery", "battery.75percent")
+        case .time: ("Time", "clock")
+        case .weather: ("Weather", "cloud.sun")
         }
     }
 }
@@ -44,54 +30,25 @@ enum TempUnit: String, Codable, CaseIterable, Identifiable, Sendable {
 
 enum MenuMetric: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
     case cpu, gpu, memory, disk, network, cpuTemp, gpuTemp, fan, power, battery, time, weather
-
     var id: String { rawValue }
+    var title: String { meta.0 }
+    var caption: String { meta.1 }
+    var module: ModuleKind { meta.2 }
 
-    var title: String {
+    private var meta: (String, String, ModuleKind) {
         switch self {
-        case .cpu: return "CPU usage"
-        case .gpu: return "GPU usage"
-        case .memory: return "Memory usage"
-        case .disk: return "Disk usage"
-        case .network: return "Network up/down"
-        case .cpuTemp: return "CPU temperature"
-        case .gpuTemp: return "GPU temperature"
-        case .fan: return "Fan speed"
-        case .power: return "System power"
-        case .battery: return "Battery"
-        case .time: return "Clock"
-        case .weather: return "Weather"
-        }
-    }
-
-    var caption: String {
-        switch self {
-        case .cpu: return "CPU"
-        case .gpu: return "GPU"
-        case .memory: return "MEM"
-        case .disk: return "SSD"
-        case .network: return "NET"
-        case .cpuTemp: return "CPU°"
-        case .gpuTemp: return "GPU°"
-        case .fan: return "FAN"
-        case .power: return "PWR"
-        case .battery: return "BAT"
-        case .time: return ""
-        case .weather: return ""
-        }
-    }
-
-    var module: ModuleKind {
-        switch self {
-        case .cpu: return .cpu
-        case .gpu: return .gpu
-        case .memory: return .memory
-        case .disk: return .disk
-        case .network: return .network
-        case .cpuTemp, .gpuTemp, .fan, .power: return .sensors
-        case .battery: return .battery
-        case .time: return .time
-        case .weather: return .weather
+        case .cpu: ("CPU usage", "CPU", .cpu)
+        case .gpu: ("GPU usage", "GPU", .gpu)
+        case .memory: ("Memory usage", "MEM", .memory)
+        case .disk: ("Disk usage", "SSD", .disk)
+        case .network: ("Network up/down", "NET", .network)
+        case .cpuTemp: ("CPU temperature", "CPU°", .sensors)
+        case .gpuTemp: ("GPU temperature", "GPU°", .sensors)
+        case .fan: ("Fan speed", "FAN", .sensors)
+        case .power: ("System power", "PWR", .sensors)
+        case .battery: ("Battery", "BAT", .battery)
+        case .time: ("Clock", "", .time)
+        case .weather: ("Weather", "", .weather)
         }
     }
 }
@@ -128,10 +85,7 @@ struct TimeConfig: Codable, Equatable, Sendable {
 }
 
 struct WeatherLocation: Codable, Equatable, Hashable, Identifiable, Sendable {
-    var name: String
-    var region: String
-    var latitude: Double
-    var longitude: Double
+    var name: String, region: String, latitude: Double, longitude: Double
     var id: String { "\(latitude),\(longitude)" }
     var displayName: String { region.isEmpty ? name : "\(name), \(region)" }
 }
@@ -142,22 +96,15 @@ struct WeatherConfig: Codable, Equatable, Sendable {
     var location: WeatherLocation? = nil
 }
 
-struct ModuleToggle: Codable, Equatable, Sendable {
-    var enabled: Bool
-}
+struct ModuleToggle: Codable, Equatable, Sendable { var enabled: Bool }
 
 struct AlertsConfig: Codable, Equatable, Sendable {
-    var cpuEnabled = false
-    var cpuThreshold = 90.0
-    var memoryEnabled = false
-    var memoryThreshold = 90.0
-    var tempEnabled = false
-    var tempThreshold = 95.0
-    var batteryLowEnabled = true
-    var batteryLowThreshold = 15.0
+    var cpuEnabled = false, cpuThreshold = 90.0
+    var memoryEnabled = false, memoryThreshold = 90.0
+    var tempEnabled = false, tempThreshold = 95.0
+    var batteryLowEnabled = true, batteryLowThreshold = 15.0
     var batteryFullEnabled = false
-    var diskEnabled = false
-    var diskFreeThresholdGB = 10.0
+    var diskEnabled = false, diskFreeThresholdGB = 10.0
 }
 
 struct Config: Codable, Equatable, Sendable {
@@ -165,45 +112,34 @@ struct Config: Codable, Equatable, Sendable {
     var tempUnit: TempUnit = Locale.current.measurementSystem == .us ? .fahrenheit : .celsius
     var order: [ModuleKind] = ModuleKind.allCases
     var menuBar = MenuBarConfig()
-    var cpu = ModuleToggle(enabled: true)
-    var gpu = ModuleToggle(enabled: true)
-    var memory = ModuleToggle(enabled: true)
-    var disk = DiskConfig()
-    var network = NetworkConfig()
-    var sensors = ModuleToggle(enabled: true)
-    var battery = ModuleToggle(enabled: true)
-    var time = TimeConfig()
-    var weather = WeatherConfig()
-    var alerts = AlertsConfig()
+    var cpu = ModuleToggle(enabled: true), gpu = ModuleToggle(enabled: true), memory = ModuleToggle(enabled: true)
+    var disk = DiskConfig(), network = NetworkConfig()
+    var sensors = ModuleToggle(enabled: true), battery = ModuleToggle(enabled: true)
+    var time = TimeConfig(), weather = WeatherConfig(), alerts = AlertsConfig()
     var statusItem = true
 
-    func isEnabled(_ kind: ModuleKind) -> Bool {
+    private static func togglePath(for kind: ModuleKind) -> WritableKeyPath<Config, Bool> {
         switch kind {
-        case .cpu: return cpu.enabled
-        case .gpu: return gpu.enabled
-        case .memory: return memory.enabled
-        case .disk: return disk.enabled
-        case .network: return network.enabled
-        case .sensors: return sensors.enabled
-        case .battery: return battery.enabled && BatteryReader.hasBattery
-        case .time: return time.enabled
-        case .weather: return weather.enabled
+        case .cpu: return \.cpu.enabled
+        case .gpu: return \.gpu.enabled
+        case .memory: return \.memory.enabled
+        case .disk: return \.disk.enabled
+        case .network: return \.network.enabled
+        case .sensors: return \.sensors.enabled
+        case .battery: return \.battery.enabled
+        case .time: return \.time.enabled
+        case .weather: return \.weather.enabled
         }
+    }
+
+    func isEnabled(_ kind: ModuleKind) -> Bool {
+        let on = self[keyPath: Self.togglePath(for: kind)]
+        return kind == .battery ? on && BatteryReader.hasBattery : on
     }
 
     func setEnabled(_ kind: ModuleKind, _ on: Bool) -> Config {
         var c = self
-        switch kind {
-        case .cpu: c.cpu.enabled = on
-        case .gpu: c.gpu.enabled = on
-        case .memory: c.memory.enabled = on
-        case .disk: c.disk.enabled = on
-        case .network: c.network.enabled = on
-        case .sensors: c.sensors.enabled = on
-        case .battery: c.battery.enabled = on
-        case .time: c.time.enabled = on
-        case .weather: c.weather.enabled = on
-        }
+        c[keyPath: Self.togglePath(for: kind)] = on
         return c
     }
 
@@ -214,29 +150,16 @@ struct Config: Codable, Equatable, Sendable {
 
     var enabledModules: [ModuleKind] { orderedModules.filter { isEnabled($0) } }
 
-}
+    init() {}
 
-extension Config {
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        func get<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
-            (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
-        }
-        interval = get(.interval, interval)
-        tempUnit = get(.tempUnit, tempUnit)
-        order = get(.order, order)
-        menuBar = get(.menuBar, menuBar)
-        cpu = get(.cpu, cpu)
-        gpu = get(.gpu, gpu)
-        memory = get(.memory, memory)
-        disk = get(.disk, disk)
-        network = get(.network, network)
-        sensors = get(.sensors, sensors)
-        battery = get(.battery, battery)
-        time = get(.time, time)
-        weather = get(.weather, weather)
-        alerts = get(.alerts, alerts)
-        statusItem = get(.statusItem, statusItem)
+        func get<T: Decodable>(_ k: CodingKeys, _ d: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? d }
+        interval = get(.interval, interval); tempUnit = get(.tempUnit, tempUnit); order = get(.order, order)
+        menuBar = get(.menuBar, menuBar); cpu = get(.cpu, cpu); gpu = get(.gpu, gpu); memory = get(.memory, memory)
+        disk = get(.disk, disk); network = get(.network, network); sensors = get(.sensors, sensors)
+        battery = get(.battery, battery); time = get(.time, time); weather = get(.weather, weather)
+        alerts = get(.alerts, alerts); statusItem = get(.statusItem, statusItem)
     }
 }

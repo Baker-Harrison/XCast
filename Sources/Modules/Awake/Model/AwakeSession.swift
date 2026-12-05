@@ -20,12 +20,12 @@ enum SessionKind: Equatable {
 
     var title: String {
         switch self {
-        case .indefinite: return "Indefinitely"
-        case .duration(let t): return "For \(AwakeFormat.duration(t))"
-        case .untilDate(let d): return "Until \(AwakeFormat.dateTime(d))"
-        case .whileApp(_, let name): return "While \(name) is running"
-        case .whileDownloading(let path): return "While “\((path as NSString).lastPathComponent)” downloads"
-        case .trigger(_, let name): return "Trigger: \(name)"
+        case .indefinite: "Indefinitely"
+        case .duration(let t): "For \(AwakeFormat.duration(t))"
+        case .untilDate(let d): "Until \(AwakeFormat.dateTime(d))"
+        case .whileApp(_, let name): "While \(name) is running"
+        case .whileDownloading(let path): "While “\((path as NSString).lastPathComponent)” downloads"
+        case .trigger(_, let name): "Trigger: \(name)"
         }
     }
 
@@ -35,9 +35,9 @@ enum SessionKind: Equatable {
 
     func endDate(startingAt start: Date) -> Date? {
         switch self {
-        case .duration(let t): return start.addingTimeInterval(t)
-        case .untilDate(let d): return d
-        default: return nil
+        case .duration(let t): start.addingTimeInterval(t)
+        case .untilDate(let d): d
+        default: nil
         }
     }
 }
@@ -76,35 +76,41 @@ struct Session: Equatable {
 enum AwakeSessionOption: String, CaseIterable {
     case allowDisplaySleep, preventClosedDisplaySleep, moveCursor, endOnBatteryPower, batteryThreshold
 
-    func menuTitle(_ options: SessionOptions) -> String {
+    var shortTitle: String {
         switch self {
-        case .allowDisplaySleep: return "Allow Display Sleep"
-        case .preventClosedDisplaySleep: return "Prevent Sleep When Display Is Closed"
-        case .moveCursor: return "Move Cursor Every \(options.moveCursorMinutes) min When Idle"
-        case .endOnBatteryPower: return "End Session on Battery Power"
-        case .batteryThreshold: return "End Session Below \(options.batteryThreshold)% Battery"
+        case .allowDisplaySleep: "Allow Display Sleep"
+        case .preventClosedDisplaySleep: "Prevent Closed-Display Sleep"
+        case .moveCursor: "Move Cursor When Idle"
+        case .endOnBatteryPower: "End on Battery Power"
+        case .batteryThreshold: "End on Low Battery"
         }
     }
 
-    func isOn(_ options: SessionOptions) -> Bool {
+    func menuTitle(_ options: SessionOptions) -> String {
         switch self {
-        case .allowDisplaySleep: return options.allowDisplaySleep
-        case .preventClosedDisplaySleep: return options.preventClosedDisplaySleep
-        case .moveCursor: return options.moveCursor
-        case .endOnBatteryPower: return options.endOnBatteryPower
-        case .batteryThreshold: return options.batteryThresholdEnabled
+        case .allowDisplaySleep: "Allow Display Sleep"
+        case .preventClosedDisplaySleep: "Prevent Sleep When Display Is Closed"
+        case .moveCursor: "Move Cursor Every \(options.moveCursorMinutes) min When Idle"
+        case .endOnBatteryPower: "End Session on Battery Power"
+        case .batteryThreshold: "End Session Below \(options.batteryThreshold)% Battery"
         }
     }
+
+    private var keyPath: WritableKeyPath<SessionOptions, Bool> {
+        switch self {
+        case .allowDisplaySleep: \.allowDisplaySleep
+        case .preventClosedDisplaySleep: \.preventClosedDisplaySleep
+        case .moveCursor: \.moveCursor
+        case .endOnBatteryPower: \.endOnBatteryPower
+        case .batteryThreshold: \.batteryThresholdEnabled
+        }
+    }
+
+    func isOn(_ options: SessionOptions) -> Bool { options[keyPath: keyPath] }
 
     func toggled(_ options: SessionOptions) -> SessionOptions {
         var copy = options
-        switch self {
-        case .allowDisplaySleep: copy.allowDisplaySleep.toggle()
-        case .preventClosedDisplaySleep: copy.preventClosedDisplaySleep.toggle()
-        case .moveCursor: copy.moveCursor.toggle()
-        case .endOnBatteryPower: copy.endOnBatteryPower.toggle()
-        case .batteryThreshold: copy.batteryThresholdEnabled.toggle()
-        }
+        copy[keyPath: keyPath].toggle()
         return copy
     }
 }

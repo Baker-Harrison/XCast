@@ -19,7 +19,6 @@ final class CaptureServices {
     lazy var annotator = Annotator(services: self)
     lazy var pins = PinManager(services: self)
     lazy var videoEditor = VideoEditor(services: self)
-    lazy var historyWindow = HistoryWindow(services: self)
 
     var activeSelection: SelectionController?
     var activeScrolling: ScrollingCapture?
@@ -32,14 +31,9 @@ final class CaptureServices {
         let settings = SettingsStore(key: CaptureSettings.storeKey, defaults: CaptureSettings(),
                                      preferences: context.preferences, migrations: CaptureSettings.migrations)
         self.settings = settings
-        let resolvedHistoryDir: URL
-        if let historyDirectory {
-            resolvedHistoryDir = historyDirectory
-        } else if let override = ProcessInfo.processInfo.environment["XCAST_CAPTURE_HISTORY_DIR"] {
-            resolvedHistoryDir = URL(fileURLWithPath: override, isDirectory: true)
-        } else {
-            resolvedHistoryDir = context.supportDirectory(named: "Capture/History")
-        }
+        let resolvedHistoryDir = historyDirectory
+            ?? ProcessInfo.processInfo.environment["XCAST_CAPTURE_HISTORY_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? context.supportDirectory(named: "Capture/History")
         self.history = History(directory: resolvedHistoryDir, historyDays: { settings.value.historyDays })
         self.hotkeys = HotkeyManager(preferences: context.preferences, useSystemShortcuts: { settings.value.useSystemShortcuts })
     }
@@ -48,9 +42,7 @@ final class CaptureServices {
         context.host.showHUD(message, symbol: symbol)
     }
 
-    func openSettings() {
-        context.host.openSettings("capture")
-    }
+    func openSettings() { context.host.openSettings("capture") }
 
     func perform(_ action: HotkeyAction) {
         switch action {
@@ -86,10 +78,70 @@ final class CaptureServices {
         await OCR.recognize(image, keepLineBreaks: config.ocrKeepLineBreaks, detectQR: config.ocrDetectQR)
     }
 
-    func runCountdown(seconds: Int, on screen: NSScreen = NSScreen.under()) async -> Bool {
+    func open(_ item: CaptureItem) {
+        switch item.kind {
+        case .image: if let img = history.image(item) { annotator.open(image: img, item: item) }
+        case .video: videoEditor.open(item)
+        case .gif: NSWorkspace.shared.open(history.shareURL(item))
+        }
+    }
+
+    @discardableResult
+    func copy(_ item: CaptureItem, hud: Bool = false) -> String {
+        if item.kind == .image, let img = history.image(item) {
+            clipboard.copy(img)
+        } else {
+            clipboard.copyFile(history.shareURL(item))
+        }
+        if hud { showHUD("Copied") }
+        return "Copied"
+    }
+
+    func pin(_ item: CaptureItem) {
+        if let img = history.image(item) { pins.pin(img, scale: CGFloat(item.scale)) }
+    }
+
+    func ocr(_ item: CaptureItem) {
+        guard let img = history.image(item) else { return }
+        Task { @MainActor in
+            let text = await recognizeText(img)
+            if text.isEmpty {
+                showHUD("No text found", symbol: "text.magnifyingglass")
+            } else {
+                clipboard.copyText(text)
+                showHUD("Copied text", symbol: "text.viewfinder")
+            }
+        }
+    }
+
+    func reveal(_ item: CaptureItem) {
+        NSWorkspace.shared.activateFileViewerSelecting([history.shareURL(item)])
+    }
+
+    func trash(_ item: CaptureItem) {
+        if let saved = item.savedURL, FileManager.default.fileExists(atPath: saved.path) {
+            try? FileManager.default.trashItem(at: saved, resultingItemURL: nil)
+        }
+        history.delete(item)
+    }
+
+    @discardableResult
+    func exportCopy(of item: CaptureItem, to dir: URL? = nil) -> URL? {
+        let src = history.url(item)
+        let targetDir = dir ?? config.saveDirectoryURL
+        try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        let dest = FileNamer.unique(dir: targetDir, base: FileNamer.name(prefix: config.filePrefix), ext: src.pathExtension)
+        guard (try? FileManager.default.copyItem(at: src, to: dest)) != nil else { return nil }
+        var updated = item
+        updated.savedPath = dest.path
+        history.update(updated)
+        return dest
+    }
+
+    func runCountdown(seconds: Int, on screen: NSScreen? = NSScreen.under()) async -> Bool {
+        guard let screen else { return true }
         let size: CGFloat = 160
         let rect = NSRect(x: screen.frame.midX - size / 2, y: screen.frame.midY - size / 2, width: size, height: size)
-        let p = NSPanel.floating(frame: rect, level: .screenSaver, ignoresMouseEvents: true, isCaptureChrome: true)
         let fx = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: size, height: size))
         fx.material = .hudWindow
         fx.state = .active
@@ -102,16 +154,14 @@ final class CaptureServices {
         label.alignment = .center
         label.frame = NSRect(x: 0, y: 25, width: size, height: 110)
         fx.addSubview(label)
-        p.contentView = fx
+        let p = NSPanel.floating(frame: rect, content: fx, level: .screenSaver, ignoresMouseEvents: true, isCaptureChrome: true)
         p.orderFrontRegardless()
 
         var cancelled = false
-        let monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { e in
-            if e.keyCode == 53 { cancelled = true }
-        }
-        let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
-            if e.keyCode == 53 { cancelled = true; return nil }
-            return e
+        let monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { if $0.keyCode == 53 { cancelled = true } }
+        let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+            if $0.keyCode == 53 { cancelled = true; return nil }
+            return $0
         }
         for i in stride(from: seconds, to: 0, by: -1) {
             if cancelled { break }
@@ -119,13 +169,13 @@ final class CaptureServices {
             sound.pop()
             for _ in 0..<10 {
                 if cancelled { break }
-                try? await Task.sleep(nanoseconds: 100_000_000)
+                try? await Task.sleep(for: .milliseconds(100))
             }
         }
         if let monitor { NSEvent.removeMonitor(monitor) }
         if let local { NSEvent.removeMonitor(local) }
         p.orderOut(nil)
-        try? await Task.sleep(nanoseconds: 80_000_000)
+        try? await Task.sleep(for: .milliseconds(80))
         return !cancelled
     }
 
@@ -139,7 +189,6 @@ final class CaptureServices {
         pins.closeAll()
         annotator.closeAll()
         videoEditor.closeAll()
-        historyWindow.close()
         if desktopIcons.hidden { desktopIcons.show() }
         clipboard.resolvePromises()
         history.flushWrites()

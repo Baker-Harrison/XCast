@@ -19,12 +19,9 @@ struct ModulePageView: View {
                     EmptyEditor(symbol: info.3, title: "No Settings")
                 }
             } else {
-                EmptyEditor(
-                    symbol: "power",
-                    title: "\(info.1) is Off",
-                    actionTitle: "Turn On \(info.1)",
-                    action: { registry.setEnabled(module, true) }
-                )
+                EmptyEditor(symbol: "power", title: "\(info.1) is Off", actionTitle: "Turn On \(info.1)") {
+                    registry.setEnabled(module, true)
+                }
             }
         }
     }
@@ -36,9 +33,7 @@ struct AboutView: View {
 
     private var version: String {
         let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "dev"
-        let build = info?["CFBundleVersion"] as? String ?? "0"
-        return "Version \(short) (\(build))"
+        return "Version \(info?["CFBundleShortVersionString"] as? String ?? "dev") (\(info?["CFBundleVersion"] as? String ?? "0"))"
     }
 
     var body: some View {
@@ -46,40 +41,27 @@ struct AboutView: View {
             VStack(spacing: 14) {
                 XCastIconBadge(symbol: "command", color: .accentColor, size: 64)
                 VStack(spacing: 3) {
-                    Text("XCast")
-                        .font(.system(size: 22, weight: .bold))
+                    Text("XCast").font(.system(size: 22, weight: .bold))
                     Text("\(version) · \(registry.enabledIDs.count)/\(registry.modules.count) modules active")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+                        .font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
                 }
                 VStack(spacing: 6) {
-                    shortcut(settings.launcherHotKey.displayString, "Open XCast")
-                    shortcut("⌘1 – ⌘7", "Open workspace")
-                    shortcut("↑ ↓", "Navigate")
-                    shortcut("↵ / ⌘↵", "Primary / secondary action")
-                    shortcut("⌘K", "Actions")
-                    shortcut("Esc", "Back / close")
-                    shortcut("⌘,", "Settings")
+                    ForEach([
+                        (settings.launcherHotKey.displayString, "Open XCast"),
+                        ("⌘1 – ⌘7", "Open workspace"), ("↑ ↓", "Navigate"),
+                        ("↵ / ⌘↵", "Primary / secondary action"), ("⌘K", "Actions"),
+                        ("Esc", "Back / close"), ("⌘,", "Settings")
+                    ], id: \.1) { keys, description in
+                        HStack {
+                            Text(description).font(.system(size: 12)).foregroundStyle(.secondary)
+                            Spacer()
+                            XCastKeyCap(keys)
+                        }
+                    }
                 }
-                .padding(14)
-                .frame(maxWidth: 320)
-                .xcastCard(radius: 10)
-                .padding(.top, 8)
+                .padding(14).frame(maxWidth: 320).xcastCard(radius: 10).padding(.top, 8)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 44)
-            .padding(.horizontal, 24)
-        }
-    }
-
-    private func shortcut(_ keys: String, _ description: String) -> some View {
-        HStack {
-            Text(description)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            Spacer()
-            XCastKeyCap(keys)
+            .frame(maxWidth: .infinity).padding(.vertical, 44).padding(.horizontal, 24)
         }
     }
 }

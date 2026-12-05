@@ -206,11 +206,6 @@ final class MonitorSelfTests: XCTestCase {
         ))
         expect(noBattery.battery == nil, "desktops skip the battery reader")
 
-        let everything = makeSamplePlan(SampleContext(sampleEverything: true, hasBattery: true))
-        expect(everything.needsSample && everything.sensors == .full && everything.battery == .full && everything.processes && everything.wifi, "snapshot mode")
-        let everythingDesktop = makeSamplePlan(SampleContext(sampleEverything: true, hasBattery: false))
-        expect(everythingDesktop.battery == nil && everythingDesktop.cpu, "snapshot mode without a battery")
-
         let menuTemps = makeSamplePlan(SampleContext(
             labelVisible: true,
             metrics: [.cpuTemp, .fan],
@@ -556,8 +551,8 @@ final class MonitorSelfTests: XCTestCase {
 }
 
 final class ProcessReaderTests: XCTestCase {
-    func testSampleListsOwnProcessWithoutSpawning() {
-        let rows = ProcessReader().sample()
+    func testSampleListsOwnProcessWithoutSpawning() async {
+        let rows = await ProcessReader().sample()
         let me = rows.first { $0.pid == getpid() }
         XCTAssertNotNil(me)
         XCTAssertGreaterThan(me?.memory ?? 0, 0)

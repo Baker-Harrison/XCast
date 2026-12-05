@@ -94,33 +94,24 @@ final class RowScroller {
 
     func reveal(_ frame: CGRect, contentHeight: CGFloat, margin: CGFloat, toTop: Bool, animated: Bool) -> Bool {
         guard let scrollView else { return false }
-        let clip = scrollView.contentView
-        let visible = clip.bounds
-        let maxY = max(0, contentHeight - visible.height)
+        let clip = scrollView.contentView, visible = clip.bounds, maxY = max(0, contentHeight - visible.height)
         let target: CGFloat
-        if toTop {
-            target = 0
-        } else if frame.minY - margin < visible.minY {
-            target = frame.minY - margin
-        } else if frame.maxY + margin > visible.maxY {
-            target = frame.maxY + margin - visible.height
-        } else {
-            return true
-        }
+        if toTop { target = 0 }
+        else if frame.minY - margin < visible.minY { target = frame.minY - margin }
+        else if frame.maxY + margin > visible.maxY { target = frame.maxY + margin - visible.height }
+        else { return true }
         let clamped = min(max(target, 0), maxY)
         guard clamped != visible.minY else { return true }
         let origin = NSPoint(x: visible.minX, y: clamped)
         if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.12
-                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            NSAnimationContext.runAnimationGroup {
+                $0.duration = 0.12; $0.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 clip.animator().setBoundsOrigin(origin)
             } completionHandler: {
                 Task { @MainActor in scrollView.reflectScrolledClipView(clip) }
             }
         } else {
-            clip.scroll(to: origin)
-            scrollView.reflectScrolledClipView(clip)
+            clip.scroll(to: origin); scrollView.reflectScrolledClipView(clip)
         }
         return true
     }
@@ -128,14 +119,6 @@ final class RowScroller {
 
 struct RowScrollerAnchor: NSViewRepresentable {
     let scroller: RowScroller
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
-        scroller.anchorView = view
-        return view
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {
-        scroller.anchorView = view
-    }
+    func makeNSView(context: Context) -> NSView { let v = NSView(frame: .zero); scroller.anchorView = v; return v }
+    func updateNSView(_ view: NSView, context: Context) { scroller.anchorView = view }
 }

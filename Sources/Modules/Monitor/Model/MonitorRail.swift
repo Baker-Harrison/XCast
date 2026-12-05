@@ -7,6 +7,22 @@ struct MonitorRailEntry: Equatable {
 
 @MainActor
 enum MonitorRail {
+    static func entry(for kind: ModuleKind, services: MonitorServices) -> MonitorRailEntry {
+        let m = services.monitor
+        let cfg = services.config
+        switch kind {
+        case .cpu: return cpu(m.cpu.sample)
+        case .gpu: return gpu(m.gpu.sample)
+        case .memory: return memory(m.memory.sample)
+        case .disk: return disk(m.disk.sample, volumePath: cfg.disk.volumePath)
+        case .network: return network(m.network.sample, bits: cfg.network.useBits)
+        case .sensors: return sensors(m.sensors.sample, unit: cfg.tempUnit)
+        case .battery: return battery(m.battery.sample)
+        case .time: return time(Date())
+        case .weather: return weather(services.weather, unit: cfg.tempUnit)
+        }
+    }
+
     static func cpu(_ s: CPUSample) -> MonitorRailEntry {
         let load = s.loadAverage.first.map { String(format: "%.2f", $0) } ?? "—"
         return MonitorRailEntry(value: Fmt.percent(s.total),

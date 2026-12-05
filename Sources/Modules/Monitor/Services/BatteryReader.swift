@@ -17,16 +17,11 @@ struct BatterySample: Equatable, Sendable {
     var timeToEmpty: Int?
     var timeToFull: Int?
     var cycleCount: Int?
-    var designCapacity: Int?
-    var maxCapacity: Int?
-    var currentCapacity: Int?
     var health: Double?
     var condition: String?
-    var temperature: Double?
     var voltage: Double?
     var amperage: Double?
     var adapterWatts: Int?
-    var adapterName: String?
     var lowPowerMode = false
     var peripherals: [PeripheralBattery] = []
 
@@ -74,7 +69,7 @@ final class BatteryReader {
         s.lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
 
         if let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-        let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
+            let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] {
             for ps in list {
                 guard let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any],
                       d["Type"] as? String == "InternalBattery" else { continue }
@@ -95,33 +90,22 @@ final class BatteryReader {
 
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceNameMatching("AppleSmartBattery"))
         if service != 0, var p = IOKitUtil.properties(service) {
-            if let nested = p["BatteryData"] as? [String: Any] {
-                p.merge(nested) { top, _ in top }
-            }
+            if let nested = p["BatteryData"] as? [String: Any] { p.merge(nested) { top, _ in top } }
             s.present = true
             s.cycleCount = p.int("CycleCount")
-            s.designCapacity = p.int("DesignCapacity")
+            let design = p.int("DesignCapacity")
             let rawMax = p.int("NominalChargeCapacity") ?? p.int("AppleRawMaxCapacity")
-            let maxCap = p.int("MaxCapacity")
-            s.maxCapacity = rawMax ?? ((maxCap ?? 0) > 100 ? maxCap : nil)
-            s.currentCapacity = p.int("AppleRawCurrentCapacity") ?? p.int("CurrentCapacity").flatMap { $0 > 100 ? $0 : nil }
-            if let design = s.designCapacity, design > 0, let m = s.maxCapacity {
-                s.health = min(1.0, Double(m) / Double(design))
-            }
-            if let t = p.double("Temperature") ?? p.double("VirtualTemperature"), t > 0 { s.temperature = t / 100 }
+            let maxCap = rawMax ?? p.int("MaxCapacity").flatMap { $0 > 100 ? $0 : nil }
+            if let design, design > 0, let m = maxCap { s.health = min(1.0, Double(m) / Double(design)) }
             if let v = p.double("Voltage") { s.voltage = v / 1000 }
             if let a = (p["InstantAmperage"] as? NSNumber) ?? (p["Amperage"] as? NSNumber) {
                 s.amperage = Double(Int16(truncatingIfNeeded: a.int64Value))
             }
-            if let adapter = p["AdapterDetails"] as? [String: Any] {
-                s.adapterWatts = adapter.int("Watts")
-                s.adapterName = adapter["Name"] as? String ?? adapter["Description"] as? String
-            }
+            if let adapter = p["AdapterDetails"] as? [String: Any] { s.adapterWatts = adapter.int("Watts") }
             if let ext = p["ExternalConnected"] as? Bool { s.isPluggedIn = s.isPluggedIn || ext }
         }
         if service != 0 { IOObjectRelease(service) }
-
-        if !s.isPluggedIn { s.adapterWatts = nil; s.adapterName = nil }
+        if !s.isPluggedIn { s.adapterWatts = nil }
 
         if Date().timeIntervalSince(lastPeripheralScan) > 60 {
             lastPeripheralScan = Date()
@@ -138,7 +122,7 @@ final class BatteryReader {
             IOKitUtil.forEach(matching: cls) { service in
                 guard let pct = (IOKitUtil.property(service, "BatteryPercent") as? NSNumber)?.intValue,
                     let name = IOKitUtil.property(service, "Product") as? String,
-                      seen.insert(name).inserted else { return }
+                    seen.insert(name).inserted else { return }
                 result.append(PeripheralBattery(name: name, percent: pct))
             }
         }

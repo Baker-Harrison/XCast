@@ -36,52 +36,38 @@ public struct SettingsTabs: View {
                         let selected = pane.id == selection
                         let hovered = pane.id == hoveredID
                         Button {
-                            withAnimation(.snappy(duration: 0.18, extraBounce: 0)) {
-                                selection = pane.id
-                            }
+                            withAnimation(.snappy(duration: 0.18, extraBounce: 0)) { selection = pane.id }
                         } label: {
+                            let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
                             Text(pane.title)
                                 .font(.system(size: 12, weight: selected ? .semibold : .medium))
                                 .foregroundStyle(selected ? Color.primary : (hovered ? Color.primary.opacity(0.85) : Color.secondary))
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 11).padding(.vertical, 5)
                                 .background {
                                     if selected {
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(Color.primary.opacity(0.1))
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5)
-                                            )
+                                        shape.fill(Color.primary.opacity(0.1))
+                                            .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
                                             .matchedGeometryEffect(id: "activeSettingsTab", in: tabIndicator)
                                     } else if hovered {
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(Color.primary.opacity(0.05))
+                                        shape.fill(Color.primary.opacity(0.05))
                                     }
                                 }
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .onHover { inside in
-                            hoveredID = inside ? pane.id : (hoveredID == pane.id ? nil : hoveredID)
-                        }
+                        .onHover { hoveredID = $0 ? pane.id : (hoveredID == pane.id ? nil : hoveredID) }
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 7)
+                .padding(.horizontal, 16).padding(.vertical, 7)
                 Divider()
             }
             if let pane = panes.first(where: { $0.id == selection }) ?? panes.first {
-                pane.makeView()
-                    .id(pane.id)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                pane.makeView().id(pane.id).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
         .onChange(of: panes.map(\.id)) { _, ids in
-            if !ids.contains(selection), let first = ids.first {
-                selection = first
-            }
+            if !ids.contains(selection), let first = ids.first { selection = first }
         }
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 import EventKit
 import XCastKit
 
-struct CalendarEvent: Identifiable, Equatable {
+struct CalendarEvent: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let start: Date
@@ -44,8 +44,9 @@ final class CalendarStore: ObservableObject {
     }
 
     func requestAccess() {
-        ensureStore().requestFullAccessToEvents { granted, _ in
+        ensureStore().requestFullAccessToEvents { [weak self] granted, _ in
             MainThread.fromAnyThread {
+                guard let self else { return }
                 self.authorized = granted
                 self.reload()
             }
@@ -56,24 +57,26 @@ final class CalendarStore: ObservableObject {
         authorized = EKEventStore.authorizationStatus(for: .event) == .fullAccess
         guard authorized else { events = []; return }
         let store = ensureStore()
-        let start = Calendar.current.startOfDay(for: Date())
-        let end = Calendar.current.date(byAdding: .day, value: 7, to: start)!
+        let now = Date()
+        let start = Calendar.current.startOfDay(for: now)
+        guard let end = Calendar.current.date(byAdding: .day, value: 7, to: start) else { return }
         let pred = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         events = store.events(matching: pred)
-            .filter { $0.endDate > Date() }
+            .filter { $0.endDate > now }
             .sorted { $0.startDate < $1.startDate }
             .prefix(10)
             .map { e in
-                let c = e.calendar.cgColor.flatMap { NSColorHex.hex($0) } ?? "#4F8EF7"
+                let hex = e.calendar.cgColor.flatMap(NSColorHex.hex) ?? "#4F8EF7"
                 return CalendarEvent(id: e.eventIdentifier ?? UUID().uuidString, title: e.title ?? "Untitled",
-                                     start: e.startDate, end: e.endDate, isAllDay: e.isAllDay, colorHex: c)
+                                     start: e.startDate, end: e.endDate, isAllDay: e.isAllDay, colorHex: hex)
             }
     }
 }
 
 enum NSColorHex {
     static func hex(_ c: CGColor) -> String? {
-        guard let rgb = c.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil),
+        guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+            let rgb = c.converted(to: srgb, intent: .defaultIntent, options: nil),
             let comps = rgb.components, comps.count >= 3 else { return nil }
         return String(format: "#%02X%02X%02X", Int(comps[0] * 255), Int(comps[1] * 255), Int(comps[2] * 255))
     }

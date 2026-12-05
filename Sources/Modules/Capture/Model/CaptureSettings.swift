@@ -77,84 +77,38 @@ struct CaptureSettings: Codable, Equatable, Sendable {
     }
 
     static let storeKey = "capture.settings"
-    static let legacyDomain = "com.xshot.app"
 
     static var migrations: [SettingsMigration<CaptureSettings>] {
-        [
-            SettingsMigration { preferences, defaults in
-                readFlat(from: preferences, prefix: "capture.", defaults: defaults)
-            },
-            SettingsMigration { preferences, defaults in
-                guard preferences.isStandard, let legacy = PreferenceStore.suite(named: legacyDomain) else { return nil }
-                return readFlat(from: legacy, prefix: "", defaults: defaults)
-            },
-        ]
+        [SettingsMigration { readFlat(from: $0, prefix: "capture.", defaults: $1) }]
     }
 
     private static func readFlat(from store: PreferenceStore, prefix: String, defaults: CaptureSettings) -> CaptureSettings? {
-        var value = defaults
-        var found = false
-        func bool(_ key: String, _ assign: (Bool) -> Void) {
-            guard store.object(forKey: prefix + key) != nil else { return }
-            assign(store.bool(forKey: prefix + key))
-            found = true
-        }
-        func int(_ key: String, _ assign: (Int) -> Void) {
-            guard store.object(forKey: prefix + key) != nil else { return }
-            assign(store.integer(forKey: prefix + key))
-            found = true
-        }
-        func double(_ key: String, _ assign: (Double) -> Void) {
-            guard store.object(forKey: prefix + key) != nil else { return }
-            assign(store.double(forKey: prefix + key))
-            found = true
-        }
-        func string(_ key: String, _ assign: (String) -> Void) {
-            guard let s = store.string(forKey: prefix + key) else { return }
-            assign(s)
-            found = true
-        }
-
-        bool("saveToDisk") { value.saveToDisk = $0 }
-        bool("copyToClipboard") { value.copyToClipboard = $0 }
-        bool("showQuickAccess") { value.showQuickAccess = $0 }
-        bool("openAnnotator") { value.openAnnotator = $0 }
-        string("imageFormat") { if let f = ImageFormat(rawValue: $0) { value.imageFormat = f } }
-        double("jpgQuality") { value.jpgQuality = $0 }
-        bool("downscaleRetina") { value.downscaleRetina = $0 }
-        string("saveDirectory") { value.saveDirectory = $0 }
-        string("filePrefix") { value.filePrefix = $0 }
-        bool("freezeScreen") { value.freezeScreen = $0 }
-        bool("showMagnifier") { value.showMagnifier = $0 }
-        bool("showCrosshair") { value.showCrosshair = $0 }
-        bool("windowShadow") { value.windowShadow = $0 }
-        bool("windowBackground") { value.windowBackground = $0 }
-        bool("captureCursor") { value.captureCursor = $0 }
-        bool("playSounds") { value.playSounds = $0 }
-        bool("hideIconsWhileCapturing") { value.hideIconsWhileCapturing = $0 }
-        string("qaPosition") { if let p = QAPosition(rawValue: $0) { value.qaPosition = p } }
-        bool("qaAutoClose") { value.qaAutoClose = $0 }
-        int("qaAutoCloseSeconds") { value.qaAutoCloseSeconds = $0 }
-        int("recFPS") { value.recFPS = $0 }
-        bool("recSystemAudio") { value.recSystemAudio = $0 }
-        bool("recMic") { value.recMic = $0 }
-        bool("recShowClicks") { value.recShowClicks = $0 }
-        bool("recShowKeys") { value.recShowKeys = $0 }
-        bool("recShowCursor") { value.recShowCursor = $0 }
-        bool("recWebcam") { value.recWebcam = $0 }
-        bool("recCountdown") { value.recCountdown = $0 }
-        int("recQuality") { value.recQuality = $0 }
-        int("gifFPS") { value.gifFPS = $0 }
-        int("gifMaxWidth") { value.gifMaxWidth = $0 }
-        bool("keepHistory") { value.keepHistory = $0 }
-        int("historyDays") { value.historyDays = $0 }
-        int("timerSeconds") { value.timerSeconds = $0 }
-        bool("ocrKeepLineBreaks") { value.ocrKeepLineBreaks = $0 }
-        bool("ocrDetectQR") { value.ocrDetectQR = $0 }
-        bool("scrollAutoScroll") { value.scrollAutoScroll = $0 }
-        bool("useSystemShortcuts") { value.useSystemShortcuts = $0 }
-        bool("recStatusItem") { value.recStatusItem = $0 }
-
-        return found ? value : nil
+        var v = defaults, found = false
+        func b(_ k: String, _ set: (Bool) -> Void) { if store.object(forKey: prefix + k) != nil { set(store.bool(forKey: prefix + k)); found = true } }
+        func i(_ k: String, _ set: (Int) -> Void) { if store.object(forKey: prefix + k) != nil { set(store.integer(forKey: prefix + k)); found = true } }
+        func d(_ k: String, _ set: (Double) -> Void) { if store.object(forKey: prefix + k) != nil { set(store.double(forKey: prefix + k)); found = true } }
+        func s(_ k: String, _ set: (String) -> Void) { if let str = store.string(forKey: prefix + k) { set(str); found = true } }
+        b("saveToDisk") { v.saveToDisk = $0 }; b("copyToClipboard") { v.copyToClipboard = $0 }
+        b("showQuickAccess") { v.showQuickAccess = $0 }; b("openAnnotator") { v.openAnnotator = $0 }
+        s("imageFormat") { if let f = ImageFormat(rawValue: $0) { v.imageFormat = f } }
+        d("jpgQuality") { v.jpgQuality = $0 }; b("downscaleRetina") { v.downscaleRetina = $0 }
+        s("saveDirectory") { v.saveDirectory = $0 }; s("filePrefix") { v.filePrefix = $0 }
+        b("freezeScreen") { v.freezeScreen = $0 }; b("showMagnifier") { v.showMagnifier = $0 }
+        b("showCrosshair") { v.showCrosshair = $0 }; b("windowShadow") { v.windowShadow = $0 }
+        b("windowBackground") { v.windowBackground = $0 }; b("captureCursor") { v.captureCursor = $0 }
+        b("playSounds") { v.playSounds = $0 }; b("hideIconsWhileCapturing") { v.hideIconsWhileCapturing = $0 }
+        s("qaPosition") { if let p = QAPosition(rawValue: $0) { v.qaPosition = p } }
+        b("qaAutoClose") { v.qaAutoClose = $0 }; i("qaAutoCloseSeconds") { v.qaAutoCloseSeconds = $0 }
+        i("recFPS") { v.recFPS = $0 }; b("recSystemAudio") { v.recSystemAudio = $0 }
+        b("recMic") { v.recMic = $0 }; b("recShowClicks") { v.recShowClicks = $0 }
+        b("recShowKeys") { v.recShowKeys = $0 }; b("recShowCursor") { v.recShowCursor = $0 }
+        b("recWebcam") { v.recWebcam = $0 }; b("recCountdown") { v.recCountdown = $0 }
+        i("recQuality") { v.recQuality = $0 }; i("gifFPS") { v.gifFPS = $0 }
+        i("gifMaxWidth") { v.gifMaxWidth = $0 }; b("keepHistory") { v.keepHistory = $0 }
+        i("historyDays") { v.historyDays = $0 }; i("timerSeconds") { v.timerSeconds = $0 }
+        b("ocrKeepLineBreaks") { v.ocrKeepLineBreaks = $0 }; b("ocrDetectQR") { v.ocrDetectQR = $0 }
+        b("scrollAutoScroll") { v.scrollAutoScroll = $0 }; b("useSystemShortcuts") { v.useSystemShortcuts = $0 }
+        b("recStatusItem") { v.recStatusItem = $0 }
+        return found ? v : nil
     }
 }

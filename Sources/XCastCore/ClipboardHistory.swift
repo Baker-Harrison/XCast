@@ -21,15 +21,17 @@ public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable, Sendab
     public var isImage: Bool { imageFileName != nil }
 
     public var title: String {
-        let firstLine = text
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty } ?? text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if firstLine.count > 120 { return String(firstLine.prefix(120)) + "…" }
-        return firstLine
+        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { continue }
+            return trimmed.count > 120 ? String(trimmed.prefix(120)) + "…" : trimmed
+        }
+        return ""
     }
 
-    public var lineCount: Int { text.split(whereSeparator: \.isNewline).count }
+    public var lineCount: Int {
+        text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline).count
+    }
 }
 
 public struct ClipboardHistory: Codable, Equatable, Sendable {
@@ -50,31 +52,26 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
     @discardableResult
     public mutating func add(_ text: String, sourceApp: String? = nil, date: Date = Date()) -> Bool {
         guard Self.hasVisibleContent(text), Self.fitsLimit(text) else { return false }
-
-        if let index = entries.firstIndex(where: { $0.text == text }) {
-            var existing = entries.remove(at: index)
-            existing.date = date
-            if let sourceApp { existing.sourceApp = sourceApp }
-            entries.insert(existing, at: 0)
-        } else {
-            entries.insert(ClipboardEntry(text: text, date: date, sourceApp: sourceApp), at: 0)
-        }
-        trim()
+        upsert(matching: { $0.text == text }, make: { ClipboardEntry(text: text, date: date, sourceApp: sourceApp) }, sourceApp: sourceApp, date: date)
         return true
     }
 
     @discardableResult
     public mutating func addImage(fileName: String, summary: String, sourceApp: String? = nil, date: Date = Date()) -> Bool {
-        if let index = entries.firstIndex(where: { $0.imageFileName == fileName }) {
+        upsert(matching: { $0.imageFileName == fileName }, make: { ClipboardEntry(text: summary, date: date, sourceApp: sourceApp, imageFileName: fileName) }, sourceApp: sourceApp, date: date)
+        return true
+    }
+
+    private mutating func upsert(matching predicate: (ClipboardEntry) -> Bool, make: () -> ClipboardEntry, sourceApp: String?, date: Date) {
+        if let index = entries.firstIndex(where: predicate) {
             var existing = entries.remove(at: index)
             existing.date = date
             if let sourceApp { existing.sourceApp = sourceApp }
             entries.insert(existing, at: 0)
         } else {
-            entries.insert(ClipboardEntry(text: summary, date: date, sourceApp: sourceApp, imageFileName: fileName), at: 0)
+            entries.insert(make(), at: 0)
         }
         trim()
-        return true
     }
 
     public var referencedImageFiles: Set<String> {

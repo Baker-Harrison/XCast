@@ -77,7 +77,7 @@ extension AwakeModule {
     }
 
     func extensionCommands() -> [ModuleCommand] {
-        [15, 30, 60, 120].map { minutes in
+        AwakeFormat.extensionPresets.map { minutes in
             let seconds = Double(minutes) * 60
             return command("extend-\(minutes)", "Extend by \(AwakeFormat.duration(seconds))", symbol: "plus.circle") { [weak self] in
                 self?.sessions.extend(by: seconds)
@@ -91,7 +91,7 @@ extension AwakeModule {
             self?.sessions.start(.indefinite)
             return "Keeping your Mac awake"
         }]
-        for minutes in [15, 30, 45, 60, 120, 180, 240, 480, 720] {
+        for minutes in AwakeFormat.durationPresets {
             let seconds = Double(minutes) * 60
             list.append(command("for-\(minutes)", AwakeFormat.duration(seconds),
                                 subtitle: "Until \(AwakeFormat.dateTime(Date().addingTimeInterval(seconds)))", symbol: "clock") { [weak self] in

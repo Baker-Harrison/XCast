@@ -8,13 +8,10 @@ final class Capture {
     private var busy = false
     private var reserved = Set<String>()
 
-    init(services: CaptureServices) {
-        self.services = services
-    }
+    init(services: CaptureServices) { self.services = services }
 
     private func guarded(_ work: @escaping () async -> Void) {
-        guard !busy, services.activeSelection == nil else { return }
-        guard services.context.ensure(.screenRecording, for: "Capture") else { return }
+        guard !busy, services.activeSelection == nil, services.context.ensure(.screenRecording, for: "Capture") else { return }
         busy = true
         Task {
             let hid = await services.desktopIcons.hideTemporarilyIfNeeded()
@@ -40,7 +37,7 @@ final class Capture {
 
     func captureFullscreen() {
         guarded {
-            let screen = NSScreen.under()
+            guard let screen = NSScreen.under() else { return }
             do {
                 let img = try await self.services.screenCapture.captureDisplay(screen.displayID)
                 self.deliver(img, scale: screen.backingScaleFactor)
@@ -49,10 +46,7 @@ final class Capture {
     }
 
     func capturePrevious() {
-        guard let last = lastArea, let screen = NSScreen.with(displayID: last.display) else {
-            captureArea()
-            return
-        }
+        guard let last = lastArea, let screen = NSScreen.with(displayID: last.display) else { captureArea(); return }
         guarded {
             do {
                 let img = try await self.services.screenCapture.captureDisplay(last.display, sourceRect: last.rect)
@@ -64,8 +58,8 @@ final class Capture {
     func selfTimer(seconds: Int? = nil) {
         let delay = seconds ?? services.config.clampedTimerSeconds
         guarded {
-            guard let o = await SelectionController.select(services: self.services, purpose: .timer) else { return }
-            guard await self.services.runCountdown(seconds: delay, on: o.result.screen) else { return }
+            guard let o = await SelectionController.select(services: self.services, purpose: .timer),
+                  await self.services.runCountdown(seconds: delay, on: o.result.screen) else { return }
             do {
                 let img = try await self.liveImage(for: o.result)
                 self.deliver(img, scale: o.result.screen.backingScaleFactor)
@@ -105,7 +99,8 @@ final class Capture {
     private func finishSelection(_ o: SelectionOutcome) async {
         do {
             let img = try await image(for: o)
-            deliver(img, scale: o.result.screen.backingScaleFactor, isWindow: { if case .window = o.result { return true }; return false }())
+            let isWindow: Bool = if case .window = o.result { true } else { false }
+            deliver(img, scale: o.result.screen.backingScaleFactor, isWindow: isWindow)
         } catch { report(error) }
     }
 
@@ -140,24 +135,18 @@ final class Capture {
 
     func deliver(_ raw: CGImage, scale: CGFloat, isWindow: Bool = false) {
         let cfg = services.config
-        var img = raw
-        var scale = scale
-        if cfg.downscaleRetina && scale > 1 {
-            if let r = img.resized(to: CGSize(width: CGFloat(img.width) / scale, height: CGFloat(img.height) / scale)) {
-                img = r
-                scale = 1
-            }
+        var img = raw, scale = scale
+        if cfg.downscaleRetina && scale > 1,
+           let r = img.resized(to: CGSize(width: CGFloat(img.width) / scale, height: CGFloat(img.height) / scale)) {
+            img = r; scale = 1
         }
         if isWindow && cfg.windowBackground {
-            var bg = BackgroundSettings()
-            bg.enabled = true
-            bg.padding = 48 * scale
-            img = BackgroundRenderer.apply(bg, to: img) ?? img
+            img = WindowBackground.apply(to: img, padding: 48 * scale) ?? img
         }
         services.sound.capture()
         let fmt = cfg.imageFormat
         let saveURL = cfg.saveToDisk ? reserveSaveURL(ext: fmt.ext) : nil
-        let item = services.history.add(image: img, scale: scale, format: fmt, saveTo: saveURL) { [weak self] ok in
+        let item = services.history.add(image: img, scale: scale, format: fmt, quality: cfg.jpgQuality, saveTo: saveURL) { [weak self] ok in
             if let saveURL { self?.reserved.remove(saveURL.path) }
             if !ok, saveURL != nil { self?.report(CaptureError.failed("Could not save screenshot")) }
         }
@@ -185,19 +174,16 @@ final class Capture {
         return url
     }
 
-    func releaseSaveURL(_ url: URL) {
-        reserved.remove(url.path)
-    }
+    func releaseSaveURL(_ url: URL) { reserved.remove(url.path) }
 
     @discardableResult
     func saveToDisk(_ img: CGImage, dir: URL? = nil) -> URL? {
         let cfg = services.config
         let targetDir = dir ?? cfg.saveDirectoryURL
-        let fmt = cfg.imageFormat
         try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
-        let url = FileNamer.unique(dir: targetDir, base: FileNamer.name(prefix: cfg.filePrefix), ext: fmt.ext)
+        let url = FileNamer.unique(dir: targetDir, base: FileNamer.name(prefix: cfg.filePrefix), ext: cfg.imageFormat.ext)
         do {
-            try ImageExport.write(img, to: url, format: fmt, quality: cfg.jpgQuality)
+            try ImageExport.write(img, to: url, format: cfg.imageFormat, quality: cfg.jpgQuality)
             return url
         } catch {
             report(error)
@@ -223,7 +209,7 @@ final class Capture {
             services.showHUD("No image on clipboard", symbol: "doc.on.clipboard")
             return
         }
-        services.pins.pin(img, scale: NSScreen.under().backingScaleFactor)
+        services.pins.pin(img, scale: NSScreen.under()?.backingScaleFactor ?? 2)
     }
 
     func openImageFile() {

@@ -21,11 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         settingsWindow = SettingsWindowController(environment: environment)
         environment.openSettings = { [weak self] tab, itemID in self?.settingsWindow.show(tab: tab, selecting: itemID) }
         environment.setHotKeyPaused = { [weak self] paused in
-            if paused {
-                self?.hotKey = nil
-            } else {
-                self?.registerHotKey()
-            }
+            if paused { self?.hotKey = nil } else { self?.registerHotKey() }
         }
         menuBar.populate = { [weak self] menu in self?.fillStatusMenu(menu) }
         environment.modules.startEnabled(staggered: true)
@@ -35,11 +31,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         registerHotKey()
         watchMemoryPressure()
 
-        NotificationCenter.default.addObserver(self, selector: #selector(hotKeyChanged),
-                                               name: .xcastHotKeyChanged, object: nil)
-
-        environment.settings.$showMenuBarIcon
-            .removeDuplicates()
+        environment.settings.$launcherHotKey.dropFirst()
+            .sink { [weak self] _ in self?.registerHotKey() }
+            .store(in: &cancellables)
+        environment.settings.$showMenuBarIcon.removeDuplicates()
             .sink { [weak self] show in self?.menuBar.setUserWantsIcon(show) }
             .store(in: &cancellables)
 
@@ -115,43 +110,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         memoryPressure = source
     }
 
-    @objc private func hotKeyChanged() {
-        registerHotKey()
-    }
-
     private func registerHotKey() {
         hotKey = nil
         let combo = environment.settings.launcherHotKey
-        hotKey = HotKey(combo: combo) { [weak self] in
-            self?.launcher.toggle()
-        }
+        hotKey = HotKey(combo: combo) { [weak self] in self?.launcher.toggle() }
         if hotKey == nil {
             NSLog("XCast: could not register hotkey \(combo.displayString); it may be in use by another app.")
         }
     }
 
     private func fillStatusMenu(_ menu: NSMenu) {
-        let combo = environment.settings.launcherHotKey.displayString
         let open = NSMenuItem(title: "Open XCast", action: #selector(openLauncher), keyEquivalent: "")
         open.target = self
         open.image = NSImage(systemSymbolName: "command", accessibilityDescription: nil)
-        open.toolTip = combo
+        open.toolTip = environment.settings.launcherHotKey.displayString
         menu.addItem(open)
         menu.addItem(.separator())
-        let workspaces: [(id: String, title: String, symbol: String)] = [
-            ("clipboard", "Clipboard History", "doc.on.clipboard"),
-            ("capture", "Captures", "camera.viewfinder"),
-            ("monitor", "System Monitor", "gauge.with.dots.needle.67percent"),
-            ("focus", "Focus Timer", "timer"),
-            ("awake", "Keep Awake", "bolt.fill"),
-            ("windows", "Window Snapping", "rectangle.split.2x2.fill"),
-            ("media", "Now Playing", "music.note"),
-        ]
-        for ws in workspaces where ws.id == "clipboard" || environment.modules.module(withID: ws.id) != nil {
-            let item = NSMenuItem(title: ws.title, action: #selector(openWorkspaceFromMenu(_:)), keyEquivalent: "")
+        for ws in WorkspaceDescriptor.all where ws.id == "clipboard" || environment.modules.module(withID: ws.id) != nil {
+            let item = NSMenuItem(title: ws.menuTitle, action: #selector(openWorkspaceFromMenu(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = ws.id
-            item.image = NSImage(systemSymbolName: ws.symbol, accessibilityDescription: nil)
+            item.image = NSImage(systemSymbolName: ws.menuSymbol, accessibilityDescription: nil)
             menu.addItem(item)
         }
         let moduleItems = environment.modules.menuItems()
@@ -168,57 +147,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
 
     private func buildMainMenu() {
         let main = NSMenu()
-
-        let appItem = NSMenuItem()
-        let appMenu = NSMenu()
+        func addMenu(_ title: String?, _ items: [NSMenuItem]) {
+            let item = NSMenuItem()
+            let menu = title.map { NSMenu(title: $0) } ?? NSMenu()
+            items.forEach(menu.addItem)
+            item.submenu = menu
+            main.addItem(item)
+        }
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
-        appMenu.addItem(settings)
-        appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Hide XCast", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
-        appMenu.addItem(NSMenuItem(title: "Quit XCast", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        appItem.submenu = appMenu
-        main.addItem(appItem)
-
-        let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
+        addMenu(nil, [
+            settings, .separator(),
+            NSMenuItem(title: "Hide XCast", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"),
+            NSMenuItem(title: "Quit XCast", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        ])
         let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
-        editMenu.addItem(redo)
-        editMenu.addItem(.separator())
-        editMenu.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        editMenu.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        editMenu.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        editMenu.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
-        editItem.submenu = editMenu
-        main.addItem(editItem)
-
-        let windowItem = NSMenuItem()
-        let windowMenu = NSMenu(title: "Window")
-        windowMenu.addItem(NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
-        windowMenu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
-        windowItem.submenu = windowMenu
-        main.addItem(windowItem)
-
+        addMenu("Edit", [
+            NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"), redo, .separator(),
+            NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"),
+            NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"),
+            NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"),
+            NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        ])
+        addMenu("Window", [
+            NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"),
+            NSMenuItem(title: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        ])
         NSApp.mainMenu = main
     }
 
-    @objc private func openLauncher() {
-        launcher.show()
-    }
-
+    @objc private func openLauncher() { launcher.show() }
     @objc private func openWorkspaceFromMenu(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        launcher.openWorkspace(id)
+        if let id = sender.representedObject as? String { launcher.openWorkspace(id) }
     }
-
-    @objc private func openClipboardHistory() {
-        launcher.openWorkspace("clipboard")
-    }
-
-    @objc private func openSettingsWindow() {
-        launcher.hide()
-        settingsWindow.show()
-    }
+    @objc private func openSettingsWindow() { launcher.hide(); settingsWindow.show() }
 }

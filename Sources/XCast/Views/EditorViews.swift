@@ -31,20 +31,10 @@ struct EditorFooterView: View {
             Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
             Text("Unsaved changes")
             Spacer()
-            promptButton("Save", keys: "↩") { viewModel.saveAndExitEditor() }
-            promptButton("Discard", keys: "⌘⌫") { viewModel.discardAndExitEditor() }
-            promptButton("Keep Editing", keys: "Esc") { editor.keepEditing() }
+            FooterKeyHint(label: "Save", keys: "↩", primary: true) { viewModel.saveAndExitEditor() }
+            FooterKeyHint(label: "Discard", keys: "⌘⌫", primary: true) { viewModel.discardAndExitEditor() }
+            FooterKeyHint(label: "Keep Editing", keys: "Esc", primary: true) { editor.keepEditing() }
         }
-    }
-
-    private func promptButton(_ title: String, keys: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(title).foregroundStyle(.primary)
-                KeyCap(text: keys)
-            }
-        }
-        .buttonStyle(.plain)
     }
 
     private var standardFooter: some View {
@@ -53,18 +43,14 @@ struct EditorFooterView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
                     Text(viewModel.currentScreen.closesLauncherOnExit ? "Done" : "Back").foregroundStyle(.primary)
-                    KeyCap(text: "Esc")
+                    XCastKeyCap("Esc", compact: true)
                 }
                 .fixedSize()
             }
             .buttonStyle(.plain)
             Spacer(minLength: 12)
-            ForEach(editor.footerHints.indices, id: \.self) { index in
-                HStack(spacing: 6) {
-                    Text(editor.footerHints[index].label).foregroundStyle(.secondary)
-                    KeyCap(text: editor.footerHints[index].keys)
-                }
-                .fixedSize()
+            ForEach(editor.footerHints.indices, id: \.self) { i in
+                FooterKeyHint(label: editor.footerHints[i].label, keys: editor.footerHints[i].keys).fixedSize()
             }
         }
     }

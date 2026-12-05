@@ -19,8 +19,7 @@ extension MonitorModule {
     }
 
     func processCommands(byMemory: Bool) -> [ModuleCommand] {
-        guard let readings else { return [] }
-        let rows = readings.topProcesses()
+        let rows = services.monitor.cachedTopProcesses()
             .sorted { byMemory ? $0.memory > $1.memory : $0.cpu > $1.cpu }
             .prefix(40)
         return rows.map { row in

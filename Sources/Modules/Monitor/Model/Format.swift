@@ -2,8 +2,7 @@ import Foundation
 
 enum Fmt: Sendable {
     static func percent(_ fraction: Double, digits: Int = 0) -> String {
-        let v = max(0, fraction * 100)
-        return String(format: "%.\(digits)f%%", v)
+        String(format: "%.\(digits)f%%", max(0, fraction * 100))
     }
 
     static func bytes(_ value: Double, digits: Int = 1) -> String {
@@ -12,8 +11,7 @@ enum Fmt: Sendable {
         var i = 0
         while v >= 1000 && i < units.count - 1 { v /= 1000; i += 1 }
         if i == 0 { return String(format: "%.0f B", v) }
-        let d = v >= 100 ? 0 : digits
-        return String(format: "%.\(d)f %@", v, units[i])
+        return String(format: "%.\(v >= 100 ? 0 : digits)f %@", v, units[i])
     }
 
     static func bytes(_ value: UInt64) -> String { bytes(Double(value)) }
@@ -40,14 +38,12 @@ enum Fmt: Sendable {
         var i = 0
         while v >= 1000 && i < units.count - 1 { v /= 1000; i += 1 }
         let suffix = compact ? units[i] : units[i] + "/s"
-        if i == 0 || v >= 100 { return String(format: "%.0f %@", v, suffix) }
-        return String(format: "%.1f %@", v, suffix)
+        return String(format: i == 0 || v >= 100 ? "%.0f %@" : "%.1f %@", v, suffix)
     }
 
     static func temperature(_ celsius: Double?, unit: TempUnit, digits: Int = 0) -> String {
         guard let c = celsius else { return "—" }
-        let v = unit == .celsius ? c : c * 9 / 5 + 32
-        return String(format: "%.\(digits)f°", v)
+        return String(format: "%.\(digits)f°", unit == .celsius ? c : c * 9 / 5 + 32)
     }
 
     static func duration(_ seconds: TimeInterval) -> String {
@@ -65,4 +61,13 @@ enum Fmt: Sendable {
     static func rpm(_ v: Double) -> String { String(format: "%.0f rpm", v) }
 
     static func number(_ v: Double, digits: Int = 2) -> String { String(format: "%.\(digits)f", v) }
+
+    static func signalWord(_ rssi: Int) -> String {
+        switch rssi {
+        case (-55)...: return "Excellent"
+        case (-67)...: return "Good"
+        case (-75)...: return "Fair"
+        default: return "Weak"
+        }
+    }
 }

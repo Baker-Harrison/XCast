@@ -13,37 +13,26 @@ struct ClipboardImageStore: Sendable {
 
     let directory: URL
 
-    static var standard: ClipboardImageStore {
-        ClipboardImageStore(directory: JSONFileStore.applicationSupportDirectory.appendingPathComponent("clipboard-images", isDirectory: true))
-    }
-
-    func url(for fileName: String) -> URL {
-        directory.appendingPathComponent(fileName)
-    }
+    func url(for fileName: String) -> URL { directory.appendingPathComponent(fileName) }
 
     func store(imageData: Data) -> StoredClipboardImage? {
         guard imageData.count <= Self.maxSourceBytes,
-              let representation = NSBitmapImageRep(data: imageData),
-              let png = representation.representation(using: .png, properties: [:]) else { return nil }
-        let digest = SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined().prefix(32)
-        let fileName = "\(digest).png"
+              let rep = NSBitmapImageRep(data: imageData),
+              let png = rep.representation(using: .png, properties: [:]) else { return nil }
+        let fileName = "\(SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined().prefix(32)).png"
+        let target = url(for: fileName)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: url(for: fileName).path) {
-                try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url(for: fileName).path)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: target.path)
             } else {
-                try png.write(to: url(for: fileName), options: .atomic)
+                try png.write(to: target, options: .atomic)
             }
-        } catch {
-            return nil
-        }
-        return StoredClipboardImage(fileName: fileName,
-                                    summary: "Image \(representation.pixelsWide)×\(representation.pixelsHigh)")
+        } catch { return nil }
+        return StoredClipboardImage(fileName: fileName, summary: "Image \(rep.pixelsWide)×\(rep.pixelsHigh)")
     }
 
-    func image(named fileName: String) -> NSImage? {
-        NSImage(contentsOf: url(for: fileName))
-    }
+    func image(named fileName: String) -> NSImage? { NSImage(contentsOf: url(for: fileName)) }
 
     func prune(keeping referenced: Set<String>) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []

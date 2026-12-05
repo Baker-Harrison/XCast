@@ -34,11 +34,12 @@ final class SelectionView: NSView {
     private let windowLayer = CALayer()
     private let hLine = CALayer()
     private let vLine = CALayer()
-    private let label = DigitLabel()
+    private let label = CATextLayer()
     private let magLayer = CALayer()
     private let magImage = CALayer()
     private let magCenter = CALayer()
     private let magLabel = CATextLayer()
+    private var lastCoords = (-1, -1)
 
     init(screen: NSScreen, controller: SelectionController) {
         self.screen = screen
@@ -48,7 +49,8 @@ final class SelectionView: NSView {
         let root = layer!
         let scale = screen.backingScaleFactor
         root.backgroundColor = NSColor.black.withAlphaComponent(0.004).cgColor
-        for l in [snapLayer, windowLayer, dimLayer, selLayer, hLine, vLine, magLayer, label] { root.addSublayer(l) }
+        [snapLayer, windowLayer, dimLayer, selLayer, hLine, vLine, magLayer, label].forEach(root.addSublayer)
+
         dimLayer.fillRule = .evenOdd
         dimLayer.fillColor = NSColor.black.withAlphaComponent(0.35).cgColor
         dimLayer.frame = bounds
@@ -58,7 +60,6 @@ final class SelectionView: NSView {
             snapLayer.frame = bounds
         }
         windowLayer.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.25).cgColor
-        selLayer.backgroundColor = NSColor.clear.cgColor
         selLayer.borderColor = NSColor(white: 1, alpha: 0.9).cgColor
         selLayer.borderWidth = 1
         selLayer.shadowColor = NSColor.black.cgColor
@@ -66,7 +67,17 @@ final class SelectionView: NSView {
         selLayer.shadowRadius = 1
         selLayer.shadowOffset = .zero
         for l in [hLine, vLine] { l.backgroundColor = NSColor.white.withAlphaComponent(0.6).cgColor }
-        label.setup(scale: scale)
+
+        label.contentsScale = scale
+        label.fontSize = 11
+        label.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+        label.alignmentMode = .right
+        label.foregroundColor = NSColor.white.cgColor
+        label.shadowColor = NSColor.black.cgColor
+        label.shadowOpacity = 0.9
+        label.shadowRadius = 1.5
+        label.shadowOffset = .zero
+
         magLayer.bounds = CGRect(x: 0, y: 0, width: 128, height: 128)
         magLayer.cornerRadius = 14
         magLayer.masksToBounds = true
@@ -75,20 +86,19 @@ final class SelectionView: NSView {
         magLayer.backgroundColor = NSColor.black.cgColor
         magImage.frame = magLayer.bounds
         magImage.magnificationFilter = .nearest
-        magLayer.addSublayer(magImage)
         let cell = 128.0 / 15.0
         magCenter.frame = CGRect(x: 7 * cell, y: 7 * cell, width: cell, height: cell)
         magCenter.borderColor = NSColor.white.cgColor
         magCenter.borderWidth = 1.5
-        magLayer.addSublayer(magCenter)
         magLabel.contentsScale = scale
         magLabel.fontSize = 10
         magLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
         magLabel.alignmentMode = .center
         magLabel.foregroundColor = NSColor.white.cgColor
         magLabel.backgroundColor = NSColor.black.withAlphaComponent(0.7).cgColor
-        magLabel.frame = CGRect(x: 0, y: 128 - 16, width: 128, height: 16)
-        magLayer.addSublayer(magLabel)
+        magLabel.frame = CGRect(x: 0, y: 112, width: 128, height: 16)
+        [magImage, magCenter, magLabel].forEach(magLayer.addSublayer)
+
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect, .cursorUpdate], owner: self))
         update()
     }
@@ -151,8 +161,8 @@ final class SelectionView: NSView {
         if !label.isHidden {
             let a = sel.map { Int($0.width) } ?? Int(m.x)
             let b = sel.map { Int($0.height) } ?? Int(m.y)
-            label.set(a, b)
-            let size = label.size
+            if (a, b) != lastCoords { lastCoords = (a, b); label.string = "\(max(0, a))\n\(max(0, b))" }
+            let size = CGSize(width: 44, height: 28)
             var o = CGPoint(x: m.x + 12, y: m.y + 10)
             if o.x + size.width > bounds.width - 4 { o.x = m.x - 24 - size.width }
             if o.y + size.height > bounds.height - 4 { o.y = m.y - 20 - size.height }
@@ -180,71 +190,5 @@ final class SelectionView: NSView {
         ctx.draw(px, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         guard let data = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         return String(format: "#%02X%02X%02X", data[0], data[1], data[2])
-    }
-}
-
-final class DigitLabel: CALayer {
-    @MainActor private static var glyphCache: [CGFloat: [CGImage]] = [:]
-    @MainActor static func purgeCache() { glyphCache.removeAll() }
-    private var glyphs: [CGImage] = []
-    private var cells: [[CALayer]] = [[], []]
-    private let maxDigits = 5
-    private var glyphSize = CGSize(width: 7, height: 13)
-    private var last = (-1, -1)
-
-    var size: CGSize { CGSize(width: glyphSize.width * CGFloat(maxDigits) + 4, height: glyphSize.height * 2) }
-
-    @MainActor
-    func setup(scale: CGFloat) {
-        glyphs = DigitLabel.glyphs(scale: scale)
-        if let g = glyphs.first { glyphSize = CGSize(width: CGFloat(g.width) / scale, height: CGFloat(g.height) / scale) }
-        for row in 0..<2 {
-            for i in 0..<maxDigits {
-                let l = CALayer()
-                l.contentsScale = scale
-                l.frame = CGRect(x: CGFloat(i) * glyphSize.width, y: CGFloat(row) * glyphSize.height, width: glyphSize.width, height: glyphSize.height)
-                addSublayer(l)
-                cells[row].append(l)
-            }
-        }
-    }
-
-    func set(_ a: Int, _ b: Int) {
-        guard (a, b) != last else { return }
-        last = (a, b)
-        for (row, v) in [a, b].enumerated() {
-            let digits = Array(String(max(0, v))).compactMap { $0.wholeNumberValue }.suffix(maxDigits)
-            let pad = maxDigits - digits.count
-            for i in 0..<maxDigits {
-                let cell = cells[row][i]
-                if i < pad { cell.isHidden = true } else {
-                    cell.isHidden = false
-                    cell.contents = glyphs[digits[digits.startIndex + i - pad]]
-                }
-            }
-        }
-    }
-
-    @MainActor
-    private static func glyphs(scale: CGFloat) -> [CGImage] {
-        if let g = glyphCache[scale] { return g }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.9)
-        shadow.shadowBlurRadius = 1.5
-        shadow.shadowOffset = .zero
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white, .shadow: shadow]
-        let w = ceil(NSAttributedString(string: "0", attributes: attrs).size().width) + 1, h: CGFloat = 13
-        let out: [CGImage] = (0...9).compactMap { d in
-            guard let ctx = makeContext(width: Int(w * scale), height: Int(h * scale)) else { return nil }
-            ctx.scaleBy(x: scale, y: scale)
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-            NSAttributedString(string: "\(d)", attributes: attrs).draw(at: CGPoint(x: 0.5, y: 0))
-            NSGraphicsContext.restoreGraphicsState()
-            return ctx.makeImage()
-        }
-        glyphCache[scale] = out
-        return out
     }
 }

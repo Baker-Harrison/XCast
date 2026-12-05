@@ -6,6 +6,7 @@ import CoreLocation
 final class LocationProvider: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var continuations: [CheckedContinuation<CLLocation?, Never>] = []
+    private var timeoutTask: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -17,21 +18,37 @@ final class LocationProvider: NSObject, ObservableObject, @preconcurrency CLLoca
 
     func requestLocation() async -> CLLocation? {
         await withCheckedContinuation { cont in
-            MainThread.next {
+            MainThread.next { [weak self] in
+                guard let self else { cont.resume(returning: nil); return }
                 self.continuations.append(cont)
                 switch self.manager.authorizationStatus {
-                case .notDetermined: self.manager.requestWhenInUseAuthorization()
-                case .denied, .restricted: self.finish(nil)
-                default: self.manager.requestLocation()
+                case .notDetermined:
+                    self.scheduleTimeout()
+                    self.manager.requestWhenInUseAuthorization()
+                case .denied, .restricted:
+                    self.finish(nil)
+                default:
+                    self.scheduleTimeout()
+                    self.manager.requestLocation()
                 }
             }
         }
     }
 
+    private func scheduleTimeout() {
+        timeoutTask?.cancel()
+        timeoutTask = MainThread.after(15) { [weak self] in
+            guard let self, !self.continuations.isEmpty else { return }
+            self.finish(self.manager.location)
+        }
+    }
+
     private func finish(_ loc: CLLocation?) {
-        let c = continuations
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        let pending = continuations
         continuations.removeAll()
-        c.forEach { $0.resume(returning: loc) }
+        pending.forEach { $0.resume(returning: loc) }
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {

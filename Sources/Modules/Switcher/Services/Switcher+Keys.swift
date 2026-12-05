@@ -1,11 +1,13 @@
-import XCastKit
 import AppKit
+import Carbon.HIToolbox
+import XCastKit
 
 @MainActor
 extension Switcher {
     static func normalize(_ flags: NSEvent.ModifierFlags, keyCode: UInt16) -> NSEvent.ModifierFlags {
         var f = flags.intersection(KeyCombo.relevantModifiers)
-        if KeyCombo.specialKeys[Int(keyCode)] != nil && keyCode != KeyCode.tab && keyCode != KeyCode.space && keyCode != KeyCode.escape { f.remove(.function) }
+        let code = Int(keyCode)
+        if KeyNames.special[code] != nil && code != kVK_Tab && code != kVK_Space && code != kVK_Escape { f.remove(.function) }
         return f
     }
 
@@ -36,7 +38,7 @@ extension Switcher {
 
         if keyCode == sc.nextKey.keyCode && sc.nextKey.isSet {
             let rest = extra.subtracting(sc.nextKey.flags)
-            if !prevFlags.isEmpty && rest == prevFlags { cycle(-1) } else { cycle(1) }
+            cycle(!prevFlags.isEmpty && rest == prevFlags ? -1 : 1)
             return true
         }
         for (i, other) in prefs.shortcuts.enumerated() where i != shortcutIndex && other.enabled && other.nextKey.keyCode == keyCode {
@@ -45,15 +47,15 @@ extension Switcher {
                 return true
             }
         }
-
-        if keyCode == KeyCode.returnKey || keyCode == KeyCode.enter { focusSelected(); return true }
+        if keyCode == UInt16(kVK_Return) || keyCode == UInt16(kVK_ANSI_KeypadEnter) { focusSelected(); return true }
 
         if search != nil {
-            if matches(prefs.cancelKey, keyCode: keyCode, extra: extra) || keyCode == KeyCode.escape {
-                if search?.isEmpty == false { search = ""; applySearch() } else { search = nil; applySearch() }
+            if matches(prefs.cancelKey, keyCode: keyCode, extra: extra) || keyCode == UInt16(kVK_Escape) {
+                search = search?.isEmpty == false ? "" : nil
+                applySearch()
                 return true
             }
-            if keyCode == KeyCode.delete {
+            if keyCode == UInt16(kVK_Delete) {
                 if var s = search, !s.isEmpty { s.removeLast(); search = s; applySearch() }
                 return true
             }
@@ -70,11 +72,11 @@ extension Switcher {
         if matches(prefs.focusKey, keyCode: keyCode, extra: extra) { focusSelected(); return true }
         if handleArrows(keyCode) { return true }
         if prefs.vimKeysEnabled && extra.isEmpty {
-            switch keyCode {
-            case KeyCode.h: cycle(-1); return true
-            case KeyCode.l: cycle(1); return true
-            case KeyCode.k: moveVertical(.up); return true
-            case KeyCode.j: moveVertical(.down); return true
+            switch Int(keyCode) {
+            case kVK_ANSI_H: cycle(-1); return true
+            case kVK_ANSI_L: cycle(1); return true
+            case kVK_ANSI_K: moveVertical(.up); return true
+            case kVK_ANSI_J: moveVertical(.down); return true
             default: break
             }
         }
@@ -89,11 +91,11 @@ extension Switcher {
 
     func handleArrows(_ keyCode: UInt16) -> Bool {
         guard prefs.arrowKeysEnabled else { return false }
-        switch keyCode {
-        case KeyCode.left: cycle(-1)
-        case KeyCode.right: cycle(1)
-        case KeyCode.up: moveVertical(.up)
-        case KeyCode.down: moveVertical(.down)
+        switch Int(keyCode) {
+        case kVK_LeftArrow: cycle(-1)
+        case kVK_RightArrow: cycle(1)
+        case kVK_UpArrow: moveVertical(.up)
+        case kVK_DownArrow: moveVertical(.down)
         default: return false
         }
         return true

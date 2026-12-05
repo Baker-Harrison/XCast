@@ -13,11 +13,7 @@ struct TimeSection: View {
                       value: now.formatted(date: .omitted, time: .shortened)) {
                 let clocks = settings.value.time.worldClocks.compactMap(TimeZone.init(identifier:))
                 if !clocks.isEmpty {
-                    VStack(spacing: 4) {
-                        ForEach(clocks, id: \.identifier) { tz in
-                            Row(Self.city(tz), Self.clock(now, tz))
-                        }
-                    }
+                    VStack(spacing: 4) { ForEach(clocks, id: \.identifier) { tz in Row(Self.city(tz), Self.clock(now, tz)) } }
                 }
                 MonthGrid(offset: $monthOffset, today: now)
                 if settings.value.time.showEvents {
@@ -58,30 +54,22 @@ struct WeatherSection: View {
     @EnvironmentObject var settings: MonitorConfig
 
     var body: some View {
-        let unit = settings.value.tempUnit
-        let c = store.current
+        let unit = settings.value.tempUnit, c = store.current
         let subtitle = c.map {
             let desc = WeatherCode.description($0.code)
             return store.placeName.isEmpty ? desc : "\(desc) · \(store.placeName)"
         } ?? (store.error == nil ? "Loading…" : "Set a location")
-        MetricRow(kind: .weather,
-                  middle: subtitle,
-                  value: c.map { Fmt.temperature($0.temperature, unit: unit) } ?? "—",
+        MetricRow(kind: .weather, middle: subtitle, value: c.map { Fmt.temperature($0.temperature, unit: unit) } ?? "—",
                   valueSymbol: c.map { WeatherCode.symbol($0.code, isDay: $0.isDay) }) {
             if let e = store.error {
                 Text(e).font(.system(size: 12)).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
             }
             if let c {
-                let stats: [StatItem] = {
-                    var list = [StatItem("Feels like", Fmt.temperature(c.apparent, unit: unit))]
-                    if let d = store.daily.first {
-                        list.append(StatItem("High / Low", "\(Fmt.temperature(d.high, unit: unit)) / \(Fmt.temperature(d.low, unit: unit))"))
-                        list.append(StatItem("Rain", "\(d.precipitationChance)%"))
-                    } else {
-                        list.append(StatItem("Wind", Self.wind(c)))
-                    }
-                    return list
-                }()
+                let stats: [StatItem] = [StatItem("Feels like", Fmt.temperature(c.apparent, unit: unit))]
+                    + (store.daily.first.map {
+                        [StatItem("High / Low", "\(Fmt.temperature($0.high, unit: unit)) / \(Fmt.temperature($0.low, unit: unit))"),
+                         StatItem("Rain", "\($0.precipitationChance)%")]
+                    } ?? [StatItem("Wind", Self.wind(c))])
                 StatStrip(items: stats)
                 if !store.hourly.isEmpty {
                     GroupLabel("Next Hours")
@@ -117,12 +105,11 @@ struct WeatherSection: View {
             }
             HStack(spacing: 10) {
                 if let u = store.lastUpdated {
-                    Text("Updated \(u.formatted(date: .omitted, time: .shortened))")
-                        .font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                    Text("Updated \(u.formatted(date: .omitted, time: .shortened))").font(.system(size: 10.5)).foregroundStyle(.tertiary)
                 }
                 Spacer()
                 if store.loading { ProgressView().controlSize(.mini) }
-                Button("Refresh") { store.refresh() }.buttonStyle(.link)
+                Button("Refresh") { store.refresh(force: true) }.buttonStyle(.link)
                 Button("Location…") { services.openSettings() }.buttonStyle(.link)
             }
             .font(.system(size: 11.5))
@@ -131,8 +118,9 @@ struct WeatherSection: View {
 
     static func wind(_ c: WeatherCurrent) -> String {
         let dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-        let d = dirs[Int((c.windDirection + 22.5) / 45) % 8]
-        if Locale.current.measurementSystem == .us { return String(format: "%.0f mph %@", c.windSpeed * 0.621371, d) }
-        return String(format: "%.0f km/h %@", c.windSpeed, d)
+        let d = dirs[((Int((c.windDirection + 22.5) / 45) % 8) + 8) % 8]
+        return Locale.current.measurementSystem == .us
+            ? String(format: "%.0f mph %@", c.windSpeed * 0.621371, d)
+            : String(format: "%.0f km/h %@", c.windSpeed, d)
     }
 }

@@ -9,13 +9,7 @@ struct MemorySample: Equatable, Sendable {
     var cached: UInt64 = 0
     var free: UInt64 = 0
     var swapUsed: UInt64 = 0
-    var swapTotal: UInt64 = 0
     var pressureLevel: Int = 1
-    var pressure: Double = 0
-    var pageIns: UInt64 = 0
-    var pageOuts: UInt64 = 0
-    var swapIns: UInt64 = 0
-    var swapOuts: UInt64 = 0
 
     var used: UInt64 { app + wired + compressed }
     var usage: Double { total > 0 ? min(1, Double(used) / Double(total)) : 0 }
@@ -58,23 +52,14 @@ final class MemoryReader {
             s.cached = (UInt64(stats.external_page_count) + purgeable) * p
             let usedPlusCache = s.used + s.cached
             s.free = total > usedPlusCache ? total - usedPlusCache : 0
-            s.pageIns = UInt64(stats.pageins)
-            s.pageOuts = UInt64(stats.pageouts)
-            s.swapIns = UInt64(stats.swapins)
-            s.swapOuts = UInt64(stats.swapouts)
         }
 
         var swap = xsw_usage()
         var size = MemoryLayout<xsw_usage>.size
         if sysctlbyname("vm.swapusage", &swap, &size, nil, 0) == 0 {
             s.swapUsed = swap.xsu_used
-            s.swapTotal = swap.xsu_total
         }
-
         s.pressureLevel = Int(Sysctl.int("kern.memorystatus_vm_pressure_level") ?? 1)
-        if let level = Sysctl.int("kern.memorystatus_level") {
-            s.pressure = max(0, min(1, Double(100 - level) / 100))
-        }
         return s
     }
 }

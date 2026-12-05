@@ -1,13 +1,10 @@
-import AppKit
-import XCastKit
-import Combine
 import Foundation
 
 @MainActor
 extension FocusModel {
     var upcoming: Activity {
-        guard nextIsBreak else { return .tomato }
-        if tomatoesUntilLong > 0, completedTomatoesInCycle >= tomatoesUntilLong { return .longBreak }
+        guard self.nextIsBreak else { return .tomato }
+        if self.tomatoesUntilLong > 0, self.completedTomatoesInCycle >= self.tomatoesUntilLong { return .longBreak }
         return .shortBreak
     }
 
@@ -30,21 +27,15 @@ extension FocusModel {
     var bigTime: String { ClockFormat.clock(remaining) }
 
     var accentIsBreak: Bool {
-        let kind = phase ?? (endMode == .syncHour ? .tomato : upcoming)
-        return kind.isBreak
+        (phase ?? (endMode == .syncHour ? .tomato : upcoming)).isBreak
     }
 
     var isOvertime: Bool { phase != nil && pausedRemaining == nil && remaining < -0.5 && endMode != .syncHour }
-
     var isPaused: Bool { pausedRemaining != nil }
 
     var headerTitle: String {
-        if endMode == .syncHour {
-            return (phase?.isBreak == true) ? "Break" : "Focus"
-        }
-        guard let phase else {
-            return "Next: \(upcoming.title) (\(minutes(for: upcoming))m)"
-        }
+        if endMode == .syncHour { return (phase?.isBreak == true) ? "Break" : "Focus" }
+        guard let phase else { return "Next: \(upcoming.title) (\(minutes(for: upcoming))m)" }
         if pausedRemaining != nil { return "Paused" }
         if isOvertime {
             switch phase {
@@ -56,44 +47,22 @@ extension FocusModel {
         return phase.title
     }
 
-    var topButtonTitle: String {
-        if endMode == .syncHour { return "Start Focus" }
-        if phase == .tomato {
-            if pausedRemaining != nil { return "Resume" }
-            if optionDown { return "Pause" }
-            return "Stop"
-        }
-        return "Start Focus"
-    }
-
-    var bottomButtonTitle: String {
-        if endMode == .syncHour { return "Start Break" }
-        if let phase, phase.isBreak {
-            if pausedRemaining != nil { return "Resume" }
-            if optionDown { return "Pause" }
-            return "Stop"
-        }
-        if phase == nil, upcoming == .longBreak { return "Start Long Break" }
-        return "Start Break"
-    }
-
     var controlsEnabled: Bool { endMode != .syncHour }
 
     var menuBarText: String? {
-        guard showMenuClock, phase != nil || endMode == .syncHour else { return nil }
-        return ClockFormat.menu(remaining, hideSeconds: hideSeconds)
+        guard self.showMenuClock, phase != nil || endMode == .syncHour else { return nil }
+        return ClockFormat.menu(remaining, hideSeconds: self.hideSeconds)
     }
 
     var showBreakFloater: Bool {
-        guard active, alwaysShowBreakTimer, let phase, phase.isBreak, pausedRemaining == nil else { return false }
-        return true
+        active && self.alwaysShowBreakTimer && phase?.isBreak == true && pausedRemaining == nil
     }
 
     func minutes(for activity: Activity) -> Int {
         switch activity {
-        case .tomato: return tomatoMinutes
-        case .shortBreak: return shortBreakMinutes
-        case .longBreak: return longBreakMinutes
+        case .tomato: self.tomatoMinutes
+        case .shortBreak: self.shortBreakMinutes
+        case .longBreak: self.longBreakMinutes
         }
     }
 }

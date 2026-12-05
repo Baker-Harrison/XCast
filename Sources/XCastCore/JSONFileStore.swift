@@ -34,12 +34,8 @@ public struct JSONFileStore: Sendable {
         guard let data = try? Data(contentsOf: url(for: name)) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        do {
-            return try decoder.decode(type, from: data)
-        } catch {
-            quarantineCorruptFile(named: name, reason: error)
-            return nil
-        }
+        do { return try decoder.decode(type, from: data) }
+        catch { quarantineCorruptFile(named: name, reason: error); return nil }
     }
 
     @discardableResult
@@ -50,13 +46,10 @@ public struct JSONFileStore: Sendable {
     private static let log = Logger(subsystem: "app.xcast", category: "storage")
 
     public func saveInBackground<T: Encodable & Sendable>(_ value: T, to name: String) {
-        let store = self
-        writer.enqueue(url(for: name)) { store.save(value, to: name) }
+        writer.enqueue(url(for: name)) { self.save(value, to: name) }
     }
 
-    public func flushPendingWrites() {
-        writer.flush()
-    }
+    public func flushPendingWrites() { writer.flush() }
 
     @discardableResult
     public func save<T: Encodable>(_ value: T, to name: String) -> Bool {
@@ -65,8 +58,7 @@ public struct JSONFileStore: Sendable {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.sortedKeys]
-            let data = try encoder.encode(value)
-            try data.write(to: url(for: name), options: .atomic)
+            try encoder.encode(value).write(to: url(for: name), options: .atomic)
             return true
         } catch {
             Self.log.error("Failed to save \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")

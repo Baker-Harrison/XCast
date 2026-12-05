@@ -2,12 +2,17 @@ import AppKit
 
 @MainActor
 enum AwakeSessionPrompts {
-    static func customDuration() -> SessionKind? {
+    private static func makeAlert(_ title: String, accessory: NSView) -> NSAlert {
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Start Session for a Custom Duration"
+        alert.messageText = title
         alert.addButton(withTitle: "Start")
         alert.addButton(withTitle: "Cancel")
+        alert.accessoryView = accessory
+        return alert
+    }
+
+    static func customDuration() -> SessionKind? {
         let hours = NSTextField(string: "1"), minutes = NSTextField(string: "30")
         for field in [hours, minutes] {
             field.alignment = .right
@@ -16,7 +21,7 @@ enum AwakeSessionPrompts {
         }
         let stack = NSStackView(views: [hours, NSTextField(labelWithString: "hours"), minutes, NSTextField(labelWithString: "minutes")])
         stack.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
-        alert.accessoryView = stack
+        let alert = makeAlert("Start Session for a Custom Duration", accessory: stack)
         alert.window.initialFirstResponder = hours
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let total = max(0, Int(hours.stringValue) ?? 0) * 60 + max(0, Int(minutes.stringValue) ?? 0)
@@ -24,18 +29,13 @@ enum AwakeSessionPrompts {
     }
 
     static func untilTime() -> SessionKind? {
-        NSApp.activate()
-        let alert = NSAlert()
-        alert.messageText = "Keep Awake Until…"
-        alert.addButton(withTitle: "Start")
-        alert.addButton(withTitle: "Cancel")
         let picker = NSDatePicker()
         picker.datePickerStyle = .textFieldAndStepper
         picker.datePickerElements = [.yearMonthDay, .hourMinute]
         picker.dateValue = Date().addingTimeInterval(3600)
         picker.minDate = Date()
         picker.sizeToFit()
-        alert.accessoryView = picker
+        let alert = makeAlert("Keep Awake Until…", accessory: picker)
         guard alert.runModal() == .alertFirstButtonReturn, picker.dateValue > Date() else { return nil }
         return .untilDate(picker.dateValue)
     }

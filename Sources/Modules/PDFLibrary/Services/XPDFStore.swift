@@ -27,13 +27,9 @@ final class XPDFStore {
         }
         if let cache, cache.stamp == stamp { return cache.snapshot }
         let decoder = JSONDecoder()
-        var snapshot = XPDFLibrarySnapshot()
-        if let library = (try? Data(contentsOf: libraryURL)).flatMap({ try? decoder.decode(XPDFLibraryFile.self, from: $0) }) {
-            snapshot.library = library
-        }
-        if let session = (try? Data(contentsOf: sessionURL)).flatMap({ try? decoder.decode(XPDFSessionFile.self, from: $0) }) {
-            snapshot.session = session
-        }
+        let library = (try? Data(contentsOf: libraryURL)).flatMap { try? decoder.decode(XPDFLibraryFile.self, from: $0) } ?? XPDFLibraryFile()
+        let session = (try? Data(contentsOf: sessionURL)).flatMap { try? decoder.decode(XPDFSessionFile.self, from: $0) } ?? XPDFSessionFile()
+        let snapshot = XPDFLibrarySnapshot(library: library, session: session)
         cache = (stamp, snapshot)
         return snapshot
     }

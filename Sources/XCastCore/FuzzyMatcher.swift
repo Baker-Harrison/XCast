@@ -44,12 +44,16 @@ public enum FuzzyMatcher {
         guard !candidate.isEmpty else { return nil }
 
         if let qb = query.bytes, let qc = query.compactBytes {
-            let utf8 = candidate.utf8
-            if utf8.allSatisfy({ $0 < 0x80 }) {
-                let original = Array(utf8)
-                let c = original.map(lowerASCII)
-                guard !qc.isEmpty || qb.isEmpty, isSubsequence(qc, of: c) else { return nil }
-                return score(q: qb, compact: qc, c: c, starts: asciiWordStarts(original))
+            var isASCII = true
+            var j = 0
+            for b in candidate.utf8 {
+                if b >= 0x80 { isASCII = false; break }
+                if j < qc.count && lowerASCII(b) == qc[j] { j += 1 }
+            }
+            if isASCII {
+                guard (!qc.isEmpty || qb.isEmpty), j == qc.count else { return nil }
+                let original = Array(candidate.utf8)
+                return score(q: qb, compact: qc, c: original.map(lowerASCII), starts: asciiWordStarts(original))
             }
         }
 
@@ -61,38 +65,25 @@ public enum FuzzyMatcher {
 
     private static func score<T: Equatable>(q: [T], compact: [T], c: [T], starts: [Bool]) -> FuzzyMatch? {
         let lengthRatio = min(1, Double(q.count) / Double(c.count))
-
-        if q == c {
-            return FuzzyMatch(score: 1, matchedIndices: Array(0..<c.count))
-        }
+        if q == c { return FuzzyMatch(score: 1, matchedIndices: Array(0..<c.count)) }
 
         if let start = substringIndex(of: q, in: c, wordStarts: starts) {
-            let indices = Array(start..<(start + q.count))
-            let score: Double
-            if start == 0 {
-                score = 0.86 + 0.12 * lengthRatio
-            } else if starts[start] {
-                score = 0.72 + 0.12 * lengthRatio
-            } else {
-                score = 0.55 + 0.1 * lengthRatio
-            }
-            return FuzzyMatch(score: score, matchedIndices: indices)
+            let base = start == 0 ? 0.86 : (starts[start] ? 0.72 : 0.55)
+            let bonus = (start == 0 || starts[start]) ? 0.12 : 0.1
+            return FuzzyMatch(score: base + bonus * lengthRatio, matchedIndices: Array(start..<(start + q.count)))
         }
 
-        guard !compact.isEmpty else { return nil }
-        guard let indices = subsequence(compact, in: c, wordStarts: starts, preferWordStarts: true)
-                ?? subsequence(compact, in: c, wordStarts: starts, preferWordStarts: false)
-        else { return nil }
+        guard !compact.isEmpty,
+              let indices = subsequence(compact, in: c, wordStarts: starts, preferWordStarts: true)
+                         ?? subsequence(compact, in: c, wordStarts: starts, preferWordStarts: false) else { return nil }
 
-        var points = 0.0
+        var points = indices.first == 0 ? 3.0 : 0.0
         for (k, idx) in indices.enumerated() {
             if starts[idx] { points += 3 }
             if k > 0 && indices[k - 1] == idx - 1 { points += 2 }
         }
-        if indices.first == 0 { points += 3 }
         let maxPoints = Double(indices.count) * 5 + 3
-        let span = Double(indices[indices.count - 1] - indices[0] + 1)
-        let density = Double(indices.count) / span
+        let density = Double(indices.count) / Double(indices[indices.count - 1] - indices[0] + 1)
         let score = 0.12 + 0.4 * (points / maxPoints) * (0.5 + 0.5 * density)
         return FuzzyMatch(score: min(score, 0.54), matchedIndices: indices)
     }
@@ -102,32 +93,17 @@ public enum FuzzyMatcher {
     }
 
     public static func bestScore(_ query: Query, candidates: [String]) -> Double? {
-        var best: Double?
-        for (i, candidate) in candidates.enumerated() {
-            guard let m = match(query, in: candidate) else { continue }
-            let s = i == 0 ? m.score : m.score * 0.92
-            if best == nil || s > best! { best = s }
-        }
-        return best
+        candidates.enumerated().compactMap { i, c in
+            match(query, in: c).map { i == 0 ? $0.score : $0.score * 0.92 }
+        }.max()
     }
 
     public static func bestScore(_ query: Query, title: String, keywords: [String]) -> Double? {
-        var best = match(query, in: title)?.score
-        for keyword in keywords {
-            guard let m = match(query, in: keyword) else { continue }
-            let s = m.score * 0.92
-            if best == nil || s > best! { best = s }
-        }
-        return best
+        bestScore(query, candidates: [title] + keywords)
     }
 
-    static func lower(_ ch: Character) -> Character {
-        ch.lowercased().first ?? ch
-    }
-
-    static func lowerASCII(_ b: UInt8) -> UInt8 {
-        (b >= 0x41 && b <= 0x5A) ? b + 0x20 : b
-    }
+    static func lower(_ ch: Character) -> Character { ch.lowercased().first ?? ch }
+    static func lowerASCII(_ b: UInt8) -> UInt8 { (b >= 0x41 && b <= 0x5A) ? b + 0x20 : b }
 
     private static func isSubsequence<T: Equatable>(_ q: [T], of c: [T]) -> Bool {
         var j = 0
@@ -135,58 +111,32 @@ public enum FuzzyMatcher {
         return j == q.count
     }
 
-    static func asciiWordStarts(_ b: [UInt8]) -> [Bool] {
-        func isLower(_ x: UInt8) -> Bool { x >= 0x61 && x <= 0x7A }
-        func isUpper(_ x: UInt8) -> Bool { x >= 0x41 && x <= 0x5A }
-        func isDigit(_ x: UInt8) -> Bool { x >= 0x30 && x <= 0x39 }
-        var result = [Bool](repeating: false, count: b.count)
-        for i in b.indices {
+    private static func computeWordStarts<T>(_ items: [T], isLower: (T) -> Bool, isUpper: (T) -> Bool, isDigit: (T) -> Bool) -> [Bool] {
+        var result = [Bool](repeating: false, count: items.count)
+        for i in items.indices {
             if i == 0 { result[i] = true; continue }
-            let prev = b[i - 1], cur = b[i]
-            let prevAlnum = isLower(prev) || isUpper(prev) || isDigit(prev)
-            let curAlnum = isLower(cur) || isUpper(cur) || isDigit(cur)
-            if !prevAlnum && curAlnum {
-                result[i] = true
-            } else if isLower(prev) && isUpper(cur) {
-                result[i] = true
-            } else if (isLower(prev) || isUpper(prev)) && isDigit(cur) {
-                result[i] = true
-            }
+            let p = items[i - 1], c = items[i]
+            let prevAlnum = isLower(p) || isUpper(p) || isDigit(p)
+            let curAlnum = isLower(c) || isUpper(c) || isDigit(c)
+            result[i] = (!prevAlnum && curAlnum) || (isLower(p) && isUpper(c)) || ((isLower(p) || isUpper(p)) && isDigit(c))
         }
         return result
     }
 
+    static func asciiWordStarts(_ b: [UInt8]) -> [Bool] {
+        computeWordStarts(b, isLower: { $0 >= 0x61 && $0 <= 0x7A }, isUpper: { $0 >= 0x41 && $0 <= 0x5A }, isDigit: { $0 >= 0x30 && $0 <= 0x39 })
+    }
+
     static func wordStarts(_ chars: [Character]) -> [Bool] {
-        var result = [Bool](repeating: false, count: chars.count)
-        for i in chars.indices {
-            if i == 0 { result[i] = true; continue }
-            let prev = chars[i - 1]
-            let cur = chars[i]
-            if !(prev.isLetter || prev.isNumber) && (cur.isLetter || cur.isNumber) {
-                result[i] = true
-            } else if prev.isLowercase && cur.isUppercase {
-                result[i] = true
-            } else if prev.isLetter && cur.isNumber {
-                result[i] = true
-            }
-        }
-        return result
+        computeWordStarts(chars, isLower: { $0.isLowercase || ($0.isLetter && !$0.isUppercase) }, isUpper: \.isUppercase, isDigit: \.isNumber)
     }
 
     private static func substringIndex<T: Equatable>(of q: [T], in c: [T], wordStarts: [Bool]) -> Int? {
         guard !q.isEmpty, q.count <= c.count else { return nil }
         var firstHit: Int?
-        var i = 0
-        while i <= c.count - q.count {
-            if c[i] == q[0] {
-                var k = 1
-                while k < q.count && c[i + k] == q[k] { k += 1 }
-                if k == q.count {
-                    if wordStarts[i] { return i }
-                    if firstHit == nil { firstHit = i }
-                }
-            }
-            i += 1
+        for i in 0...(c.count - q.count) where c[i] == q[0] && (1..<q.count).allSatisfy({ c[i + $0] == q[$0] }) {
+            if wordStarts[i] { return i }
+            firstHit = firstHit ?? i
         }
         return firstHit
     }
@@ -197,27 +147,16 @@ public enum FuzzyMatcher {
         var pos = 0
         for qc in q {
             guard pos < c.count else { return nil }
-            var chosen: Int?
-            if let last = indices.last, last + 1 < c.count, c[last + 1] == qc, pos == last + 1 {
-                chosen = last + 1
+            let found: Int? = if let last = indices.last, last + 1 < c.count, c[last + 1] == qc, pos == last + 1 {
+                last + 1
+            } else if preferWordStarts, let ws = (pos..<c.count).first(where: { c[$0] == qc && wordStarts[$0] }) {
+                ws
+            } else {
+                (pos..<c.count).first(where: { c[$0] == qc })
             }
-            if chosen == nil && preferWordStarts {
-                var j = pos
-                while j < c.count {
-                    if c[j] == qc && wordStarts[j] { chosen = j; break }
-                    j += 1
-                }
-            }
-            if chosen == nil {
-                var j = pos
-                while j < c.count {
-                    if c[j] == qc { chosen = j; break }
-                    j += 1
-                }
-            }
-            guard let found = chosen else { return nil }
-            indices.append(found)
-            pos = found + 1
+            guard let idx = found else { return nil }
+            indices.append(idx)
+            pos = idx + 1
         }
         return indices
     }

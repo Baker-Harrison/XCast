@@ -61,10 +61,10 @@ final class CaptureKitTests: XCTestCase {
         XCTAssertFalse(canvas.dirty)
     }
 
-    func testChangingTheBackgroundMakesCanvasDirty() {
-        let model = EditorModel()
-        let canvas = CanvasView(image: sampleImage(), scale: 2, model: model)
-        model.bg.enabled = true
+    func testCroppingMakesCanvasDirty() {
+        let canvas = CanvasView(image: sampleImage(), scale: 2, model: EditorModel())
+        canvas.pendingCrop = CGRect(x: 10, y: 10, width: 100, height: 100)
+        canvas.applyCrop()
         XCTAssertTrue(canvas.dirty)
     }
 
@@ -103,15 +103,10 @@ final class CaptureKitTests: XCTestCase {
         XCTAssertEqual(out?.width, base.width)
         XCTAssertEqual(out?.height, base.height)
 
-        model.bg.enabled = true
-        model.bg.padding = 100
-        model.bg.aspect = .sixteenNine
         canvas.state.crop = CGRect(x: 50, y: 50, width: 900, height: 600)
-        let framed = canvas.renderFinal()
-        XCTAssertNotNil(framed)
-        if let framed {
-            XCTAssertEqual(CGFloat(framed.width) / CGFloat(framed.height), 16.0 / 9, accuracy: 0.01)
-        }
+        let cropped = canvas.renderFinal()
+        XCTAssertEqual(cropped?.width, 900)
+        XCTAssertEqual(cropped?.height, 600)
     }
 
     func testEncodesEveryFormat() {
@@ -136,9 +131,10 @@ final class CaptureKitTests: XCTestCase {
     }
 
     func testWindowBackground() {
-        var bg = BackgroundSettings()
-        bg.enabled = true
-        XCTAssertNotNil(BackgroundRenderer.apply(bg, to: sampleImage()))
+        let out = WindowBackground.apply(to: sampleImage(), padding: 48)
+        XCTAssertNotNil(out)
+        XCTAssertEqual(out?.width, 1296)
+        XCTAssertEqual(out?.height, 796)
     }
 
     func testDefaultShortcuts() {

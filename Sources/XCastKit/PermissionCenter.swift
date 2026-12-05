@@ -25,14 +25,10 @@ public final class PermissionCenter: NSObject, PermissionChecking, CLLocationMan
 
     public func status(of permission: Permission) -> Permission.Status {
         switch permission {
-        case .accessibility:
-            return AXIsProcessTrusted() ? .granted : (asked(permission) ? .denied : .notDetermined)
-        case .screenRecording:
-            return CGPreflightScreenCaptureAccess() ? .granted : (asked(permission) ? .denied : .notDetermined)
-        case .microphone:
-            return Self.captureStatus(.audio)
-        case .camera:
-            return Self.captureStatus(.video)
+        case .accessibility: return AXIsProcessTrusted() ? .granted : (asked(permission) ? .denied : .notDetermined)
+        case .screenRecording: return CGPreflightScreenCaptureAccess() ? .granted : (asked(permission) ? .denied : .notDetermined)
+        case .microphone: return Self.captureStatus(.audio)
+        case .camera: return Self.captureStatus(.video)
         case .location:
             switch CLLocationManager().authorizationStatus {
             case .authorizedAlways, .authorized: return .granted
@@ -45,35 +41,28 @@ public final class PermissionCenter: NSObject, PermissionChecking, CLLocationMan
             case .denied, .restricted, .writeOnly: return .denied
             default: return .notDetermined
             }
-        case .notifications:
-            return notificationStatus
+        case .notifications: return notificationStatus
         }
     }
 
     public func request(_ permission: Permission) {
         switch permission {
         case .accessibility:
-            if AXIsProcessTrusted() { return }
-            if asked(permission) { permission.openSystemSettings(); return }
-            markAsked(permission, true)
-            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            promptOrOpen(permission, granted: AXIsProcessTrusted()) {
+                _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+            }
         case .screenRecording:
-            if CGPreflightScreenCaptureAccess() { return }
-            if asked(permission) { permission.openSystemSettings(); return }
-            markAsked(permission, true)
-            _ = CGRequestScreenCaptureAccess()
+            promptOrOpen(permission, granted: CGPreflightScreenCaptureAccess()) {
+                _ = CGRequestScreenCaptureAccess()
+            }
         case .microphone, .camera:
             let type: AVMediaType = permission == .microphone ? .audio : .video
-            if AVCaptureDevice.authorizationStatus(for: type) == .notDetermined {
-                AVCaptureDevice.requestAccess(for: type) { _ in }
-            } else {
-                permission.openSystemSettings()
-            }
+            if AVCaptureDevice.authorizationStatus(for: type) == .notDetermined { AVCaptureDevice.requestAccess(for: type) { _ in } }
+            else { permission.openSystemSettings() }
         case .location:
             guard status(of: permission) == .notDetermined else { permission.openSystemSettings(); return }
             let manager = locationManager ?? CLLocationManager()
-            manager.delegate = self
-            locationManager = manager
+            manager.delegate = self; locationManager = manager
             manager.requestWhenInUseAuthorization()
         case .calendar:
             guard status(of: permission) == .notDetermined else { permission.openSystemSettings(); return }
@@ -84,6 +73,13 @@ public final class PermissionCenter: NSObject, PermissionChecking, CLLocationMan
                 Task { @MainActor in self?.refreshNotificationStatus() }
             }
         }
+    }
+
+    private func promptOrOpen(_ permission: Permission, granted: Bool, prompt: () -> Void) {
+        if granted { return }
+        if asked(permission) { permission.openSystemSettings(); return }
+        markAsked(permission, true)
+        prompt()
     }
 
     public func reset(_ permission: Permission) {

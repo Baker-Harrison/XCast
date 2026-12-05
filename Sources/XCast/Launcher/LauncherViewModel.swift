@@ -6,6 +6,25 @@ import SwiftUI
 import XCastCore
 import XCastKit
 
+struct WorkspaceDescriptor {
+    let id: String
+    let dockTitle: String
+    let menuTitle: String
+    let dockSymbol: String
+    let menuSymbol: String
+    let color: Color
+
+    static let all: [WorkspaceDescriptor] = [
+        WorkspaceDescriptor(id: "clipboard", dockTitle: "Clipboard", menuTitle: "Clipboard History", dockSymbol: "doc.on.clipboard.fill", menuSymbol: "doc.on.clipboard", color: .orange),
+        WorkspaceDescriptor(id: "capture", dockTitle: "Captures", menuTitle: "Captures", dockSymbol: "camera.viewfinder", menuSymbol: "camera.viewfinder", color: .pink),
+        WorkspaceDescriptor(id: "monitor", dockTitle: "Monitor", menuTitle: "System Monitor", dockSymbol: "gauge.with.dots.needle.67percent", menuSymbol: "gauge.with.dots.needle.67percent", color: XCastAccent.monitor),
+        WorkspaceDescriptor(id: "focus", dockTitle: "Focus", menuTitle: "Focus Timer", dockSymbol: "timer", menuSymbol: "timer", color: XCastAccent.focus),
+        WorkspaceDescriptor(id: "awake", dockTitle: "Awake", menuTitle: "Keep Awake", dockSymbol: "bolt.fill", menuSymbol: "bolt.fill", color: XCastAccent.awake),
+        WorkspaceDescriptor(id: "windows", dockTitle: "Windows", menuTitle: "Window Snapping", dockSymbol: "rectangle.split.2x2.fill", menuSymbol: "rectangle.split.2x2.fill", color: XCastAccent.windows),
+        WorkspaceDescriptor(id: "media", dockTitle: "Media", menuTitle: "Now Playing", dockSymbol: "music.note", menuSymbol: "music.note", color: XCastAccent.media),
+    ]
+}
+
 @MainActor
 final class SelectionState: ObservableObject {
     @Published var id: String?
@@ -15,9 +34,10 @@ final class SelectionState: ObservableObject {
 final class LauncherViewModel: ObservableObject {
     @Published var query: String = "" {
         didSet {
-            if query != oldValue { reload(resetSelection: true) }
+            if !suppressQueryReload && query != oldValue { reload(resetSelection: true) }
         }
     }
+    private var suppressQueryReload = false
     @Published var sections: [ResultSection] = []
     @Published var livePills: [ModuleLivePill] = []
     let selection = SelectionState()
@@ -67,23 +87,12 @@ final class LauncherViewModel: ObservableObject {
     var previousApp: NSRunningApplication? { controller?.previousApp }
 
     var dockWorkspaces: [WorkspaceDockItem] {
-        var list: [(id: String, title: String, symbol: String, color: Color)] = [
-            ("clipboard", "Clipboard", "doc.on.clipboard.fill", .orange)
-        ]
-        let order: [(id: String, title: String, symbol: String, color: Color)] = [
-            ("capture", "Captures", "camera.viewfinder", .pink),
-            ("monitor", "Monitor", "gauge.with.dots.needle.67percent", XCastAccent.monitor),
-            ("focus", "Focus", "timer", XCastAccent.focus),
-            ("awake", "Awake", "bolt.fill", XCastAccent.awake),
-            ("windows", "Windows", "rectangle.split.2x2.fill", XCastAccent.windows),
-            ("media", "Media", "music.note", XCastAccent.media),
-        ]
-        for entry in order where environment.modules.module(withID: entry.id) != nil {
-            list.append(entry)
-        }
-        return list.enumerated().map { index, item in
-            WorkspaceDockItem(id: item.id, title: item.title, symbol: item.symbol, color: item.color, shortcutNumber: index + 1)
-        }
+        WorkspaceDescriptor.all
+            .filter { $0.id == "clipboard" || environment.modules.module(withID: $0.id) != nil }
+            .enumerated()
+            .map { index, item in
+                WorkspaceDockItem(id: item.id, title: item.dockTitle, symbol: item.dockSymbol, color: item.color, shortcutNumber: index + 1)
+            }
     }
 
     func openWorkspace(_ id: String) {
@@ -123,11 +132,10 @@ final class LauncherViewModel: ObservableObject {
     private func prepareForShowBody() {
         popToRoot()
         syncContentSize()
-        if !query.isEmpty { query = "" }
+        setQuerySilently("")
         environment.appIndex.reloadIfStale()
-        environment.clipboard.poll()
         environment.modules.invalidateCommands()
-        livePills = environment.modules.livePills()
+        updateLivePills()
         reload(resetSelection: true)
         startLiveUpdates()
     }
@@ -237,7 +245,21 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func popToRoot() {
-        while stack.count > 1 { pop() }
+        guard stack.count > 1 else { return }
+        closePreview()
+        closeActionPanel()
+        while stack.count > 1 {
+            let top = stack.removeLast()
+            top.didDisappear()
+            top.onUpdate = nil
+        }
+        savedQueries.removeAll()
+        savedSelections.removeAll()
+        setQuerySilently("")
+        updateLivePills()
+        reload(resetSelection: true)
+        syncContentSize()
+        controller?.focusContent()
     }
 
     func attach(_ screen: LauncherScreen) {
@@ -248,7 +270,26 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func setQuerySilently(_ value: String) {
-        if query != value { query = value }
+        guard query != value else { return }
+        suppressQueryReload = true
+        query = value
+        suppressQueryReload = false
+    }
+
+    private func updateLivePills() {
+        let next = environment.modules.livePills()
+        if !Self.pillsEqual(livePills, next) { livePills = next }
+    }
+
+    private static func pillsEqual(_ lhs: [ModuleLivePill], _ rhs: [ModuleLivePill]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for (a, b) in zip(lhs, rhs) {
+            if a.id != b.id || a.title != b.title || a.subtitle != b.subtitle || a.symbol != b.symbol
+                || a.priority != b.priority || a.quickActionSymbol != b.quickActionSymbol {
+                return false
+            }
+        }
+        return true
     }
 
     func startLiveUpdates() {
@@ -256,7 +297,7 @@ final class LauncherViewModel: ObservableObject {
         liveTimer = MainThread.repeating(every: 1, tolerance: 0.25) { [weak self] in
             guard let self, !self.isActionPanelOpen else { return }
             if self.isAtRoot && self.query.isEmpty {
-                self.livePills = self.environment.modules.livePills()
+                self.updateLivePills()
                 return
             }
             let hasLiveCard = self.items.contains { item in
@@ -269,7 +310,7 @@ final class LauncherViewModel: ObservableObject {
 
     func refresh() {
         environment.modules.invalidateCommands()
-        livePills = environment.modules.livePills()
+        updateLivePills()
         reload(resetSelection: false)
     }
 

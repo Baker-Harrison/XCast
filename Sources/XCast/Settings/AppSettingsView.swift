@@ -11,48 +11,26 @@ enum SettingsTab: Hashable {
 
     static let builtIn: [SettingsTab] = [.general, .snippets, .quickLinks, .scripts]
 
-    var title: String {
+    var title: String { meta.title }
+    var symbol: String { meta.symbol }
+    var color: Color { meta.color }
+
+    private var meta: (title: String, symbol: String, color: Color) {
         switch self {
-        case .general: return "General"
-        case .snippets: return "Snippets"
-        case .quickLinks: return "Quick Links"
-        case .scripts: return "Scripts"
-        case .permissions: return "Permissions"
-        case .about: return "About"
-        case .module(let id): return id
+        case .general: ("General", "gearshape.fill", .gray)
+        case .snippets: ("Snippets", "text.quote", .purple)
+        case .quickLinks: ("Quick Links", "link", .teal)
+        case .scripts: ("Scripts", "terminal.fill", .indigo)
+        case .permissions: ("Permissions", "hand.raised.fill", .blue)
+        case .about: ("About", "info.circle.fill", .gray)
+        case .module(let id): (id, "square.grid.2x2.fill", .accentColor)
         }
     }
 
     @MainActor
     func windowTitle(modules: [XCastModule]) -> String {
-        if case .module(let id) = self {
-            return modules.first(where: { $0.id == id })?.name ?? id
-        }
+        if case .module(let id) = self { return modules.first(where: { $0.id == id })?.name ?? id }
         return title
-    }
-
-    var symbol: String {
-        switch self {
-        case .general: return "gearshape.fill"
-        case .snippets: return "text.quote"
-        case .quickLinks: return "link"
-        case .scripts: return "terminal.fill"
-        case .permissions: return "hand.raised.fill"
-        case .about: return "info.circle.fill"
-        case .module: return "square.grid.2x2.fill"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .general: return .gray
-        case .snippets: return .purple
-        case .quickLinks: return .teal
-        case .scripts: return .indigo
-        case .permissions: return .blue
-        case .about: return .gray
-        case .module: return .accentColor
-        }
     }
 }
 
@@ -136,15 +114,7 @@ final class SettingsWindowController {
         sidebarHosting.preferredContentSize = NSSize(width: 220, height: 640)
 
         let detailHosting = NSHostingController(
-            rootView: SettingsDetailView(
-                environment: environment,
-                settings: environment.settings,
-                snippets: environment.snippets,
-                quickLinks: environment.quickLinks,
-                scripts: environment.scripts,
-                registry: environment.modules,
-                state: state
-            )
+            rootView: SettingsDetailView(environment: environment, state: state)
         )
         detailHosting.sizingOptions = []
 
@@ -223,36 +193,22 @@ struct SettingsSidebarView: View {
     @ObservedObject var registry: ModuleRegistry
     @ObservedObject var state: SettingsState
 
-    private var selection: Binding<SettingsTab?> {
-        Binding(
-            get: { state.tab },
-            set: { newValue in
-                if let newValue { state.tab = newValue }
-            }
-        )
-    }
-
     var body: some View {
-        List(selection: selection) {
+        List(selection: Binding(get: { state.tab }, set: { if let v = $0 { state.tab = v } })) {
             Section {
                 ForEach(SettingsTab.builtIn, id: \.self) { tab in
-                    SidebarLabel(title: tab.title, symbol: tab.symbol, color: tab.color)
-                        .tag(tab)
+                    SidebarLabel(title: tab.title, symbol: tab.symbol, color: tab.color).tag(tab)
                 }
             }
             Section("Modules") {
-                ForEach(registry.modules, id: \.id) { module in
-                    let info = (module.id, module.name, module.symbol, module.color)
-                    SidebarLabel(title: info.1, symbol: info.2, color: info.3,
-                                 dimmed: !registry.enabledIDs.contains(info.0))
-                        .tag(SettingsTab.module(info.0))
+                ForEach(registry.modules, id: \.id) { m in
+                    SidebarLabel(title: m.name, symbol: m.symbol, color: m.color, dimmed: !registry.enabledIDs.contains(m.id))
+                        .tag(SettingsTab.module(m.id))
                 }
             }
             Section {
-                SidebarLabel(title: "Permissions", symbol: SettingsTab.permissions.symbol, color: .blue)
-                    .tag(SettingsTab.permissions)
-                SidebarLabel(title: "About", symbol: SettingsTab.about.symbol, color: .gray)
-                    .tag(SettingsTab.about)
+                SidebarLabel(title: "Permissions", symbol: SettingsTab.permissions.symbol, color: .blue).tag(SettingsTab.permissions)
+                SidebarLabel(title: "About", symbol: SettingsTab.about.symbol, color: .gray).tag(SettingsTab.about)
             }
         }
         .listStyle(.sidebar)
@@ -262,36 +218,23 @@ struct SettingsSidebarView: View {
 
 struct SettingsDetailView: View {
     let environment: AppEnvironment
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var snippets: SnippetStore
-    @ObservedObject var quickLinks: QuickLinkStore
-    @ObservedObject var scripts: ScriptCommandStore
-    @ObservedObject var registry: ModuleRegistry
     @ObservedObject var state: SettingsState
 
     var body: some View {
         Group {
             switch state.tab {
-            case .general:
-                GeneralSettingsView(environment: environment, settings: settings, clipboard: environment.clipboard)
-            case .snippets:
-                SnippetSettingsView(store: snippets, settings: settings, permissions: environment.permissions,
-                                    host: environment.host, state: state)
-            case .quickLinks:
-                QuickLinkSettingsView(store: quickLinks, state: state)
-            case .scripts:
-                ScriptSettingsView(settings: settings, scripts: scripts)
-            case .permissions:
-                PermissionsSettingsView(registry: registry, permissions: environment.permissions)
-            case .about:
-                AboutView(registry: registry, settings: settings)
+            case .general: GeneralSettingsView(environment: environment, settings: environment.settings, clipboard: environment.clipboard)
+            case .snippets: SnippetSettingsView(store: environment.snippets, settings: environment.settings,
+                                                permissions: environment.permissions, host: environment.host, state: state)
+            case .quickLinks: QuickLinkSettingsView(store: environment.quickLinks, state: state)
+            case .scripts: ScriptSettingsView(settings: environment.settings, scripts: environment.scripts)
+            case .permissions: PermissionsSettingsView(registry: environment.modules, permissions: environment.permissions)
+            case .about: AboutView(registry: environment.modules, settings: environment.settings)
             case .module(let id):
-                if let module = registry.modules.first(where: { $0.id == id }) {
-                    ModulePageView(module: module, registry: registry)
-                        .id(id)
+                if let module = environment.modules.modules.first(where: { $0.id == id }) {
+                    ModulePageView(module: module, registry: environment.modules).id(id)
                 } else {
-                    EmptyEditor(symbol: "square.grid.2x2", title: "Module Not Found",
-                                subtitle: "Select another page from the sidebar.")
+                    EmptyEditor(symbol: "square.grid.2x2", title: "Module Not Found", subtitle: "Select another page from the sidebar.")
                 }
             }
         }
@@ -300,19 +243,13 @@ struct SettingsDetailView: View {
 }
 
 struct SidebarLabel: View {
-    let title: String
-    let symbol: String
-    let color: Color
-    var dimmed = false
+    let title: String; let symbol: String; let color: Color; var dimmed = false
 
     var body: some View {
         Label {
-            Text(title)
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(dimmed ? .secondary : .primary)
+            Text(title).font(.system(size: 13)).foregroundStyle(dimmed ? .secondary : .primary)
         } icon: {
-            XCastIconBadge(symbol: symbol, color: color, size: 20, monochrome: color == .gray)
-                .opacity(dimmed ? 0.45 : 1)
+            XCastIconBadge(symbol: symbol, color: color, size: 20, monochrome: color == .gray).opacity(dimmed ? 0.45 : 1)
         }
     }
 }
@@ -326,24 +263,14 @@ struct EmptyEditor: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 26, weight: .light))
-                .foregroundStyle(.tertiary)
-            Text(title)
-                .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(.secondary)
+            Image(systemName: symbol).font(.system(size: 26, weight: .light)).foregroundStyle(.tertiary)
+            Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(.secondary)
             if let subtitle {
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 280)
+                Text(subtitle).font(.system(size: 12)).foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center).frame(maxWidth: 280)
             }
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-                    .padding(.top, 6)
+                Button(actionTitle, action: action).buttonStyle(.borderedProminent).controlSize(.regular).padding(.top, 6)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

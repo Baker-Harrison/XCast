@@ -36,8 +36,7 @@ public enum MainThread {
         let box = MainAction(action)
         return Task { @MainActor in
             try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled else { return }
-            box.run()
+            if !Task.isCancelled { box.run() }
         }
     }
 
@@ -52,29 +51,22 @@ public enum MainThread {
 
     public nonisolated static func blockingOnMain<T: Sendable>(timeout: TimeInterval, fallback: T,
                                                                _ body: @escaping @MainActor @Sendable () -> T) -> T {
-        let result = Mutex<T?>(nil)
-        let done = DispatchSemaphore(value: 0)
+        let result = Mutex<T?>(nil), done = DispatchSemaphore(value: 0)
         DispatchQueue.main.async {
             let value = MainActor.assumeIsolated(body)
-            result.withLock { $0 = value }
-            done.signal()
+            result.withLock { $0 = value }; done.signal()
         }
-        guard done.wait(timeout: .now() + timeout) == .success else { return fallback }
-        return result.withLock { $0 } ?? fallback
+        return done.wait(timeout: .now() + timeout) == .success ? (result.withLock { $0 } ?? fallback) : fallback
     }
 
     public nonisolated static func fromAnyThread(_ body: @escaping @MainActor @Sendable () -> Void) {
         DispatchQueue.main.async { MainActor.assumeIsolated(body) }
     }
 
-    public nonisolated static func fromMainRunLoop<T: Sendable>(_ body: @MainActor () -> T) -> T {
-        MainActor.assumeIsolated(body)
-    }
+    public nonisolated static func fromMainRunLoop<T: Sendable>(_ body: @MainActor () -> T) -> T { MainActor.assumeIsolated(body) }
 
     private static func schedule(_ timer: Timer, tolerance: TimeInterval) -> Timer {
-        timer.tolerance = tolerance
-        RunLoop.main.add(timer, forMode: .common)
-        return timer
+        timer.tolerance = tolerance; RunLoop.main.add(timer, forMode: .common); return timer
     }
 
     private static func block(_ action: MainAction) -> @Sendable (Timer) -> Void {
@@ -82,14 +74,5 @@ public enum MainThread {
     }
 }
 
-@MainActor
-private final class MainAction {
-    let run: @MainActor () -> Void
-    init(_ run: @escaping @MainActor () -> Void) { self.run = run }
-}
-
-@MainActor
-private final class MainValueHandler<Value: Sendable> {
-    let run: @MainActor (Value) -> Void
-    init(_ run: @escaping @MainActor (Value) -> Void) { self.run = run }
-}
+@MainActor private final class MainAction { let run: @MainActor () -> Void; init(_ run: @escaping @MainActor () -> Void) { self.run = run } }
+@MainActor private final class MainValueHandler<Value: Sendable> { let run: @MainActor (Value) -> Void; init(_ run: @escaping @MainActor (Value) -> Void) { self.run = run } }

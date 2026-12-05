@@ -7,6 +7,7 @@ enum FilePreviewCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
         c.countLimit = 48
+        c.totalCostLimit = 40 * 1024 * 1024
         return c
     }()
 
@@ -29,7 +30,7 @@ enum FilePreviewCache {
         guard let rep = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) else { return nil }
         let cg = rep.cgImage
         let image = NSImage(cgImage: cg, size: CGSize(width: CGFloat(cg.width) / scale, height: CGFloat(cg.height) / scale))
-        cache.setObject(image, forKey: key(path, pixels))
+        cache.setObject(image, forKey: key(path, pixels), cost: cg.bytesPerRow * cg.height)
         return image
     }
 }

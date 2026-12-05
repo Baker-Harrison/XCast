@@ -1,7 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
-import SwiftUI
-import XCastKit
 
 @MainActor
 enum MenuBarArtwork {
@@ -11,16 +8,12 @@ enum MenuBarArtwork {
     static func image(overtime: Bool) -> NSImage { overtime ? late : normal }
 
     private static func render(overtime: Bool) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size, flipped: false) { _ in
-            let ink = NSColor.black
-            ink.setStroke()
-            ink.setFill()
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.setStroke()
+            NSColor.black.setFill()
             let center = NSPoint(x: 9, y: 9)
-            let radius: CGFloat = 7.2
             if overtime {
-                let disk = NSBezierPath(ovalIn: NSRect(x: 2, y: 2, width: 14, height: 14))
-                disk.fill()
+                NSBezierPath(ovalIn: NSRect(x: 2, y: 2, width: 14, height: 14)).fill()
                 NSColor.white.setStroke()
                 let hand = NSBezierPath()
                 hand.lineWidth = 1.4
@@ -30,6 +23,7 @@ enum MenuBarArtwork {
                 hand.stroke()
                 return true
             }
+            let radius: CGFloat = 7.2
             for index in 0..<12 {
                 let angle = CGFloat(index) / 12 * .pi * 2 - .pi / 2
                 let inner = radius - 2.1
@@ -51,18 +45,6 @@ enum MenuBarArtwork {
             return true
         }
         image.isTemplate = !overtime
-        return image
-    }
-
-    static func headerMenuImage() -> NSImage {
-        let image = NSImage(size: NSSize(width: 20, height: 14), flipped: false) { _ in
-            NSColor(white: 0.153, alpha: 1).setFill()
-            for index in 0..<3 {
-                NSRect(x: 0, y: CGFloat(index) * 6, width: 20, height: 2).fill()
-            }
-            return true
-        }
-        image.isTemplate = true
         return image
     }
 }

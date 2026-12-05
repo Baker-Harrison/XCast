@@ -7,23 +7,19 @@ struct PDFLibrarySettingsView: View {
     @ObservedObject var settings: SettingsStore<PDFLibrarySettings>
 
     var body: some View {
+        let snapshot = settings.value.hasAccessed ? store.snapshot() : nil
         Form {
             Section {
                 LabeledContent("XPDF") {
-                    if let appURL = app.locate() {
-                        Text((appURL.path as NSString).abbreviatingWithTildeInPath).foregroundStyle(.secondary)
-                    } else {
-                        Text("Not installed").foregroundStyle(.secondary)
-                    }
+                    Text(app.locate().map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Not installed")
+                        .foregroundStyle(.secondary)
                 }
-                if settings.value.hasAccessed {
-                    LabeledContent("Recent PDFs", value: "\(store.recents().count)")
-                    LabeledContent("Study Sets", value: "\(store.studySets().count)")
+                if let snapshot {
+                    LabeledContent("Recent PDFs", value: "\(snapshot.recents.count)")
+                    LabeledContent("Study Sets", value: "\(snapshot.studySets.count)")
                 }
             }
-            Section {
-                Toggle("Include PDFs and Study Sets in search", isOn: $settings.value.showInSearch)
-            }
+            Section { Toggle("Include PDFs and Study Sets in search", isOn: $settings.value.showInSearch) }
         }
         .formStyle(.grouped)
     }

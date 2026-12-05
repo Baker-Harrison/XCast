@@ -22,37 +22,19 @@ final class Switcher {
     var screen: NSScreen?
     var showWork: Task<Void, Never>?
     var cleanupWork: Task<Void, Never>?
+    private var refreshWork: Task<Void, Never>?
+    private var fadeGeneration = 0
     var uiVisible = false
     var search: String?
     var consumedKeyUps = Set<UInt16>()
     var outsideClickMonitor: Any?
     var fromGesture = false
+    var renderedSignature: [Int] = []
 
     var prefs: SwitcherSettings { preferences.value }
     var shortcut: ShortcutConfig {
         let list = prefs.shortcuts
         return list.indices.contains(shortcutIndex) ? list[shortcutIndex] : (list.first ?? ShortcutConfig())
-    }
-
-    private func makePanel() -> SwitcherPanel {
-        let created = SwitcherPanel(preferences: preferences)
-        created.onClick = { [weak self] i in self?.select(i); self?.focusSelected() }
-        created.onHover = { [weak self] i in
-            guard let self, self.prefs.mouseHoverEnabled else { return }
-            self.select(i)
-        }
-        created.onAction = { [weak self] i, action in
-            guard let self, self.items.indices.contains(i) else { return }
-            let w = self.items[i]
-            switch action {
-            case .close: w.close()
-            case .minimize: w.toggleMinimize()
-            case .fullscreen: w.toggleFullscreen()
-            case .quit: w.quitApp()
-            }
-            self.scheduleRefresh()
-        }
-        return created
     }
 
     init(preferences: SwitcherPreferences, windows: WindowManager, livePreview: LivePreview, gate: TapGate) {
@@ -74,32 +56,44 @@ final class Switcher {
         }
     }
 
+    private func makePanel() -> SwitcherPanel {
+        let created = SwitcherPanel(preferences: preferences)
+        created.onClick = { [weak self] i in self?.select(i); self?.focusSelected() }
+        created.onHover = { [weak self] i in if let self, self.prefs.mouseHoverEnabled { self.select(i) } }
+        created.onAction = { [weak self] i, action in
+            guard let self, self.items.indices.contains(i) else { return }
+            let w = self.items[i]
+            switch action {
+            case .close: w.close()
+            case .minimize: w.toggleMinimize()
+            case .fullscreen: w.toggleFullscreen()
+            case .quit: w.quitApp()
+            }
+            self.scheduleRefresh()
+        }
+        return created
+    }
+
     func handle(_ key: TapKey) -> Bool {
-        let type = key.type
-        let keyCode = key.keyCode
         let flags = NSEvent.ModifierFlags(cgFlags: key.flags)
-        switch type {
+        switch key.type {
         case .flagsChanged:
-            if isActive && !holdReleased && !fromGesture {
-                let hold = shortcut.holdFlags
-                if !hold.isEmpty && !flags.isSuperset(of: hold) { holdKeysReleased() }
+            if isActive && !holdReleased && !fromGesture && !shortcut.holdFlags.isEmpty && !flags.isSuperset(of: shortcut.holdFlags) {
+                holdKeysReleased()
             }
             return false
         case .keyUp:
-            if consumedKeyUps.remove(keyCode) != nil { return true }
-            return isActive
+            return consumedKeyUps.remove(key.keyCode) != nil ? true : isActive
         case .keyDown:
-            let consumed = isActive ? handleActiveKey(key, flags: flags) : handleIdleKey(keyCode: keyCode, flags: flags)
-            if consumed { consumedKeyUps.insert(keyCode) }
+            let consumed = isActive ? handleActiveKey(key, flags: flags) : handleIdleKey(keyCode: key.keyCode, flags: flags)
+            if consumed { consumedKeyUps.insert(key.keyCode) }
             return consumed
-        default:
-            return false
+        default: return false
         }
     }
 
     func start(shortcutIndex: Int, reverse: Bool, viaGesture: Bool = false) {
-        cleanupWork?.cancel()
-        cleanupWork = nil
+        cleanupWork?.cancel(); cleanupWork = nil
         let wasActive = isActive
         self.shortcutIndex = shortcutIndex
         fromGesture = viaGesture
@@ -111,19 +105,11 @@ final class Switcher {
         allItems = windows.list(for: shortcut, screen: screen)
         items = allItems
         let front = windows.frontmostWindow
-        let frontPid = windows.frontPid
-        let firstIsCurrent = items.first.map { $0.windowId == front?.windowId || ($0.isWindowless && $0.app.pid == frontPid && front == nil) } ?? false
-        if reverse {
-            selected = max(0, items.count - 1)
-        } else {
-            selected = firstIsCurrent && items.count > 1 ? 1 : 0
-        }
+        let firstIsCurrent = items.first.map { $0.windowId == front?.windowId || ($0.isWindowless && $0.app.pid == windows.frontPid && front == nil) } ?? false
+        selected = reverse ? max(0, items.count - 1) : (firstIsCurrent && items.count > 1 ? 1 : 0)
         captureThumbnails()
         installOutsideClickMonitor()
-        if wasActive && uiVisible {
-            reloadPanel()
-            return
-        }
+        if wasActive && uiVisible { reloadPanel(); return }
         showWork?.cancel()
         let delay = prefs.apparitionDelayMs / 1000
         if delay <= 0 { showUI() } else { showWork = MainThread.after(delay) { [weak self] in self?.showUI() } }
@@ -140,31 +126,27 @@ final class Switcher {
     func showUI() {
         guard isActive else { return }
         showWork = nil
+        fadeGeneration += 1
         uiVisible = true
         reloadPanel()
+        NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0; panel.animator().alphaValue = 1 }
         panel.alphaValue = 1
         panel.resetMouseTracking()
         panel.orderFrontRegardless()
         updatePreview()
     }
 
-    var renderedSignature: [Int] = []
-
     func signature() -> [Int] {
-        var sig = items.map(\.renderHash)
-        sig.append(selected)
         var h = Hasher()
         h.combine(search)
         h.combine(screen.map(ObjectIdentifier.init))
-        sig.append(h.finalize())
-        return sig
+        return items.map(\.renderHash) + [selected, h.finalize()]
     }
 
     func reloadPanel() {
         guard let screen = screen ?? NSScreen.main else { return }
         renderedSignature = signature()
-        let hint: String? = prefs.showSearchHint && search == nil && prefs.searchKey.isSet
-            ? "Press \(prefs.searchKey.display) to search" : nil
+        let hint: String? = prefs.showSearchHint && search == nil && prefs.searchKey.isSet ? "Press \(prefs.searchKey.display) to search" : nil
         panel.reload(windows: items, selected: selected, screen: screen, search: search, hint: hint)
     }
 
@@ -178,38 +160,29 @@ final class Switcher {
     }
 
     func hide() {
-        showWork?.cancel()
-        showWork = nil
-        isActive = false
-        uiVisible = false
-        fromGesture = false
-        search = nil
-        allItems = []
-        items = []
-        renderedSignature = []
+        showWork?.cancel(); showWork = nil
+        refreshWork?.cancel(); refreshWork = nil
+        isActive = false; uiVisible = false; fromGesture = false; search = nil
+        allItems = []; items = []; renderedSignature = []
         removeOutsideClickMonitor()
         previewStorage?.hide()
         livePreview.stop()
         if let panel = panelStorage, prefs.fadeOutAnimation && panel.isVisible {
+            fadeGeneration += 1
+            let gen = fadeGeneration
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.15
                 panel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
                 Task { @MainActor in
-                    guard let self, !self.isActive else { return }
-                    panel.orderOut(nil)
-                    panel.alphaValue = 1
-                    panel.clearItems()
+                    guard let self, !self.isActive, self.fadeGeneration == gen else { return }
+                    panel.orderOut(nil); panel.alphaValue = 1; panel.clearItems()
                 }
             })
         } else {
             panelStorage?.orderOut(nil)
             panelStorage?.clearItems()
         }
-        scheduleCleanup()
-    }
-
-    private func scheduleCleanup() {
         cleanupWork?.cancel()
         cleanupWork = MainThread.after(10) { [weak self] in
             guard let self, !self.isActive else { return }
@@ -221,10 +194,10 @@ final class Switcher {
 
     func releaseMemory() {
         guard !isActive else { return }
-        panelStorage?.clearItems()
-        panelStorage = nil
-        previewStorage = nil
-        if !prefs.captureInBackground { windows.thumbnails.purgeCaches() }
+        panelStorage?.clearItems(); panelStorage = nil; previewStorage = nil
+        ImageCache.purge()
+        windows.nonWindows.removeAll()
+        if !prefs.captureInBackground { windows.thumbnails.purgeCaches(includeMinimized: true) }
         for app in windows.apps.values { app.iconCache.removeAll() }
     }
 
@@ -246,17 +219,9 @@ final class Switcher {
         hide()
         windows.markFocused(w)
         w.focus()
-        moveCursorIfNeeded(to: w)
-    }
-
-    func moveCursorIfNeeded(to w: Window) {
-        guard !w.isWindowless, w.frame.width > 0 else { return }
-        let mode = prefs.cursorFollowsFocus
-        if mode == .never { return }
-        if mode == .differentScreen, let s = Screens.screen(forAXRect: w.frame), s == Screens.withMouse { return }
-        MainThread.after(0.05) {
-            CGWarpMouseCursorPosition(CGPoint(x: w.frame.midX, y: w.frame.midY))
-        }
+        guard !w.isWindowless, w.frame.width > 0, prefs.cursorFollowsFocus != .never else { return }
+        if prefs.cursorFollowsFocus == .differentScreen, Screens.screen(forAXRect: w.frame) == Screens.withMouse { return }
+        MainThread.after(0.05) { CGWarpMouseCursorPosition(CGPoint(x: w.frame.midX, y: w.frame.midY)) }
     }
 
     func cycle(_ step: Int) {
@@ -268,17 +233,13 @@ final class Switcher {
         guard items.indices.contains(i), i != selected || !uiVisible else { return }
         selected = i
         if uiVisible { panel.select(i) }
-        if fromGesture && prefs.hapticFeedback {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-        }
+        if fromGesture && prefs.hapticFeedback { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
         updatePreview()
     }
 
     func updatePreview() {
         guard uiVisible, prefs.previewSelectedWindow, items.indices.contains(selected) else {
-            preview.hide()
-            livePreview.stop()
-            return
+            preview.hide(); livePreview.stop(); return
         }
         let w = items[selected]
         preview.show(w, fadeIn: prefs.previewFadeIn)
@@ -292,10 +253,12 @@ final class Switcher {
     }
 
     func scheduleRefresh() {
-        for delay in [0.3, 1.0] {
-            MainThread.after(delay) { [weak self] in
-                guard let self, self.isActive else { return }
-                windows.refreshForShow()
+        refreshWork?.cancel()
+        refreshWork = Task { [weak self] in
+            for pause in [0.3, 0.7] {
+                try? await Task.sleep(for: .seconds(pause))
+                guard !Task.isCancelled, let self, self.isActive else { return }
+                self.windows.refreshForShow()
             }
         }
     }
@@ -307,7 +270,7 @@ final class Switcher {
                 let s = max(Self.fuzzyScore(q, w.displayTitle(.appNameAndWindowTitle)), Self.fuzzyScore(q, w.app.name))
                 return s > 0 ? (w, s) : nil
             }
-            items = scored.enumerated().sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }.map { $0.element.0 }
+            items = scored.enumerated().sorted { $0.element.1 != $1.element.1 ? $0.element.1 > $1.element.1 : $0.offset < $1.offset }.map(\.element.0)
             selected = 0
         } else {
             items = allItems
@@ -328,9 +291,7 @@ final class Switcher {
                 run += 1
                 score += 10 + run * 5 + ((i == 0 || !t[i - 1].isLetter) ? 15 : 0)
                 qi += 1
-            } else {
-                run = 0
-            }
+            } else { run = 0 }
         }
         return qi == q.count ? score : 0
     }
@@ -342,11 +303,7 @@ final class Switcher {
         allItems = windows.list(for: shortcut, screen: screen)
         if let q = search, !q.isEmpty { applySearch(); return }
         items = allItems
-        if let id = currentId, let idx = items.firstIndex(where: { $0.id == id }) {
-            selected = idx
-        } else {
-            selected = min(selected, max(0, items.count - 1))
-        }
+        selected = currentId.flatMap { id in items.firstIndex { $0.id == id } } ?? min(selected, max(0, items.count - 1))
         if uiVisible && signature() != renderedSignature { reloadPanel() }
         if items.count > previousCount { captureThumbnails() }
         updatePreview()
@@ -355,8 +312,8 @@ final class Switcher {
     func installOutsideClickMonitor() {
         guard outsideClickMonitor == nil else { return }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, self.isActive else { return }
-            if !NSMouseInRect(NSEvent.mouseLocation, self.panel.frame, false) { self.cancel() }
+            guard let self, self.isActive, !NSMouseInRect(NSEvent.mouseLocation, self.panel.frame, false) else { return }
+            self.cancel()
         }
     }
 
@@ -371,18 +328,12 @@ final class Switcher {
         if prefs.hapticFeedback { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
     }
 
-    func gestureStep(forward: Bool) {
-        guard isActive else { return }
-        cycle(forward ? 1 : -1)
-    }
+    func gestureStep(forward: Bool) { if isActive { cycle(forward ? 1 : -1) } }
 
     func gestureEnded() {
         guard isActive, fromGesture else { return }
         if shortcut.releaseAction == .focusSelected { focusSelected() } else { holdReleased = true }
     }
 
-    func showFromMenu() {
-        start(shortcutIndex: 0, reverse: false)
-        holdReleased = true
-    }
+    func showFromMenu() { start(shortcutIndex: 0, reverse: false); holdReleased = true }
 }

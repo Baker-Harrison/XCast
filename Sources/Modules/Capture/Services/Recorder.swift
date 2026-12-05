@@ -1,20 +1,14 @@
 import AVFoundation
-import ScreenCaptureKit
 import ImageIO
-import UniformTypeIdentifiers
+import ScreenCaptureKit
 import Synchronization
+import UniformTypeIdentifiers
 
 @MainActor
 final class ScreenRecorder {
     struct Options: Sendable {
-        var width: Int
-        var height: Int
-        var sourceRect: CGRect?
-        var fps: Int
-        var showsCursor: Bool
-        var systemAudio: Bool
-        var microphone: Bool
-        var quality: Int
+        var width: Int, height: Int, sourceRect: CGRect?, fps: Int
+        var showsCursor: Bool, systemAudio: Bool, microphone: Bool, quality: Int
     }
 
     private var stream: SCStream?
@@ -28,20 +22,13 @@ final class ScreenRecorder {
         let frameDuration = CMTime(value: 1, timescale: CMTimeScale(o.fps))
         let w = o.width & ~1, h = o.height & ~1
         let cfg = SCStreamConfiguration()
-        cfg.width = w
-        cfg.height = h
+        cfg.width = w; cfg.height = h
         if let r = o.sourceRect { cfg.sourceRect = r }
-        cfg.minimumFrameInterval = frameDuration
-        cfg.showsCursor = o.showsCursor
-        cfg.queueDepth = 5
+        cfg.minimumFrameInterval = frameDuration; cfg.showsCursor = o.showsCursor; cfg.queueDepth = 5
         cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-        cfg.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
-        cfg.colorSpaceName = CGColorSpace.sRGB
-        cfg.capturesAudio = o.systemAudio
-        cfg.excludesCurrentProcessAudio = true
-        cfg.sampleRate = 48000
-        cfg.channelCount = 2
-        cfg.captureMicrophone = o.microphone
+        cfg.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2; cfg.colorSpaceName = CGColorSpace.sRGB
+        cfg.capturesAudio = o.systemAudio; cfg.excludesCurrentProcessAudio = true
+        cfg.sampleRate = 48000; cfg.channelCount = 2; cfg.captureMicrophone = o.microphone
 
         try? FileManager.default.removeItem(at: url)
         let sink = try RecordingSink(url: url, width: w, height: h, options: o, frameDuration: frameDuration) { [weak self] error in
@@ -51,8 +38,7 @@ final class ScreenRecorder {
         try s.addStreamOutput(sink, type: .screen, sampleHandlerQueue: queue)
         if o.systemAudio { try s.addStreamOutput(sink, type: .audio, sampleHandlerQueue: queue) }
         if o.microphone { try s.addStreamOutput(sink, type: .microphone, sampleHandlerQueue: queue) }
-        self.sink = sink
-        stream = s
+        self.sink = sink; stream = s
         try await s.startCapture()
     }
 
@@ -70,9 +56,7 @@ final class ScreenRecorder {
 
     func cancel() async {
         if let s = stream { try? await s.stopCapture() }
-        stream = nil
-        sink?.cancel()
-        sink = nil
+        stream = nil; sink?.cancel(); sink = nil
         if let url { try? FileManager.default.removeItem(at: url) }
     }
 }
@@ -83,13 +67,9 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
         let video: AVAssetWriterInput
         let audio: AVAssetWriterInput?
         let microphone: AVAssetWriterInput?
-        var started = false
-        var paused = false
-        var offset = CMTime.zero
-        var pauseStart = CMTime.invalid
-        var resumeAt = CMTime.zero
-        var lastAdjustedPTS = CMTime.zero
-        var lastSeenPTS = CMTime.zero
+        var started = false, paused = false
+        var offset = CMTime.zero, pauseStart = CMTime.invalid, resumeAt = CMTime.zero
+        var lastAdjustedPTS = CMTime.zero, lastSeenPTS = CMTime.zero
     }
 
     private let state: Mutex<State>
@@ -101,18 +81,14 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         let useHEVC = w > 4096 || h > 2304
         let bppf: Double = [0.06, 0.12, 0.25][max(0, min(2, o.quality))]
-        let bitrate = Int(Double(w * h) * Double(min(o.fps, 60)) * bppf)
         var compression: [String: Any] = [
-            AVVideoAverageBitRateKey: max(bitrate, 2_000_000),
-            AVVideoExpectedSourceFrameRateKey: o.fps,
-            AVVideoMaxKeyFrameIntervalKey: o.fps * 2,
+            AVVideoAverageBitRateKey: max(Int(Double(w * h) * Double(min(o.fps, 60)) * bppf), 2_000_000),
+            AVVideoExpectedSourceFrameRateKey: o.fps, AVVideoMaxKeyFrameIntervalKey: o.fps * 2,
         ]
         if !useHEVC { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: useHEVC ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
-            AVVideoWidthKey: w,
-            AVVideoHeightKey: h,
-            AVVideoCompressionPropertiesKey: compression,
+            AVVideoWidthKey: w, AVVideoHeightKey: h, AVVideoCompressionPropertiesKey: compression,
             AVVideoColorPropertiesKey: [
                 AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
                 AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
@@ -121,38 +97,27 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
         ])
         video.expectsMediaDataInRealTime = true
         writer.add(video)
-        var audio: AVAssetWriterInput?
-        if o.systemAudio {
-            let a = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 192_000,
+
+        func addAudio(channels: Int, bitrate: Int) -> AVAssetWriterInput {
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: bitrate,
             ])
-            a.expectsMediaDataInRealTime = true
-            writer.add(a)
-            audio = a
+            input.expectsMediaDataInRealTime = true
+            writer.add(input)
+            return input
         }
-        var microphone: AVAssetWriterInput?
-        if o.microphone {
-            let m = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 96_000,
-            ])
-            m.expectsMediaDataInRealTime = true
-            writer.add(m)
-            microphone = m
-        }
+        let audio = o.systemAudio ? addAudio(channels: 2, bitrate: 192_000) : nil
+        let microphone = o.microphone ? addAudio(channels: 1, bitrate: 96_000) : nil
         guard writer.startWriting() else { throw writer.error ?? CaptureError.failed("Could not start writer") }
         state = Mutex(State(writer: writer, video: video, audio: audio, microphone: microphone))
-        self.frameDuration = frameDuration
-        self.onError = onError
+        self.frameDuration = frameDuration; self.onError = onError
     }
 
     private static var hostNow: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
     func pause() {
-        state.withLock { s in
-            guard !s.paused else { return }
-            s.paused = true
-            s.pauseStart = Self.hostNow
-        }
+        state.withLock { s in guard !s.paused else { return }; s.paused = true; s.pauseStart = Self.hostNow }
     }
 
     func resume() {
@@ -160,21 +125,15 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
             guard s.paused else { return }
             let now = Self.hostNow
             if s.started, s.pauseStart.isValid { s.offset = s.offset + (now - s.pauseStart) }
-            s.resumeAt = now
-            s.paused = false
+            s.resumeAt = now; s.paused = false
         }
     }
 
     func finish() async throws {
         let frame = frameDuration
         let ready = state.withLock { s -> Bool in
-            s.video.markAsFinished()
-            s.audio?.markAsFinished()
-            s.microphone?.markAsFinished()
-            guard s.started && s.writer.status == .writing else {
-                s.writer.cancelWriting()
-                return false
-            }
+            s.video.markAsFinished(); s.audio?.markAsFinished(); s.microphone?.markAsFinished()
+            guard s.started && s.writer.status == .writing else { s.writer.cancelWriting(); return false }
             s.writer.endSession(atSourceTime: CMTimeMaximum(s.lastAdjustedPTS + frame, s.lastSeenPTS))
             return true
         }
@@ -182,55 +141,43 @@ final class RecordingSink: NSObject, SCStreamOutput, SCStreamDelegate, Sendable 
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             state.withLock { $0.writer.finishWriting { done.resume() } }
         }
-        let failure = state.withLock { s -> String? in
-            guard s.writer.status == .failed else { return nil }
-            return s.writer.error?.localizedDescription ?? "Recording failed"
+        if let failure = state.withLock({ $0.writer.status == .failed ? ($0.writer.error?.localizedDescription ?? "Recording failed") : nil }) {
+            throw CaptureError.failed(failure)
         }
-        if let failure { throw CaptureError.failed(failure) }
     }
 
-    func cancel() {
-        state.withLock { $0.writer.cancelWriting() }
-    }
+    func cancel() { state.withLock { $0.writer.cancelWriting() } }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
         guard sb.isValid else { return }
         let complete = type == .screen ? Self.isComplete(sb) : true
         state.withLock { s in
-            guard s.writer.status == .writing else { return }
+            guard s.writer.status == .writing, !s.paused, sb.presentationTimeStamp >= s.resumeAt else { return }
             switch type {
             case .screen:
                 let pts = sb.presentationTimeStamp
-                guard !s.paused, pts >= s.resumeAt else { return }
                 if s.started { s.lastSeenPTS = CMTimeMaximum(s.lastSeenPTS, pts - s.offset) }
                 guard complete else { return }
-                if !s.started {
-                    s.writer.startSession(atSourceTime: pts)
-                    s.started = true
-                }
+                if !s.started { s.writer.startSession(atSourceTime: pts); s.started = true }
                 guard s.video.isReadyForMoreMediaData, let adj = Self.retimed(sb, offset: s.offset) else { return }
                 s.lastAdjustedPTS = adj.presentationTimeStamp
                 s.lastSeenPTS = CMTimeMaximum(s.lastSeenPTS, s.lastAdjustedPTS)
                 s.video.append(adj)
             case .audio, .microphone:
-                guard s.started, !s.paused, sb.presentationTimeStamp >= s.resumeAt else { return }
-                guard let input = type == .audio ? s.audio : s.microphone, input.isReadyForMoreMediaData,
-                    let adj = Self.retimed(sb, offset: s.offset) else { return }
+                guard s.started, let input = type == .audio ? s.audio : s.microphone,
+                      input.isReadyForMoreMediaData, let adj = Self.retimed(sb, offset: s.offset) else { return }
                 input.append(adj)
-            @unknown default:
-                break
+            @unknown default: break
             }
         }
     }
 
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
-        onError(error)
-    }
+    func stream(_ stream: SCStream, didStopWithError error: Error) { onError(error) }
 
     private static func isComplete(_ sb: CMSampleBuffer) -> Bool {
         guard let arr = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-            let raw = arr.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return false }
-        return status == .complete
+              let raw = arr.first?[.status] as? Int else { return false }
+        return SCFrameStatus(rawValue: raw) == .complete
     }
 
     private static func retimed(_ sb: CMSampleBuffer, offset: CMTime) -> CMSampleBuffer? {
@@ -271,8 +218,7 @@ enum GIFMaker {
         reader.timeRange = r
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: outW,
-            kCVPixelBufferHeightKey as String: outH,
+            kCVPixelBufferWidthKey as String: outW, kCVPixelBufferHeightKey as String: outH,
         ])
         output.alwaysCopiesSampleData = false
         reader.add(output)
@@ -296,8 +242,7 @@ enum GIFMaker {
         while let sb = output.copyNextSampleBuffer() {
             try autoreleasepool {
                 guard let pb = CMSampleBufferGetImageBuffer(sb) else { return }
-                let t = (CMSampleBufferGetPresentationTimeStamp(sb) - r.start).seconds
-                let slot = min(totalSlots - 1, max(0, Int((t * Double(fps)).rounded())))
+                let slot = min(totalSlots - 1, max(0, Int(((CMSampleBufferGetPresentationTimeStamp(sb) - r.start).seconds * Double(fps)).rounded())))
                 if let p = pending, slot <= p.slot { return }
                 if let p = pending { emit(p.image, slots: slot - p.slot) }
                 guard let img = scaledImage(pb, width: outW, height: outH) else { throw CaptureError.failed("Frame conversion failed") }
@@ -313,10 +258,10 @@ enum GIFMaker {
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(pb),
-            let src = CGContext(data: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), bitsPerComponent: 8,
+              let src = CGContext(data: base, width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb), bitsPerComponent: 8,
                                   bytesPerRow: CVPixelBufferGetBytesPerRow(pb), space: sRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-            let full = src.makeImage() else { return nil }
+              let full = src.makeImage() else { return nil }
         guard width != full.width || height != full.height else { return full }
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: sRGB(),
                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }

@@ -1,69 +1,31 @@
 import AppKit
-import Accelerate
-import IOSurface
-import CoreVideo
 
 enum Tool: String, CaseIterable, Identifiable, Sendable {
     case select, arrow, line, rect, filledRect, ellipse, text, pen, highlighter, blur, pixelate, counter, spotlight, crop
     var id: String { rawValue }
 
-    var symbol: String {
+    private var spec: (symbol: String, title: String, shortcut: String) {
         switch self {
-        case .select: return "cursorarrow"
-        case .arrow: return "arrow.up.right"
-        case .line: return "line.diagonal"
-        case .rect: return "rectangle"
-        case .filledRect: return "rectangle.fill"
-        case .ellipse: return "circle"
-        case .text: return "textformat"
-        case .pen: return "scribble"
-        case .highlighter: return "highlighter"
-        case .blur: return "drop.halffull"
-        case .pixelate: return "square.grid.3x3.fill"
-        case .counter: return "1.circle.fill"
-        case .spotlight: return "light.max"
-        case .crop: return "crop"
+        case .select: return ("cursorarrow", "Select & Move (V)", "v")
+        case .arrow: return ("arrow.up.right", "Arrow (A)", "a")
+        case .line: return ("line.diagonal", "Line (L)", "l")
+        case .rect: return ("rectangle", "Rectangle (R)", "r")
+        case .filledRect: return ("rectangle.fill", "Filled Rectangle (F)", "f")
+        case .ellipse: return ("circle", "Ellipse (O)", "o")
+        case .text: return ("textformat", "Text (T)", "t")
+        case .pen: return ("scribble", "Pen (P)", "p")
+        case .highlighter: return ("highlighter", "Highlighter (H)", "h")
+        case .blur: return ("drop.halffull", "Blur (B)", "b")
+        case .pixelate: return ("square.grid.3x3.fill", "Pixelate (X)", "x")
+        case .counter: return ("1.circle.fill", "Counter (N)", "n")
+        case .spotlight: return ("light.max", "Spotlight (S)", "s")
+        case .crop: return ("crop", "Crop (C)", "c")
         }
     }
 
-    var title: String {
-        switch self {
-        case .select: return "Select & Move (V)"
-        case .arrow: return "Arrow (A)"
-        case .line: return "Line (L)"
-        case .rect: return "Rectangle (R)"
-        case .filledRect: return "Filled Rectangle (F)"
-        case .ellipse: return "Ellipse (O)"
-        case .text: return "Text (T)"
-        case .pen: return "Pen (P)"
-        case .highlighter: return "Highlighter (H)"
-        case .blur: return "Blur (B)"
-        case .pixelate: return "Pixelate (X)"
-        case .counter: return "Counter (N)"
-        case .spotlight: return "Spotlight (S)"
-        case .crop: return "Crop (C)"
-        }
-    }
-
-    var shortcut: String {
-        switch self {
-        case .select: return "v"
-        case .arrow: return "a"
-        case .line: return "l"
-        case .rect: return "r"
-        case .filledRect: return "f"
-        case .ellipse: return "o"
-        case .text: return "t"
-        case .pen: return "p"
-        case .highlighter: return "h"
-        case .blur: return "b"
-        case .pixelate: return "x"
-        case .counter: return "n"
-        case .spotlight: return "s"
-        case .crop: return "c"
-        }
-    }
-
+    var symbol: String { spec.symbol }
+    var title: String { spec.title }
+    var shortcut: String { spec.shortcut }
     var isTwoPoint: Bool { [.arrow, .line, .rect, .filledRect, .ellipse, .blur, .pixelate, .spotlight].contains(self) }
 }
 
@@ -103,8 +65,7 @@ struct Annotation: Sendable, Equatable {
             let w = tool == .highlighter ? lineWidth * 4 : lineWidth
             return r.insetBy(dx: -w / 2, dy: -w / 2)
         case .text:
-            let s = NSAttributedString(string: text.isEmpty ? " " : text, attributes: textAttributes).size()
-            return CGRect(origin: start, size: s)
+            return CGRect(origin: start, size: NSAttributedString(string: text.isEmpty ? " " : text, attributes: textAttributes).size())
         case .counter:
             let r = counterRadius
             return CGRect(x: start.x - r, y: start.y - r, width: r * 2, height: r * 2)
@@ -126,11 +87,11 @@ struct Annotation: Sendable, Equatable {
         case .arrow, .line:
             return distance(p, segA: start, segB: end) < max(tolerance, lineWidth * 1.5)
         case .pen, .highlighter:
-            for i in 1..<max(points.count, 1) where distance(p, segA: points[i - 1], segB: points[i]) < max(tolerance, lineWidth * 2) { return true }
-            return false
+            return (1..<max(points.count, 1)).contains { distance(p, segA: points[$0 - 1], segB: points[$0]) < max(tolerance, lineWidth * 2) }
         case .rect, .ellipse:
             let r = rect
-            return r.insetBy(dx: -tolerance, dy: -tolerance).contains(p) && !r.insetBy(dx: tolerance + lineWidth, dy: tolerance + lineWidth).contains(p) || (r.width < 30 || r.height < 30) && r.contains(p)
+            return (r.insetBy(dx: -tolerance, dy: -tolerance).contains(p) && !r.insetBy(dx: tolerance + lineWidth, dy: tolerance + lineWidth).contains(p))
+                || ((r.width < 30 || r.height < 30) && r.contains(p))
         default:
             return bounds.insetBy(dx: -tolerance / 2, dy: -tolerance / 2).contains(p)
         }
@@ -138,30 +99,10 @@ struct Annotation: Sendable, Equatable {
 }
 
 func distance(_ p: CGPoint, segA a: CGPoint, segB b: CGPoint) -> CGFloat {
-    let dx = b.x - a.x, dy = b.y - a.y
-    let len2 = dx * dx + dy * dy
+    let dx = b.x - a.x, dy = b.y - a.y, len2 = dx * dx + dy * dy
     if len2 == 0 { return hypot(p.x - a.x, p.y - a.y) }
     let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
     return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
-}
-
-enum BGFill: Hashable, Sendable {
-    case gradient(Int), solid(Int), wallpaper, transparent
-}
-
-enum BGAspect: String, CaseIterable, Identifiable, Sendable {
-    case auto = "Auto", square = "1:1", fourThree = "4:3", sixteenNine = "16:9", sixteenTen = "16:10", nineSixteen = "9:16"
-    var id: String { rawValue }
-    var ratio: CGFloat? {
-        switch self {
-        case .auto: return nil
-        case .square: return 1
-        case .fourThree: return 4.0 / 3
-        case .sixteenNine: return 16.0 / 9
-        case .sixteenTen: return 16.0 / 10
-        case .nineSixteen: return 9.0 / 16
-        }
-    }
 }
 
 extension NSColor {

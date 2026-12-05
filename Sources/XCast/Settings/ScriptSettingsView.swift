@@ -16,10 +16,7 @@ struct ScriptSettingsView: View {
                     Button("Choose…") { chooseFolder() }
                 }
                 HStack(spacing: 8) {
-                    Button("Open in Finder") {
-                        scripts.prepareDirectory()
-                        NSWorkspace.shared.open(scripts.directory)
-                    }
+                    Button("Open in Finder") { scripts.prepareDirectory(); NSWorkspace.shared.open(scripts.directory) }
                     Button("Reload") { scripts.reload() }
                     Spacer()
                 }
@@ -28,56 +25,38 @@ struct ScriptSettingsView: View {
             Section("Scripts (\(scripts.commands.count))") {
                 if scripts.commands.isEmpty {
                     HStack {
-                        Text("No script commands found.")
-                            .foregroundStyle(.secondary)
+                        Text("No script commands found.").foregroundStyle(.secondary)
                         Spacer(minLength: 12)
-                        Button("Create Sample") {
-                            scripts.prepareDirectory()
-                            scripts.reload()
-                        }
-                        .controlSize(.small)
+                        Button("Create Sample") { scripts.prepareDirectory(); scripts.reload() }.controlSize(.small)
                     }
                     .padding(.vertical, 2)
                 } else {
                     ForEach(scripts.commands) { command in
                         HStack(spacing: 10) {
                             if let icon = command.icon, !icon.isEmpty {
-                                Text(icon)
-                                    .font(.system(size: 15))
-                                    .frame(width: 22)
+                                Text(icon).font(.system(size: 15)).frame(width: 22)
                             } else {
                                 XCastIconBadge(symbol: "terminal", color: .indigo, size: 22)
                             }
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(command.title)
                                 Text((command.path as NSString).abbreviatingWithTildeInPath)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer(minLength: 8)
-                            Text(command.mode.rawValue)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                            Text(command.mode.rawValue).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
                                 .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color.primary.opacity(0.06)))
-                            Button {
-                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: command.path)])
-                            } label: {
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: command.path)]) } label: {
                                 Image(systemName: "folder")
                             }
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
-                            .help("Reveal in Finder")
+                            .buttonStyle(.borderless).foregroundStyle(.secondary).help("Reveal in Finder")
                         }
                     }
                 }
             }
         }
-        .formStyle(.grouped)
-        .onAppear { scripts.reload() }
+        .formStyle(.grouped).onAppear { scripts.reload() }
     }
 
     private func chooseFolder() {

@@ -13,22 +13,14 @@ struct MediaSettingsView: View {
     var body: some View {
         Form {
             Section("Launcher") {
-                Toggle("Show Spotify Now Playing card at the top of the launcher", isOn: Binding(
-                    get: { settingsStore.value.showNowPlayingHighlight },
-                    set: { value in settingsStore.update { $0.showNowPlayingHighlight = value } }
-                ))
+                Toggle("Show Spotify Now Playing card at the top of the launcher", isOn: $settingsStore.value.showNowPlayingHighlight)
                 Text("Displays album art, live playback progress, and clickable media controls whenever Spotify has an active track.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
             Section("Menu Bar") {
-                Toggle("Show the current track in the menu bar while playing", isOn: Binding(
-                    get: { settingsStore.value.showInMenuBar },
-                    set: { value in settingsStore.update { $0.showInMenuBar = value } }
-                ))
+                Toggle("Show the current track in the menu bar while playing", isOn: $settingsStore.value.showInMenuBar)
             }
-
             Section("Spotify Status") {
                 HStack(spacing: 12) {
                     SpotifyArtworkView(artwork: controller.artwork, size: 42, cornerRadius: 8)
@@ -41,9 +33,7 @@ struct MediaSettingsView: View {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Button("Open Spotify") {
-                        controller.openSpotify()
-                    }
+                    Button("Open Spotify") { controller.openSpotify() }
                 }
             }
         }

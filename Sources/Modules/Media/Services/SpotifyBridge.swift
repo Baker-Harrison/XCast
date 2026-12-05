@@ -30,17 +30,7 @@ public struct AppleScriptSpotifyBridge: SpotifyBridging {
             set sep to ASCII character 31
             set pState to (player state as string)
             if pState is "stopped" then return ""
-            set tName to (name of current track)
-            set tArtist to (artist of current track)
-            set tAlbum to (album of current track)
-            set tDur to (duration of current track)
-            set tPos to (player position)
-            set tArt to (artwork url of current track)
-            set tURL to (spotify url of current track)
-            set tVol to (sound volume)
-            set tShuf to (shuffling)
-            set tRep to (repeating)
-            return pState & sep & tName & sep & tArtist & sep & tAlbum & sep & (tDur as string) & sep & (tPos as string) & sep & tArt & sep & tURL & sep & (tVol as string) & sep & (tShuf as string) & sep & (tRep as string)
+            return pState & sep & (name of current track) & sep & (artist of current track) & sep & (album of current track) & sep & ((duration of current track) as string) & sep & ((player position) as string) & sep & (artwork url of current track) & sep & (spotify url of current track) & sep & ((sound volume) as string) & sep & ((shuffling) as string) & sep & ((repeating) as string)
         end tell
         """
         guard let output = await runAppleScript(script) else { return nil }
@@ -52,40 +42,15 @@ public struct AppleScriptSpotifyBridge: SpotifyBridging {
             await openSpotify()
             return
         }
-        _ = await runAppleScript("tell application id \"com.spotify.client\" to playpause")
+        await tell("playpause")
     }
 
-    public func nextTrack() async {
-        guard isSpotifyRunning() else { return }
-        _ = await runAppleScript("tell application id \"com.spotify.client\" to next track")
-    }
-
-    public func previousTrack() async {
-        guard isSpotifyRunning() else { return }
-        _ = await runAppleScript("tell application id \"com.spotify.client\" to previous track")
-    }
-
-    public func setPosition(_ seconds: Double) async {
-        guard isSpotifyRunning() else { return }
-        let clamped = max(0, seconds)
-        _ = await runAppleScript("tell application id \"com.spotify.client\" to set player position to \(clamped)")
-    }
-
-    public func setVolume(_ volume: Int) async {
-        guard isSpotifyRunning() else { return }
-        let clamped = min(max(volume, 0), 100)
-        _ = await runAppleScript("tell application id \"com.spotify.client\" to set sound volume to \(clamped)")
-    }
-
-    public func setShuffling(_ enabled: Bool) async {
-        guard isSpotifyRunning() else { return }
-        _ = await runAppleScript("tell application id \"com.spotify.client\" to set shuffling to \(enabled ? "true" : "false")")
-    }
-
-    public func setRepeating(_ enabled: Bool) async {
-        guard isSpotifyRunning() else { return }
-        _ = await runAppleScript("tell application id \"com.spotify.client\" to set repeating to \(enabled ? "true" : "false")")
-    }
+    public func nextTrack() async { await tell("next track") }
+    public func previousTrack() async { await tell("previous track") }
+    public func setPosition(_ seconds: Double) async { await tell("set player position to \(max(0, seconds))") }
+    public func setVolume(_ volume: Int) async { await tell("set sound volume to \(min(max(volume, 0), 100))") }
+    public func setShuffling(_ enabled: Bool) async { await tell("set shuffling to \(enabled ? "true" : "false")") }
+    public func setRepeating(_ enabled: Bool) async { await tell("set repeating to \(enabled ? "true" : "false")") }
 
     public func openSpotify() async {
         await MainActor.run {
@@ -95,24 +60,34 @@ public struct AppleScriptSpotifyBridge: SpotifyBridging {
         }
     }
 
+    private func tell(_ command: String) async {
+        guard isSpotifyRunning() else { return }
+        _ = await runAppleScript("tell application id \"\(Self.bundleIdentifier)\" to \(command)")
+    }
+
     private func runAppleScript(_ source: String) async -> String? {
-        await Task.detached(priority: .userInitiated) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", source]
-            let stdout = Pipe()
-            let stderr = Pipe()
-            process.standardOutput = stdout
-            process.standardError = stderr
-            do {
-                try process.run()
-            } catch {
-                return nil
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                process.arguments = ["-e", source]
+                let stdout = Pipe()
+                process.standardOutput = stdout
+                process.standardError = FileHandle.nullDevice
+                do {
+                    try process.run()
+                } catch {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let data = stdout.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                guard process.terminationStatus == 0 else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                continuation.resume(returning: String(data: data, encoding: .utf8))
             }
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
-            let data = stdout.fileHandleForReading.readDataToEndOfFile()
-            return String(data: data, encoding: .utf8)
-        }.value
+        }
     }
 }

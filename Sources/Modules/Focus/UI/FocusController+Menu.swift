@@ -70,5 +70,4 @@ extension FocusController {
     @objc func menuShow() { showTimer() }
     @objc func menuStats() { showStats() }
     @objc func menuSettings() { openSettings() }
-    @objc func menuTogglePin() { model.pinOnTop.toggle() }
 }

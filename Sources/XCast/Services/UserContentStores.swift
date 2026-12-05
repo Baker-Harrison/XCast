@@ -32,39 +32,28 @@ final class SnippetStore: ObservableObject {
     @discardableResult
     func add() -> Snippet {
         let snippet = Snippet(name: "New Snippet", keyword: "", text: "")
-        snippets.append(snippet)
-        return snippet
+        snippets.append(snippet); return snippet
     }
-
-    func delete(id: UUID) {
-        snippets.removeAll { $0.id == id }
-    }
+    func delete(id: UUID) { snippets.removeAll { $0.id == id } }
 }
 
 @MainActor
 final class QuickLinkStore: ObservableObject {
-    @Published var links: [QuickLink] {
-        didSet { store.saveInBackground(links, to: QuickLinkStore.fileName) }
-    }
+    @Published var links: [QuickLink] { didSet { store.saveInBackground(links, to: Self.fileName) } }
     private let store: JSONFileStore
     private static let fileName = "quicklinks.json"
 
     init(store: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory)) {
         self.store = store
-        links = store.load([QuickLink].self, from: QuickLinkStore.fileName) ?? QuickLink.defaults
+        links = store.load([QuickLink].self, from: Self.fileName) ?? QuickLink.defaults
     }
 
     @discardableResult
     func add() -> QuickLink {
         let link = QuickLink(name: "New Quick Link", keyword: "", urlTemplate: "https://example.com/search?q={query}")
-        links.append(link)
-        return link
+        links.append(link); return link
     }
-
-    func delete(id: UUID) {
-        links.removeAll { $0.id == id }
-    }
-
+    func delete(id: UUID) { links.removeAll { $0.id == id } }
     var searchLinks: [QuickLink] { links.filter(\.needsQuery) }
 }
 

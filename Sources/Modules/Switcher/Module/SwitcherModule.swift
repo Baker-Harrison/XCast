@@ -103,7 +103,9 @@ public final class SwitcherModule: XCastModule {
     public func releaseMemory() {
         guard coreStarted else { return }
         switcherStorage?.releaseMemory()
-        if !prefs.value.captureInBackground { windows.thumbnails.purgeCaches() }
+        ImageCache.purge()
+        windows.nonWindows.removeAll()
+        if !prefs.value.captureInBackground { windows.thumbnails.purgeCaches(includeMinimized: true) }
         for app in windows.apps.values { app.iconCache.removeAll() }
     }
 

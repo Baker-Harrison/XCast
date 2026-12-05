@@ -19,26 +19,20 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
         self.init(keyCode: UInt32(event.keyCode), carbonModifiers: mods)
     }
 
+    private static let modifierTable: [(NSEvent.ModifierFlags, UInt32)] = [
+        (.command, UInt32(cmdKey)), (.option, UInt32(optionKey)),
+        (.control, UInt32(controlKey)), (.shift, UInt32(shiftKey))
+    ]
+
     public static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
-        var result: UInt32 = 0
-        if flags.contains(.command) { result |= UInt32(cmdKey) }
-        if flags.contains(.option) { result |= UInt32(optionKey) }
-        if flags.contains(.control) { result |= UInt32(controlKey) }
-        if flags.contains(.shift) { result |= UInt32(shiftKey) }
-        return result
+        modifierTable.reduce(0) { flags.contains($1.0) ? $0 | $1.1 : $0 }
     }
 
     public var modifierFlags: NSEvent.ModifierFlags {
-        var flags: NSEvent.ModifierFlags = []
-        if carbonModifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
-        if carbonModifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
-        if carbonModifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
-        if carbonModifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
-        return flags
+        Self.modifierTable.reduce([]) { (carbonModifiers & $1.1 != 0) ? $0.union($1.0) : $0 }
     }
 
     public var modifierString: String { modifierFlags.symbols() }
-
     public var displayString: String { modifierString + KeyNames.name(for: Int(keyCode), asciiLayout: true) }
 }
 
@@ -55,11 +49,9 @@ public final class HotKey {
         HotKey.installEventHandlerIfNeeded()
         id = HotKey.nextID
         HotKey.nextID += 1
-
-        let hotKeyID = EventHotKeyID(signature: OSType(0x5843_4153) , id: id)
+        let hotKeyID = EventHotKeyID(signature: OSType(0x5843_4153), id: id)
         var ref: EventHotKeyRef?
-        let status = RegisterEventHotKey(combo.keyCode, combo.carbonModifiers, hotKeyID,
-                                         GetApplicationEventTarget(), 0, &ref)
+        let status = RegisterEventHotKey(combo.keyCode, combo.carbonModifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref)
         guard status == noErr, let ref else { return nil }
         hotKeyRef = ref
         HotKey.handlers[id] = handler
@@ -76,13 +68,8 @@ public final class HotKey {
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ -> OSStatus in
             var hotKeyID = EventHotKeyID()
-            let status = GetEventParameter(event,
-                                           EventParamName(kEventParamDirectObject),
-                                           EventParamType(typeEventHotKeyID),
-                                           nil,
-                                           MemoryLayout<EventHotKeyID>.size,
-                                           nil,
-                                           &hotKeyID)
+            let status = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                           nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKeyID)
             guard status == noErr else { return status }
             let id = hotKeyID.id
             Task { @MainActor in HotKey.handlers[id]?() }

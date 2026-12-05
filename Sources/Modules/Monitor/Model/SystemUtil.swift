@@ -8,8 +8,7 @@ enum Sysctl: Sendable {
         var v: Int64 = 0
         var size = MemoryLayout<Int64>.size
         guard sysctlbyname(name, &v, &size, nil, 0) == 0 else { return nil }
-        if size == 4 { return Int64(Int32(truncatingIfNeeded: v)) }
-        return v
+        return size == 4 ? Int64(Int32(truncatingIfNeeded: v)) : v
     }
 
     static func string(_ name: String) -> String? {
@@ -54,34 +53,32 @@ extension Dictionary where Key == String, Value == Any {
 }
 
 enum Shell: Sendable {
-    static func run(_ path: String, _ args: [String], timeout: TimeInterval = 5) -> String? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        let deadline = DispatchTime.now() + timeout
-        let group = DispatchGroup()
-        let output = ShellOutput()
-        let reader = out.fileHandleForReading
-        group.enter()
-        DispatchQueue.global(qos: .utility).async {
-            output.store(reader.readDataToEndOfFile())
-            group.leave()
+    static func run(_ path: String, _ args: [String], timeout: TimeInterval = 5) async -> String? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: path)
+                process.arguments = args
+                let pipe = Pipe()
+                process.standardOutput = pipe
+                process.standardError = FileHandle.nullDevice
+                do { try process.run() } catch {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let timedOut = Mutex(false)
+                let deadline = DispatchWorkItem {
+                    guard process.isRunning else { return }
+                    timedOut.withLock { $0 = true }
+                    process.terminate()
+                }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: deadline)
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                deadline.cancel()
+                let result = timedOut.withLock { $0 } ? nil : String(data: data, encoding: .utf8)
+                continuation.resume(returning: result)
+            }
         }
-        if group.wait(timeout: deadline) == .timedOut {
-            p.terminate()
-            return nil
-        }
-        p.waitUntilExit()
-        return String(data: output.data, encoding: .utf8)
     }
-}
-
-final class ShellOutput: Sendable {
-    private let value = Mutex(Data())
-    func store(_ data: Data) { value.withLock { $0 = data } }
-    var data: Data { value.withLock { $0 } }
 }

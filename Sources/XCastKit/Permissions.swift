@@ -5,61 +5,27 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
 
     public var id: String { rawValue }
 
-    public var title: String {
-        switch self {
-        case .accessibility: return "Accessibility"
-        case .screenRecording: return "Screen Recording"
-        case .microphone: return "Microphone"
-        case .camera: return "Camera"
-        case .location: return "Location"
-        case .calendar: return "Calendars"
-        case .notifications: return "Notifications"
-        }
-    }
-
-    public var symbol: String {
-        switch self {
-        case .accessibility: return "accessibility"
-        case .screenRecording: return "rectangle.dashed.badge.record"
-        case .microphone: return "mic.fill"
-        case .camera: return "camera.fill"
-        case .location: return "location.fill"
-        case .calendar: return "calendar"
-        case .notifications: return "bell.badge.fill"
-        }
-    }
+    public var title: String { meta.title }
+    public var symbol: String { meta.symbol }
+    var privacyService: String? { meta.service }
+    public var canReset: Bool { privacyService != nil }
+    public var needsRelaunchAfterGranting: Bool { self == .screenRecording }
 
     public enum Status: Sendable { case granted, denied, notDetermined }
 
-    public var needsRelaunchAfterGranting: Bool { self == .screenRecording }
+    var systemSettingsURL: URL? { URL(string: meta.url) }
 
-    var privacyService: String? {
+    private var meta: (title: String, symbol: String, service: String?, url: String) {
+        let p = "x-apple.systempreferences:com.apple.preference.security?"
         switch self {
-        case .accessibility: return "Accessibility"
-        case .screenRecording: return "ScreenCapture"
-        case .microphone: return "Microphone"
-        case .camera: return "Camera"
-        case .calendar: return "Calendar"
-        case .location, .notifications: return nil
+        case .accessibility: return ("Accessibility", "accessibility", "Accessibility", p + "Privacy_Accessibility")
+        case .screenRecording: return ("Screen Recording", "rectangle.dashed.badge.record", "ScreenCapture", p + "Privacy_ScreenCapture")
+        case .microphone: return ("Microphone", "mic.fill", "Microphone", p + "Privacy_Microphone")
+        case .camera: return ("Camera", "camera.fill", "Camera", p + "Privacy_Camera")
+        case .location: return ("Location", "location.fill", nil, p + "Privacy_LocationServices")
+        case .calendar: return ("Calendars", "calendar", "Calendar", p + "Privacy_Calendars")
+        case .notifications: return ("Notifications", "bell.badge.fill", nil, "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
         }
-    }
-
-    public var canReset: Bool { privacyService != nil }
-
-    var systemSettingsURL: URL? {
-        switch self {
-        case .accessibility: return Self.privacyPane("Privacy_Accessibility")
-        case .screenRecording: return Self.privacyPane("Privacy_ScreenCapture")
-        case .microphone: return Self.privacyPane("Privacy_Microphone")
-        case .camera: return Self.privacyPane("Privacy_Camera")
-        case .location: return Self.privacyPane("Privacy_LocationServices")
-        case .calendar: return Self.privacyPane("Privacy_Calendars")
-        case .notifications: return URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
-        }
-    }
-
-    private static func privacyPane(_ anchor: String) -> URL? {
-        URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")
     }
 
     public func openSystemSettings() {

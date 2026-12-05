@@ -15,15 +15,26 @@ extern CFTypeRef IOHIDServiceClientCopyProperty(IOHIDServiceClientRef service, C
 extern double IOHIDEventGetFloatValue(IOHIDEventRef event, int32_t field);
 
 #define kIOHIDEventTypeTemperature 15
-#define kIOHIDEventTypePower 25
 
-static IOHIDEventSystemClientRef g_clients[3] = {0};
+static IOHIDEventSystemClientRef g_client = NULL;
 
-static IOHIDEventSystemClientRef client_for(int kind, int usage) {
-    if (g_clients[kind]) return g_clients[kind];
+static struct {
+    CFArrayRef services;
+    char (*names)[128];
+    CFIndex count;
+    CFAbsoluteTime fetched;
+} g_cache = {0};
+
+static const char *const k_summary_needles[] = {
+    "pACC MTR", "eACC MTR", "GPU MTR", "NAND", "gas gauge", "PMU tdie"
+};
+
+static IOHIDEventSystemClientRef temp_client(void) {
+    if (g_client) return g_client;
     IOHIDEventSystemClientRef client = IOHIDEventSystemClientCreate(kCFAllocatorDefault);
     if (!client) return NULL;
     int page = 0xff00;
+    int usage = 5;
     CFNumberRef p = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &page);
     CFNumberRef u = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &usage);
     const void *keys[] = { CFSTR("PrimaryUsagePage"), CFSTR("PrimaryUsage") };
@@ -35,82 +46,54 @@ static IOHIDEventSystemClientRef client_for(int kind, int usage) {
     CFRelease(match);
     CFRelease(p);
     CFRelease(u);
-    g_clients[kind] = client;
+    g_client = client;
     return client;
 }
 
-typedef struct {
-    CFArrayRef services;
-    char (*names)[128];
-    CFIndex count;
-    CFAbsoluteTime fetched;
-} hid_cache_t;
-
-static hid_cache_t g_cache[3] = {{0}};
-
-static int kind_params(int kind, int *usage, int *type) {
-    switch (kind) {
-        case HID_KIND_TEMPERATURE: *usage = 5; *type = kIOHIDEventTypeTemperature; return 1;
-        case HID_KIND_VOLTAGE:     *usage = 3; *type = kIOHIDEventTypePower; return 1;
-        case HID_KIND_CURRENT:     *usage = 2; *type = kIOHIDEventTypePower; return 1;
-        default: return 0;
-    }
-}
-
-static hid_cache_t *cache_for(int kind, int usage) {
-    hid_cache_t *c = &g_cache[kind];
+static int refresh_cache(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (c->services && now - c->fetched < 60) return c;
-
-    IOHIDEventSystemClientRef client = client_for(kind, usage);
-    if (!client) return NULL;
+    if (g_cache.services && now - g_cache.fetched < 60) return 1;
+    IOHIDEventSystemClientRef client = temp_client();
+    if (!client) return 0;
     CFArrayRef services = IOHIDEventSystemClientCopyServices(client);
-    if (!services) return NULL;
-
-    if (c->services) CFRelease(c->services);
-    free(c->names);
-    c->services = services;
-    c->count = CFArrayGetCount(services);
-    c->names = calloc((size_t)(c->count > 0 ? c->count : 1), sizeof(*c->names));
-    c->fetched = now;
-    for (CFIndex i = 0; i < c->count; i++) {
+    if (!services) return 0;
+    if (g_cache.services) CFRelease(g_cache.services);
+    free(g_cache.names);
+    g_cache.services = services;
+    g_cache.count = CFArrayGetCount(services);
+    g_cache.names = calloc((size_t)(g_cache.count > 0 ? g_cache.count : 1), sizeof(*g_cache.names));
+    g_cache.fetched = now;
+    for (CFIndex i = 0; i < g_cache.count; i++) {
         IOHIDServiceClientRef svc = (IOHIDServiceClientRef)CFArrayGetValueAtIndex(services, i);
         CFTypeRef name = svc ? IOHIDServiceClientCopyProperty(svc, CFSTR("Product")) : NULL;
         if (name && CFGetTypeID(name) == CFStringGetTypeID()) {
-            CFStringGetCString((CFStringRef)name, c->names[i], sizeof(c->names[i]), kCFStringEncodingUTF8);
+            CFStringGetCString((CFStringRef)name, g_cache.names[i], sizeof(g_cache.names[i]), kCFStringEncodingUTF8);
         }
         if (name) CFRelease(name);
     }
-    return c;
+    return 1;
 }
 
-static int matches(const char *name, const char *const *needles, int n) {
-    if (!needles || n == 0) return 1;
-    for (int i = 0; i < n; i++) {
-        if (strcasestr(name, needles[i])) return 1;
+static int matches_summary(const char *name) {
+    for (size_t i = 0; i < sizeof(k_summary_needles) / sizeof(k_summary_needles[0]); i++) {
+        if (strcasestr(name, k_summary_needles[i])) return 1;
     }
     return 0;
 }
 
-int hid_read_sensors_matching(int kind, const char *const *needles, int nneedles, hid_sensor_t *out, int max) {
-    int usage, type;
-    if (!kind_params(kind, &usage, &type)) return 0;
-    hid_cache_t *c = cache_for(kind, usage);
-    if (!c) return 0;
+int hid_read_temperatures(int summary_only, hid_sensor_t *out, int max) {
+    if (!refresh_cache()) return 0;
     int n = 0;
-    for (CFIndex i = 0; i < c->count && n < max; i++) {
-        if (c->names[i][0] == 0 || !matches(c->names[i], needles, nneedles)) continue;
-        IOHIDServiceClientRef svc = (IOHIDServiceClientRef)CFArrayGetValueAtIndex(c->services, i);
-        IOHIDEventRef ev = svc ? IOHIDServiceClientCopyEvent(svc, type, 0, 0) : NULL;
+    for (CFIndex i = 0; i < g_cache.count && n < max; i++) {
+        if (g_cache.names[i][0] == 0) continue;
+        if (summary_only && !matches_summary(g_cache.names[i])) continue;
+        IOHIDServiceClientRef svc = (IOHIDServiceClientRef)CFArrayGetValueAtIndex(g_cache.services, i);
+        IOHIDEventRef ev = svc ? IOHIDServiceClientCopyEvent(svc, kIOHIDEventTypeTemperature, 0, 0) : NULL;
         if (!ev) continue;
-        out[n].value = IOHIDEventGetFloatValue(ev, type << 16);
-        memcpy(out[n].name, c->names[i], sizeof(out[n].name));
+        out[n].value = IOHIDEventGetFloatValue(ev, kIOHIDEventTypeTemperature << 16);
+        memcpy(out[n].name, g_cache.names[i], sizeof(out[n].name));
         CFRelease(ev);
         n++;
     }
     return n;
-}
-
-int hid_read_sensors(int kind, hid_sensor_t *out, int max) {
-    return hid_read_sensors_matching(kind, NULL, 0, out, max);
 }

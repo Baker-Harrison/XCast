@@ -24,18 +24,16 @@ public final class AwakeModule: XCastModule {
     private(set) var hotKey: HotKey?
     private var settingsChanges: AnyCancellable?
     private var sleepObserver: NSObjectProtocol?
+    private var lastStatusKey: String?
 
-    public convenience init(context: ModuleContext) {
-        self.init(context: context, system: .live(preferences: context.preferences))
-    }
+    public convenience init(context: ModuleContext) { self.init(context: context, system: .live(preferences: context.preferences)) }
 
     init(context: ModuleContext, system: AwakeSystem, now: @escaping () -> Date = Date.init) {
-        self.context = context
-        self.system = system
+        self.context = context; self.system = system
         settings = SettingsStore(key: "awake.prefs.v1", defaults: AwakePreferences(), preferences: context.preferences,
                                  migrations: [.legacyDomain("com.xamphetamine.app", key: "prefs.v1")])
         sessions = SessionManager(settings: settings, host: context.host, system: system, now: now)
-        triggers = TriggerEngine(settings: settings, sessions: sessions, readings: system.readings)
+        triggers = TriggerEngine(settings: settings, sessions: sessions, readings: system.readings, probeAsync: system.probeAsync)
     }
 
     public func start() {
@@ -46,14 +44,12 @@ public final class AwakeModule: XCastModule {
         sessions.onChange = { [weak self] in self?.refreshMenuBarStatus() }
         settingsChanges = settings.$value.sink { [weak self] prefs in
             MainThread.next {
-                self?.refreshMenuBarStatus()
-                self?.setHotKeyEnabled(prefs.hotkeyEnabled)
+                guard let self else { return }
+                self.sessions.rescheduleTimer(); self.refreshMenuBarStatus(); self.setHotKeyEnabled(prefs.hotkeyEnabled)
             }
         }
         triggers.followSettings()
-        sleepObserver = MainThread.observe(NSWorkspace.willSleepNotification, in: NSWorkspace.shared.notificationCenter) { [weak self] in
-            self?.systemWillSleep()
-        }
+        sleepObserver = MainThread.observe(NSWorkspace.willSleepNotification, in: NSWorkspace.shared.notificationCenter) { [weak self] in self?.systemWillSleep() }
         if settings.value.startSessionAtLaunch && !sessions.isActive { sessions.startDefault() }
         refreshMenuBarStatus()
     }
@@ -63,18 +59,13 @@ public final class AwakeModule: XCastModule {
         isStarted = false
         sessions.end(reason: nil, notify: false)
         triggers.stopFollowingSettings()
-        settingsChanges = nil
-        hotKey = nil
+        settingsChanges = nil; hotKey = nil; sessions.onChange = nil; statusMenu = nil; lastStatusKey = nil
         if let sleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver) }
         sleepObserver = nil
-        sessions.onChange = nil
-        statusMenu = nil
         context.host.setMenuBarStatus(nil, for: id)
     }
 
-    func systemWillSleep() {
-        if settings.value.endSessionOnSleep { sessions.end(reason: "Your Mac went to sleep.") }
-    }
+    func systemWillSleep() { if settings.value.endSessionOnSleep { sessions.end(reason: "Your Mac went to sleep.") } }
 
     var menuBarStatus: MenuBarStatus? {
         guard let current = sessions.session else { return nil }
@@ -84,12 +75,14 @@ public final class AwakeModule: XCastModule {
     }
 
     func refreshMenuBarStatus() {
-        context.host.setMenuBarStatus(menuBarStatus, for: id)
+        let status = menuBarStatus
+        let key = status.map { "\($0.symbol)|\($0.text ?? "")" }
+        guard key != lastStatusKey else { return }
+        lastStatusKey = key
+        context.host.setMenuBarStatus(status, for: id)
     }
 
-    func toggleSession() {
-        if sessions.isActive { endSessionByUser() } else { sessions.startDefault() }
-    }
+    func toggleSession() { if sessions.isActive { endSessionByUser() } else { sessions.startDefault() } }
 
     func endSessionByUser() {
         guard let current = sessions.session else { return }
@@ -97,16 +90,11 @@ public final class AwakeModule: XCastModule {
         sessions.end(reason: "You ended the session.", notify: false)
     }
 
-    func startFromPrompt(_ prompt: () -> SessionKind?) {
-        if let kind = prompt() { sessions.start(kind) }
-    }
+    func startFromPrompt(_ prompt: () -> SessionKind?) { if let kind = prompt() { sessions.start(kind) } }
 
     func toggle(_ option: AwakeSessionOption) {
-        if let current = sessions.session {
-            sessions.updateOptions(option.toggled(current.options))
-        } else {
-            settings.update { $0.defaultOptions = option.toggled($0.defaultOptions) }
-        }
+        if let current = sessions.session { sessions.updateOptions(option.toggled(current.options)) }
+        else { settings.update { $0.defaultOptions = option.toggled($0.defaultOptions) } }
     }
 
     private func setHotKeyEnabled(_ enabled: Bool) {
@@ -114,58 +102,31 @@ public final class AwakeModule: XCastModule {
         if enabled, hotKey == nil {
             hotKey = HotKey(combo: Self.hotKeyCombo) { [weak self] in self?.toggleSession() }
             if hotKey == nil { NSLog("XCast Keep Awake: could not register \(Self.hotKeyCombo.displayString)") }
-        } else if !enabled {
-            hotKey = nil
-        }
+        } else if !enabled { hotKey = nil }
     }
 
     public func livePills() -> [ModuleLivePill] {
         guard let current = sessions.session else { return [] }
-        let title = current.remaining.map(AwakeFormat.countdown) ?? "Awake"
-        return [
-            ModuleLivePill(
-                id: "awake-active",
-                moduleID: id,
-                title: title,
-                subtitle: current.kind.title,
-                symbol: "bolt.fill",
-                tint: XCastAccent.awake,
-                priority: 60,
-                openAction: { [weak self] in
-                    guard let self else { return }
-                    self.context.host.openWorkspace(self.id)
-                },
-                quickAction: { [weak self] in
-                    self?.endSessionByUser()
-                    return "Your Mac can sleep again"
-                },
-                quickActionSymbol: "xmark",
-                quickActionHelp: "End Keep Awake Session"
-            )
-        ]
+        return [ModuleLivePill(
+            id: "awake-active", moduleID: id, title: current.remaining.map(AwakeFormat.countdown) ?? "Awake",
+            subtitle: current.kind.title, symbol: "bolt.fill", tint: XCastAccent.awake, priority: 60,
+            openAction: { [weak self] in if let self { self.context.host.openWorkspace(self.id) } },
+            quickAction: { [weak self] in self?.endSessionByUser(); return "Your Mac can sleep again" },
+            quickActionSymbol: "xmark", quickActionHelp: "End Keep Awake Session"
+        )]
     }
 
     public func workspace() -> ModuleWorkspace? {
         ModuleWorkspace(
-            id: id,
-            title: "Keep Awake",
-            symbol: symbol,
-            tint: XCastAccent.awake,
+            id: id, title: "Keep Awake", symbol: symbol, tint: XCastAccent.awake,
             subtitle: "Prevent sleep for a duration, while an app runs, or via triggers",
-            footerHints: [
-                HostedEditor.FooterHint(keys: "⌘,", label: "Settings")
-            ],
+            footerHints: [HostedEditor.FooterHint(keys: "⌘,", label: "Settings")],
             makeView: { [self] in AnyView(AwakeWorkspaceView(awake: self)) }
         )
     }
 
-    public func menuItems() -> [NSMenuItem] {
-        statusMenu.map { [$0.makeEmbeddedMenuItem()] } ?? []
-    }
-
-    public func settingsView() -> AnyView? {
-        AnyView(AwakeSettingsView(awake: self))
-    }
+    public func menuItems() -> [NSMenuItem] { statusMenu.map { [$0.makeEmbeddedMenuItem()] } ?? [] }
+    public func settingsView() -> AnyView? { AnyView(AwakeSettingsView(awake: self)) }
 
     public var permissions: [ModulePermission] {
         [

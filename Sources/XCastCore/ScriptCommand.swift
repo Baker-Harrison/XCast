@@ -86,16 +86,7 @@ public enum ScriptCommandParser: Sendable {
         }
 
         guard let title = fields["title"], !title.isEmpty else { return nil }
-
-        let arguments = argumentFields
-            .sorted { $0.0 < $1.0 }
-            .prefix(3)
-            .map { parseArgument($0.1) }
-
-        func nonEmpty(_ key: String) -> String? {
-            guard let v = fields[key], !v.isEmpty else { return nil }
-            return v
-        }
+        let nonEmpty: (String) -> String? = { fields[$0].flatMap { $0.isEmpty ? nil : $0 } }
 
         return ScriptCommand(
             path: path,
@@ -104,7 +95,7 @@ public enum ScriptCommandParser: Sendable {
             icon: nonEmpty("icon"),
             packageName: nonEmpty("packageName"),
             description: nonEmpty("description"),
-            arguments: Array(arguments),
+            arguments: argumentFields.sorted { $0.0 < $1.0 }.prefix(3).map { parseArgument($0.1) },
             needsConfirmation: fields["needsConfirmation"] == "true",
             currentDirectoryPath: nonEmpty("currentDirectoryPath"),
             interpreter: interpreter
@@ -114,32 +105,25 @@ public enum ScriptCommandParser: Sendable {
     private typealias Mode = ScriptCommand.Mode
 
     static func parseArgument(_ value: String) -> ScriptCommand.Argument {
-        if value.hasPrefix("{"),
-        let data = value.data(using: .utf8),
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            let placeholder = json["placeholder"] as? String ?? "Argument"
-            let optional = json["optional"] as? Bool ?? false
-            let secure = (json["type"] as? String) == "password" || (json["secure"] as? Bool ?? false)
-            return ScriptCommand.Argument(placeholder: placeholder, isOptional: optional, isSecure: secure)
+        if value.hasPrefix("{"), let data = value.data(using: .utf8),
+           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            return ScriptCommand.Argument(
+                placeholder: json["placeholder"] as? String ?? "Argument",
+                isOptional: json["optional"] as? Bool ?? false,
+                isSecure: (json["type"] as? String) == "password" || (json["secure"] as? Bool ?? false)
+            )
         }
         return ScriptCommand.Argument(placeholder: value.isEmpty ? "Argument" : value)
     }
 
     public static func commandLine(for command: ScriptCommand, isExecutable: Bool, arguments: [String]) -> [String] {
-        if isExecutable {
-            return [command.path] + arguments
-        }
-        if let interpreter = command.interpreter, !interpreter.isEmpty {
-            return interpreter + [command.path] + arguments
-        }
-        return ["/bin/bash", command.path] + arguments
+        if isExecutable { return [command.path] + arguments }
+        let runner = (command.interpreter?.isEmpty == false ? command.interpreter : nil) ?? ["/bin/bash"]
+        return runner + [command.path] + arguments
     }
 
     public static func lastLine(of output: String) -> String? {
-        output
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .last { !$0.isEmpty }
+        output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
     }
 
     public static let sampleScript = """

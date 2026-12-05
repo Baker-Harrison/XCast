@@ -17,29 +17,53 @@ final class CaptureClipboard {
         providerChangeCount = pb.changeCount
     }
 
+    func releaseMemory() {
+        let pb = NSPasteboard.general
+        guard let p = activeProvider else { return }
+        if pb.changeCount != providerChangeCount {
+            activeProvider = nil
+            return
+        }
+        let image = p.image
+        let count = providerChangeCount
+        activeProvider = nil
+        Task.detached(priority: .utility) {
+            let png = ImageExport.data(image, format: .png)
+            await MainActor.run {
+                guard let png, NSPasteboard.general.changeCount == count else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setData(png, forType: .png)
+            }
+        }
+    }
+
     func resolvePromises() {
         let pb = NSPasteboard.general
-        guard let p = activeProvider, pb.changeCount == providerChangeCount else { return }
-        let rep = NSBitmapImageRep(cgImage: p.image)
-        pb.clearContents()
-        if let png = rep.representation(using: .png, properties: [:]) { pb.setData(png, forType: .png) }
-        if let tiff = rep.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
+        guard let p = activeProvider else { return }
         activeProvider = nil
+        guard pb.changeCount == providerChangeCount else { return }
+        if let png = ImageExport.data(p.image, format: .png) {
+            pb.clearContents()
+            pb.setData(png, forType: .png)
+        }
     }
 
     func copyFile(_ url: URL) {
+        activeProvider = nil
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([url as NSURL])
     }
 
     func copyText(_ s: String) {
+        activeProvider = nil
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(s, forType: .string)
     }
 
     func image() -> CGImage? {
+        if activeProvider != nil, NSPasteboard.general.changeCount != providerChangeCount { activeProvider = nil }
         if let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self],
                                                        options: [.urlReadingFileURLsOnly: true]) as? [URL],
            let u = urls.first, let img = ImageExport.load(u) { return img }
@@ -51,9 +75,8 @@ final class ImagePasteProvider: NSObject, NSPasteboardItemDataProvider {
     let image: CGImage
     init(image: CGImage) { self.image = image }
     func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
-        let rep = NSBitmapImageRep(cgImage: image)
-        if type == .png, let d = rep.representation(using: .png, properties: [:]) { item.setData(d, forType: .png) }
-        if type == .tiff, let d = rep.tiffRepresentation { item.setData(d, forType: .tiff) }
+        if type == .png, let d = ImageExport.data(image, format: .png) { item.setData(d, forType: .png) }
+        else if type == .tiff, let d = ImageExport.data(image, format: .tiff) { item.setData(d, forType: .tiff) }
     }
 }
 
@@ -65,15 +88,11 @@ final class CaptureSound {
             "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif",
             "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Grab.aif",
         ]
-        for p in paths where FileManager.default.fileExists(atPath: p) {
-            return NSSound(contentsOfFile: p, byReference: true)
-        }
-        return NSSound(named: "Pop")
+        return paths.first(where: FileManager.default.fileExists(atPath:)).flatMap { NSSound(contentsOfFile: $0, byReference: true) }
+            ?? NSSound(named: "Pop")
     }()
 
-    init(isEnabled: @escaping () -> Bool) {
-        self.isEnabled = isEnabled
-    }
+    init(isEnabled: @escaping () -> Bool) { self.isEnabled = isEnabled }
 
     func capture() {
         guard isEnabled(), let s = shutter else { return }
@@ -82,8 +101,7 @@ final class CaptureSound {
     }
 
     func pop() {
-        guard isEnabled() else { return }
-        NSSound(named: "Pop")?.play()
+        if isEnabled() { NSSound(named: "Pop")?.play() }
     }
 }
 

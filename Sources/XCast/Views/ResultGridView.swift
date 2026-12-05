@@ -95,22 +95,7 @@ struct ResultGridView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .onDrag { FileDrag.provider(item.filePath) }
-        .onContinuousHover { phase in
-            if case .active = phase { viewModel.hover(item) }
-        }
-        .onTapGesture { viewModel.click(item) }
-        .contextMenu {
-            ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
-                Button(role: action.isDestructive ? .destructive : nil) {
-                    viewModel.select(item)
-                    viewModel.perform(action, on: item)
-                } label: {
-                    Label(action.title, systemImage: action.symbol)
-                }
-            }
-        }
+        .modifier(ResultItemInteraction(item: item, viewModel: viewModel))
     }
 }
 
@@ -124,22 +109,15 @@ struct GridTile: View {
         VStack(alignment: .leading, spacing: GridMetrics.captionSpacing) {
             ZStack {
                 Rectangle().fill(Color.black.opacity(0.28))
-                if let path = item.filePath {
-                    FilePreviewView(path: path, size: 480, cornerRadius: 0)
-                } else {
-                    IconView(icon: item.icon, size: 48)
-                }
+                if let path = item.filePath { FilePreviewView(path: path, size: 480, cornerRadius: 0) }
+                else { IconView(icon: item.icon, size: 48) }
             }
             .aspectRatio(GridMetrics.previewAspectRatio, contentMode: .fit)
             .overlay(alignment: .topTrailing) {
                 if let badge = item.badge {
-                    Text(badge)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.black.opacity(0.7)))
-                        .padding(8)
+                    Text(badge).font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.7))).padding(8)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -147,44 +125,30 @@ struct GridTile: View {
                     HStack(spacing: 6) {
                         ForEach(item.actions.filter(\.showsOnHover)) { action in
                             Button { onAction(action) } label: {
-                                Image(systemName: action.symbol)
-                                    .font(.system(size: 12, weight: .semibold))
+                                Image(systemName: action.symbol).font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(action.isDestructive ? Color.red : Color.white)
-                                    .frame(width: 28, height: 28)
-                                    .background(Circle().fill(Color.black.opacity(0.72)))
+                                    .frame(width: 28, height: 28).background(Circle().fill(Color.black.opacity(0.72)))
                             }
                             .buttonStyle(.plain)
                             .help(action.shortcut.map { "\(action.title) (\($0.display))" } ?? action.title)
                         }
                     }
-                    .padding(8)
-                    .transition(.opacity)
+                    .padding(8).transition(.opacity)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: isSelected ? 3 : 1)
-            )
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.1), lineWidth: isSelected ? 3 : 1))
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
+                Text(item.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 if let subtitle = item.subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .frame(height: GridMetrics.captionHeight, alignment: .topLeading)
-            .padding(.horizontal, 3)
+            .frame(height: GridMetrics.captionHeight, alignment: .topLeading).padding(.horizontal, 3)
         }
         .padding(GridMetrics.tilePadding)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
-        )
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(isSelected ? Color.accentColor.opacity(0.14) : Color.clear))
         .onHover { inside in withAnimation(.easeOut(duration: 0.1)) { hovering = inside } }
     }
 }

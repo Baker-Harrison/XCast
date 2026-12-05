@@ -1,15 +1,13 @@
 import AppKit
-import AVKit
 import AVFoundation
+import AVKit
 
 @MainActor
 final class VideoEditor {
     unowned let services: CaptureServices
     private(set) var windows: [VideoEditorWindow] = []
 
-    init(services: CaptureServices) {
-        self.services = services
-    }
+    init(services: CaptureServices) { self.services = services }
 
     func open(_ item: CaptureItem) {
         let w = VideoEditorWindow(services: services, item: item)
@@ -18,13 +16,8 @@ final class VideoEditor {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func closeAll() {
-        windows.forEach { $0.close() }
-    }
-
-    fileprivate func remove(_ window: VideoEditorWindow) {
-        windows.removeAll { $0 === window }
-    }
+    func closeAll() { windows.forEach { $0.close() } }
+    fileprivate func remove(_ window: VideoEditorWindow) { windows.removeAll { $0 === window } }
 }
 
 final class VideoEditorWindow: NSWindow, NSWindowDelegate {
@@ -34,6 +27,7 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
     let player: AVPlayer
     private let muteBox = NSButton(checkboxWithTitle: "Mute audio", target: nil, action: nil)
     private let qualityPop = NSPopUpButton()
+    private var copiedTempURL: URL?
 
     init(services: CaptureServices, item: CaptureItem) {
         self.services = services
@@ -68,8 +62,7 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
     }
 
     @objc func trimAction() {
-        guard playerView.canBeginTrimming else { return }
-        playerView.beginTrimming { _ in }
+        if playerView.canBeginTrimming { playerView.beginTrimming { _ in } }
     }
 
     private var trimRange: CMTimeRange? {
@@ -93,13 +86,11 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         let fullDuration = try await asset.load(.duration)
         let range = trimRange ?? CMTimeRange(start: .zero, duration: fullDuration)
         for track in try await asset.loadTracks(withMediaType: .video) {
-            let t = comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
-            try t?.insertTimeRange(range, of: track, at: .zero)
+            try comp.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)?.insertTimeRange(range, of: track, at: .zero)
         }
         if muteBox.state == .off {
             for track in try await asset.loadTracks(withMediaType: .audio) {
-                let t = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-                try t?.insertTimeRange(range, of: track, at: .zero)
+                try comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)?.insertTimeRange(range, of: track, at: .zero)
             }
         }
         let presets = [AVAssetExportPresetHighestQuality, AVAssetExportPreset1920x1080, AVAssetExportPreset1280x720, AVAssetExportPreset640x480]
@@ -112,16 +103,29 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
     @objc func saveAction() {
         Task { @MainActor in
             do {
+                let fm = FileManager.default
                 let u = try await export()
                 let src = services.history.url(item)
                 if u != src {
-                    try? FileManager.default.removeItem(at: src)
-                    try FileManager.default.moveItem(at: u, to: src)
+                    _ = try fm.replaceItemAt(src, withItemAt: u)
                 }
                 let cfg = services.config
-                let dest = item.savedURL ?? FileNamer.unique(dir: cfg.saveDirectoryURL, base: FileNamer.name(prefix: cfg.filePrefix), ext: "mp4")
-                try? FileManager.default.removeItem(at: dest)
-                try FileManager.default.copyItem(at: src, to: dest)
+                let dest: URL
+                if let existing = item.savedURL {
+                    try? fm.createDirectory(at: existing.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let staging = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+                    try fm.copyItem(at: src, to: staging)
+                    if fm.fileExists(atPath: existing.path) {
+                        _ = try fm.replaceItemAt(existing, withItemAt: staging)
+                    } else {
+                        try fm.moveItem(at: staging, to: existing)
+                    }
+                    dest = existing
+                } else {
+                    try? fm.createDirectory(at: cfg.saveDirectoryURL, withIntermediateDirectories: true)
+                    dest = FileNamer.unique(dir: cfg.saveDirectoryURL, base: FileNamer.name(prefix: cfg.filePrefix), ext: "mp4")
+                    try fm.copyItem(at: src, to: dest)
+                }
                 item.savedPath = dest.path
                 if let track = try? await AVURLAsset(url: src).loadTracks(withMediaType: .video).first,
                    let size = try? await track.load(.naturalSize) {
@@ -140,6 +144,10 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
         Task { @MainActor in
             do {
                 let u = try await export()
+                if u != services.history.url(item) {
+                    if let prev = copiedTempURL { try? FileManager.default.removeItem(at: prev) }
+                    copiedTempURL = u
+                }
                 services.clipboard.copyFile(u)
                 services.showHUD("Copied video")
             } catch { services.coordinator.report(error) }
@@ -154,22 +162,19 @@ final class VideoEditorWindow: NSWindow, NSWindowDelegate {
                 let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".gif")
                 try await GIFMaker.convertIsolated(video: services.history.url(item), to: out, fps: cfg.clampedGifFPS, maxWidth: cfg.clampedGifMaxWidth, range: trimRange)
                 let gifWidth = min(cfg.clampedGifMaxWidth, item.width)
-                var gi = services.history.add(movie: out, kind: .gif, size: CGSize(width: gifWidth, height: gifWidth * item.height / max(1, item.width)))
-                let dest = FileNamer.unique(dir: cfg.saveDirectoryURL, base: FileNamer.name(prefix: cfg.filePrefix), ext: "gif")
-                if (try? FileManager.default.copyItem(at: services.history.url(gi), to: dest)) != nil {
-                    gi.savedPath = dest.path
-                    services.history.update(gi)
-                }
+                let gi = services.history.add(movie: out, kind: .gif, size: CGSize(width: gifWidth, height: gifWidth * item.height / max(1, item.width)))
+                services.exportCopy(of: gi)
                 services.showHUD("GIF saved")
-                services.quickAccess.show(gi)
+                services.quickAccess.show(services.history.item(id: gi.id) ?? gi)
             } catch { services.coordinator.report(error) }
         }
     }
 
-    @objc func revealAction() { NSWorkspace.shared.activateFileViewerSelecting([services.history.shareURL(item)]) }
+    @objc func revealAction() { services.reveal(item) }
 
     func windowWillClose(_ notification: Notification) {
         player.pause()
+        if let prev = copiedTempURL { try? FileManager.default.removeItem(at: prev); copiedTempURL = nil }
         services.videoEditor.remove(self)
     }
 }

@@ -83,99 +83,69 @@ final class LauncherWindowController: NSObject {
     private func animateIn() {
         if let layer = panel.contentView?.layer {
             let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.985
-            scale.toValue = 1.0
-            scale.duration = 0.11
+            scale.fromValue = 0.985; scale.toValue = 1.0; scale.duration = 0.11
             scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             layer.add(scale, forKey: "launcherShowScale")
         }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.11
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = 0.11; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             panel.animator().alphaValue = 1
         }
     }
 
     func hide() {
         guard panel.isVisible else { return }
-        panel.orderOut(nil)
-        panel.alphaValue = 1
-        viewModel.didHide()
-        scheduleTeardown()
+        panel.orderOut(nil); panel.alphaValue = 1
+        viewModel.didHide(); scheduleTeardown()
     }
 
     private func scheduleTeardown() {
         teardownTask?.cancel()
         teardownTask = MainThread.after(Self.teardownDelay) { [weak self] in
             guard let self, !self.panel.isVisible else { return }
-            self.teardownTask = nil
-            self.hasInstalledContent = false
-            self.panel.contentView = nil
-            IconCache.purge()
-            FilePreviewCache.purge()
-            self.viewModel.environment.modules.releaseMemory()
-            malloc_zone_pressure_relief(nil, 0)
+            self.teardownTask = nil; self.hasInstalledContent = false; self.panel.contentView = nil
+            IconCache.purge(); FilePreviewCache.purge()
+            self.viewModel.environment.modules.releaseMemory(); malloc_zone_pressure_relief(nil, 0)
         }
     }
 
     var searchFieldHasSelection: Bool {
-        guard let field = panel.contentView?.firstDescendant(ofType: SearchTextField.self),
-            let editor = field.currentEditor() else { return false }
-        return editor.selectedRange.length > 0
+        (panel.contentView?.firstDescendant(ofType: SearchTextField.self)?.currentEditor()?.selectedRange.length ?? 0) > 0
     }
 
     func present(_ editor: HostedEditor) {
-        let launcherWasOpen = isVisible
-        if !launcherWasOpen { show() }
-        viewModel.push(EditorScreen(editor: editor, closesLauncherOnExit: !launcherWasOpen))
+        let wasOpen = isVisible
+        if !wasOpen { show() }
+        viewModel.push(EditorScreen(editor: editor, closesLauncherOnExit: !wasOpen))
     }
 
-    func dismiss(_ editor: HostedEditor) {
-        viewModel.dismiss(editor)
-    }
+    func dismiss(_ editor: HostedEditor) { viewModel.dismiss(editor) }
 
     func resize(to size: NSSize) {
-        let old = panel.frame
-        let visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? old
-        let width = min(size.width, visible.width)
-        let height = min(size.height, visible.height)
-        var origin = NSPoint(x: old.midX - width / 2, y: old.maxY - height)
-        origin.x = min(max(origin.x, visible.minX), visible.maxX - width)
-        origin.y = min(max(origin.y, visible.minY), visible.maxY - height)
-        let frame = NSRect(origin: origin.rounded(), size: NSSize(width: width, height: height))
+        let old = panel.frame, visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? old
+        let width = min(size.width, visible.width), height = min(size.height, visible.height)
+        let origin = NSPoint(x: min(max(old.midX - width / 2, visible.minX), visible.maxX - width),
+                             y: min(max(old.maxY - height, visible.minY), visible.maxY - height)).rounded()
+        let frame = NSRect(origin: origin, size: NSSize(width: width, height: height))
         panel.lockSize(frame.size)
-        guard panel.isVisible, frame != old else {
-            panel.setFrame(frame, display: true)
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = LauncherWindowController.resizeDuration
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+        guard panel.isVisible, frame != old else { panel.setFrame(frame, display: true); return }
+        NSAnimationContext.runAnimationGroup {
+            $0.duration = Self.resizeDuration; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             panel.animator().setFrame(frame, display: true)
         }
     }
 
     func focusContent() {
-        if let editor = viewModel.currentScreen.hostedEditor {
-            focus(editor, remainingAttempts: 8)
-            return
-        }
-        if viewModel.currentScreen.moduleWorkspace != nil {
-            panel.makeFirstResponder(nil)
-            return
-        }
-        focusSearchField()
+        if let editor = viewModel.currentScreen.hostedEditor { focus(editor, remainingAttempts: 8) }
+        else if viewModel.currentScreen.moduleWorkspace != nil { panel.makeFirstResponder(nil) }
+        else { focusSearchField() }
     }
 
     private func focus(_ editor: HostedEditor, remainingAttempts: Int) {
-        if editor.isAttachedToWindow {
-            editor.focus()
-            return
-        }
+        if editor.isAttachedToWindow { editor.focus(); return }
         guard remainingAttempts > 0 else { return }
         MainThread.next { [weak self] in
-            guard let self, self.viewModel.currentScreen.hostedEditor === editor else { return }
-            self.focus(editor, remainingAttempts: remainingAttempts - 1)
+            if let self, self.viewModel.currentScreen.hostedEditor === editor { self.focus(editor, remainingAttempts: remainingAttempts - 1) }
         }
     }
 
@@ -183,7 +153,7 @@ final class LauncherWindowController: NSObject {
         MainThread.next { [weak self] in
             guard let self, let field = self.panel.contentView?.firstDescendant(ofType: SearchTextField.self) else { return }
             self.panel.makeFirstResponder(field)
-            field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.count, length: 0)
+            field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
         }
     }
 

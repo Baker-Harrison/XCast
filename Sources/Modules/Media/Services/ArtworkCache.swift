@@ -9,7 +9,7 @@ public final class ArtworkCache: ObservableObject {
     private var images: [URL: NSImage] = [:]
     private var order: [URL] = []
     private var activeTask: Task<Void, Never>?
-    private let limit = 24
+    private let limit = 8
 
     public init() {}
 

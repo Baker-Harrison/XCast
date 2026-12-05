@@ -19,10 +19,6 @@ struct DiskSample: Equatable, Sendable {
     var volumes: [VolumeInfo] = []
     var readRate: Double = 0
     var writeRate: Double = 0
-    var readOps: Double = 0
-    var writeOps: Double = 0
-    var totalRead: UInt64 = 0
-    var totalWrite: UInt64 = 0
 
     func volume(for path: String?) -> VolumeInfo? {
         if let path, let v = volumes.first(where: { $0.path == path }) { return v }
@@ -31,7 +27,7 @@ struct DiskSample: Equatable, Sendable {
 }
 
 final class DiskReader {
-    private var previous: (read: UInt64, write: UInt64, rops: UInt64, wops: UInt64, time: Date)?
+    private var previous: (read: UInt64, write: UInt64, time: Date)?
     private var cachedVolumes: [VolumeInfo] = []
     private var lastVolumeScan = Date.distantPast
 
@@ -43,13 +39,11 @@ final class DiskReader {
         }
         s.volumes = cachedVolumes
 
-        var r: UInt64 = 0, w: UInt64 = 0, ro: UInt64 = 0, wo: UInt64 = 0
+        var r: UInt64 = 0, w: UInt64 = 0
         IOKitUtil.forEach(matching: "IOBlockStorageDriver") { service in
             guard let stats = IOKitUtil.property(service, "Statistics") as? [String: Any] else { return }
             r += stats.uint64("Bytes (Read)") ?? 0
             w += stats.uint64("Bytes (Write)") ?? 0
-            ro += stats.uint64("Operations (Read)") ?? 0
-            wo += stats.uint64("Operations (Write)") ?? 0
         }
         let now = Date()
         if let p = previous {
@@ -57,13 +51,9 @@ final class DiskReader {
             if dt > 0 {
                 s.readRate = r >= p.read ? Double(r - p.read) / dt : 0
                 s.writeRate = w >= p.write ? Double(w - p.write) / dt : 0
-                s.readOps = ro >= p.rops ? Double(ro - p.rops) / dt : 0
-                s.writeOps = wo >= p.wops ? Double(wo - p.wops) / dt : 0
             }
         }
-        previous = (r, w, ro, wo, now)
-        s.totalRead = r
-        s.totalWrite = w
+        previous = (r, w, now)
         return s
     }
 
@@ -79,8 +69,7 @@ final class DiskReader {
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
         var result: [VolumeInfo] = []
         for url in urls {
-            guard let v = try? url.resourceValues(forKeys: Set(keys)) else { continue }
-            if v.volumeIsBrowsable == false { continue }
+            guard let v = try? url.resourceValues(forKeys: Set(keys)), v.volumeIsBrowsable != false else { continue }
             let total = UInt64(v.volumeTotalCapacity ?? 0)
             guard total > 0 else { continue }
             let important = v.volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) }

@@ -66,27 +66,16 @@ struct LauncherView: View {
 
     private func workspaceHeader(_ workspace: ModuleWorkspace) -> some View {
         HStack(spacing: 14) {
-            HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") {
-                viewModel.pop()
-            }
+            HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") { viewModel.pop() }
             VStack(alignment: .leading, spacing: 2) {
-                Text(workspace.title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .tracking(-0.25)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                Text(workspace.title).font(.system(size: 16, weight: .semibold)).tracking(-0.25).foregroundStyle(.primary).lineLimit(1)
                 if let subtitle = workspace.subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                        .lineLimit(1)
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
                 }
             }
             Spacer(minLength: 12)
             if let moduleID = viewModel.currentScreen.moduleID {
-                HeaderCircleButton(symbol: "gearshape", help: "\(workspace.title) Settings (⌘,)") {
-                    viewModel.openSettings(.module(moduleID))
-                }
+                HeaderCircleButton(symbol: "gearshape", help: "\(workspace.title) Settings (⌘,)") { viewModel.openSettings(.module(moduleID)) }
             }
         }
         .padding(.horizontal, 18)
@@ -96,80 +85,52 @@ struct LauncherView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             if !viewModel.isAtRoot {
-                HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") {
-                    viewModel.pop()
-                }
+                HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") { viewModel.pop() }
             }
-
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15.5, weight: .semibold))
                     .foregroundStyle(viewModel.query.isEmpty ? XCastSurface.secondaryInk(for: colorScheme) : Color.primary)
                     .frame(width: 20)
-
                 SearchField(text: $viewModel.query, placeholder: viewModel.currentScreen.searchPlaceholder)
                     .frame(height: 26)
-
-                if viewModel.currentScreen.isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                }
+                if viewModel.currentScreen.isLoading { ProgressView().controlSize(.small) }
                 if !viewModel.query.isEmpty {
-                    Button {
-                        viewModel.query = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 15))
-                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                    Button { viewModel.query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                     }
-                    .buttonStyle(.plain)
-                    .help("Clear")
+                    .buttonStyle(.plain).help("Clear")
                 }
                 if !viewModel.isAtRoot {
                     Text(viewModel.currentScreen.title)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(XCastSurface.control(for: colorScheme))
-                        )
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Capsule().fill(XCastSurface.control(for: colorScheme)))
                 }
             }
-            .padding(.horizontal, 15)
-            .frame(height: 44)
-            .xcastElevated(cornerRadius: 13)
+            .padding(.horizontal, 15).frame(height: 44).xcastElevated(cornerRadius: 13)
         }
-        .padding(.horizontal, 16)
-        .frame(height: XCastMetrics.headerHeight)
+        .padding(.horizontal, 16).frame(height: XCastMetrics.headerHeight)
     }
 
     @ViewBuilder
     private var content: some View {
         if let text = viewModel.currentScreen.fullText {
             ScrollView {
-                Text(text)
-                    .font(.system(size: 12.5, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(18)
+                Text(text).font(.system(size: 12.5, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(18)
             }
         } else if viewModel.sections.isEmpty {
             VStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                Text("No results")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                Image(systemName: "magnifyingglass").font(.system(size: 24, weight: .light)).foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                Text("No results").font(.system(size: 14, weight: .medium)).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
             }
         } else if case .grid(let columns) = viewModel.currentScreen.layout {
             ResultGridView(viewModel: viewModel, columns: columns)
         } else if viewModel.currentScreen.showsDetailPane {
             HStack(spacing: 0) {
-                ResultListView(viewModel: viewModel)
-                    .frame(width: 292)
+                ResultListView(viewModel: viewModel).frame(width: 292)
                 XCastHairline(.vertical)
                 SelectedDetailPane(viewModel: viewModel)
             }
@@ -192,16 +153,10 @@ private struct HeaderCircleButton: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(hovering ? XCastSurface.invertedInk(for: colorScheme) : Color.primary)
                 .frame(width: 34, height: 34)
-                .background(
-                    Circle()
-                        .fill(hovering ? XCastSurface.invertedFill(for: colorScheme) : XCastSurface.control(for: colorScheme))
-                )
+                .background(Circle().fill(hovering ? XCastSurface.invertedFill(for: colorScheme) : XCastSurface.control(for: colorScheme)))
                 .contentShape(Circle())
                 .scaleEffect(hovering ? 1.04 : 1.0)
         }
-        .buttonStyle(.plain)
-        .help(help)
-        .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .buttonStyle(.plain).help(help).onHover { hovering = $0 }.animation(.easeOut(duration: 0.12), value: hovering)
     }
 }

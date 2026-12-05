@@ -79,9 +79,7 @@ public final class SettingsStore<Value: Codable & Equatable>: ObservableObject {
     }
 
     public func update(_ change: (inout Value) -> Void) {
-        var copy = value
-        change(&copy)
-        value = copy
+        var copy = value; change(&copy); value = copy
     }
 
     public func reset() { value = defaults }
@@ -96,7 +94,5 @@ public final class SettingsStore<Value: Codable & Equatable>: ObservableObject {
         value = try JSONDecoder().decode(Value.self, from: Data(contentsOf: url))
     }
 
-    private func persist() {
-        preferences.encode(value, forKey: key)
-    }
+    private func persist() { preferences.encode(value, forKey: key) }
 }

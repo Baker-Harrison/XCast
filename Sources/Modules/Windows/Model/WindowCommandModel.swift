@@ -9,73 +9,41 @@ struct GridRect: Codable, Hashable {
 
 enum CommandKind: String, Codable { case custom, special, divider }
 enum SpecialType: String, Codable { case nextDisplay, previousDisplay, center, restore, stayOnTop }
-
-struct CommandDef {
-    var kind: CommandKind
-    var name: String
-    var special: SpecialType?
-    var keyCode: Int
-    var modifiers: Int
-    var shortcutOn: Bool
-    var target: [GridRect]
-    var activation: [GridRect]
-    var inGreen: Bool
-    var inMenu: Bool
-}
-
+enum Axis { case horizontal, vertical }
+enum Features { static let stayOnTop = false }
 typealias Shortcut = HotKeyCombo
 
+struct CommandDef {
+    var kind: CommandKind, name: String, special: SpecialType?, keyCode: Int, modifiers: Int, shortcutOn: Bool
+    var target: [GridRect], activation: [GridRect], inGreen: Bool, inMenu: Bool
+}
+
 extension HotKeyCombo {
-    init(keyCode: Int, modifiers: Int) {
-        self.init(keyCode: UInt32(keyCode), carbonModifiers: UInt32(modifiers))
-    }
-
+    init(keyCode: Int, modifiers: Int) { self.init(keyCode: UInt32(keyCode), carbonModifiers: UInt32(modifiers)) }
     var pillText: String { displayString }
-
 }
 
-private struct LegacyShortcut: Decodable {
-    var keyCode: Int
-    var modifiers: Int
-}
+private struct LegacyShortcut: Decodable { var keyCode: Int, modifiers: Int }
 
 struct Command: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var key: String?
-    var kind: CommandKind
-    var name: String
-    var special: SpecialType?
-    var shortcut: Shortcut?
-    var shortcutEnabled: Bool
-    var target: [GridRect]
-    var activation: [GridRect]
-    var inGreenButtonMenu: Bool
-    var inMenuBar: Bool
-    var activationOff: Bool?
+    var id = UUID(), key: String?, kind: CommandKind, name: String, special: SpecialType?, shortcut: Shortcut?
+    var shortcutEnabled: Bool, target: [GridRect], activation: [GridRect]
+    var inGreenButtonMenu: Bool, inMenuBar: Bool, activationOff: Bool?
 
     var stableID: String { key ?? id.uuidString }
-
-    var displayName: String {
-        if kind == .divider { return "Divider" }
-        return name
-    }
+    var displayName: String { kind == .divider ? "Divider" : name }
+    var isHiddenFeature: Bool { special == .stayOnTop && !Features.stayOnTop }
 
     enum CodingKeys: String, CodingKey {
         case id, key, kind, name, special, shortcut, shortcutEnabled, target, activation, inGreenButtonMenu, inMenuBar, activationOff
     }
 
     init(def d: CommandDef) {
-        kind = d.kind
-        key = d.kind == .divider ? nil : d.name
-        special = d.special
+        kind = d.kind; key = d.kind == .divider ? nil : d.name; special = d.special
         shortcut = d.keyCode >= 0 ? Shortcut(keyCode: d.keyCode, modifiers: d.modifiers) : nil
         shortcutEnabled = d.shortcutOn && d.keyCode >= 0
-        target = d.target
-        activation = d.activation
-        inGreenButtonMenu = d.inGreen
-        inMenuBar = d.inMenu
-        activationOff = nil
-        name = Command.title(for: d.name)
+        target = d.target; activation = d.activation; inGreenButtonMenu = d.inGreen; inMenuBar = d.inMenu
+        activationOff = nil; name = Command.title(for: d.name)
     }
 
     init(custom name: String) {
@@ -102,20 +70,11 @@ struct Command: Codable, Identifiable, Equatable {
         inGreenButtonMenu = try c.decodeIfPresent(Bool.self, forKey: .inGreenButtonMenu) ?? true
         inMenuBar = try c.decodeIfPresent(Bool.self, forKey: .inMenuBar) ?? true
         activationOff = try c.decodeIfPresent(Bool.self, forKey: .activationOff)
-        if let k = try c.decodeIfPresent(String.self, forKey: .key) {
-            key = k
-        } else if kind == .special, let s = special {
-            key = s.rawValue
-        } else if kind == .custom {
-            key = Command.defaultKey(forTitle: name)
-        } else {
-            key = nil
-        }
+        key = try c.decodeIfPresent(String.self, forKey: .key)
+            ?? (kind == .special ? special?.rawValue : kind == .custom ? Command.defaultKey(forTitle: name) : nil)
     }
 
-    static func divider() -> Command {
-        var c = Command(custom: ""); c.kind = .divider; return c
-    }
+    static func divider() -> Command { var c = Command(custom: ""); c.kind = .divider; return c }
 
     static let titles: [String: String] = [
         "left": "Left", "right": "Right", "up": "Top", "down": "Bottom",
@@ -129,18 +88,7 @@ struct Command: Codable, Identifiable, Equatable {
     ]
 
     static func title(for key: String) -> String { titles[key] ?? key }
-
-    static func defaultKey(forTitle title: String) -> String? {
-        titles.first { $0.value == title }?.key
-    }
-}
-
-enum Axis { case horizontal, vertical }
-
-enum Features { static let stayOnTop = false }
-
-extension Command {
-    var isHiddenFeature: Bool { special == .stayOnTop && !Features.stayOnTop }
+    static func defaultKey(forTitle title: String) -> String? { titles.first { $0.value == title }?.key }
 }
 
 enum Grid {
@@ -150,22 +98,16 @@ enum Grid {
     static func layout(_ segments: [GridRect], in vis: CGRect, axis: Axis, padding: CGFloat?, fitTightly: Bool) -> CGRect {
         let (cols, rows) = size(axis)
         let cw = vis.width / CGFloat(cols), rh = vis.height / CGFloat(rows)
-        var union = CGRect.null
-        for s in segments {
-            let r = CGRect(x: vis.minX + CGFloat(s.x) * cw,
-                           y: vis.maxY - CGFloat(s.y + s.h) * rh,
-                           width: CGFloat(s.w) * cw, height: CGFloat(s.h) * rh)
-            union = union.union(r)
+        let union = segments.reduce(CGRect.null) { acc, s in
+            acc.union(CGRect(x: vis.minX + CGFloat(s.x) * cw, y: vis.maxY - CGFloat(s.y + s.h) * rh,
+                             width: CGFloat(s.w) * cw, height: CGFloat(s.h) * rh))
         }
         guard !union.isNull else { return vis }
         guard let p = padding else { return union.integral }
-        var out = union
-        let edge: (Bool) -> CGFloat = { atEdge in atEdge ? (fitTightly ? 0 : p) : p / 2 }
+        let edge: (Bool) -> CGFloat = { $0 ? (fitTightly ? 0 : p) : p / 2 }
         let l = edge(abs(union.minX - vis.minX) < 1), r = edge(abs(union.maxX - vis.maxX) < 1)
         let b = edge(abs(union.minY - vis.minY) < 1), t = edge(abs(union.maxY - vis.maxY) < 1)
-        out.origin.x += l; out.size.width -= l + r
-        out.origin.y += b; out.size.height -= b + t
-        return out.integral
+        return CGRect(x: union.minX + l, y: union.minY + b, width: union.width - l - r, height: union.height - b - t).integral
     }
 }
 
@@ -177,19 +119,17 @@ enum GridEditor {
         return s
     }
     static func segments(from on: Set<Int>, cols: Int, rows: Int) -> [GridRect] {
-        var runs: [GridRect] = []
+        var out: [GridRect] = []
         for r in 0..<rows {
             var c = 0
             while c < cols {
                 if on.contains(key(c, r)) {
                     var e = c; while e < cols && on.contains(key(e, r)) { e += 1 }
-                    runs.append(GridRect(c, r, e - c, 1)); c = e
+                    let run = GridRect(c, r, e - c, 1)
+                    if let i = out.lastIndex(where: { $0.x == run.x && $0.w == run.w && $0.y + $0.h == run.y }) { out[i].h += 1 } else { out.append(run) }
+                    c = e
                 } else { c += 1 }
             }
-        }
-        var out: [GridRect] = []
-        for run in runs {
-            if let i = out.lastIndex(where: { $0.x == run.x && $0.w == run.w && $0.y + $0.h == run.y }) { out[i].h += 1 } else { out.append(run) }
         }
         return out
     }

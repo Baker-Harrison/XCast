@@ -49,9 +49,7 @@ struct PermissionsSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            refresh()
-        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2.5))
@@ -62,16 +60,11 @@ struct PermissionsSettingsView: View {
 
     private func refresh() {
         permissions.refreshNotificationStatus()
-        var updated: [Permission: Permission.Status] = [:]
-        for permission in Permission.allCases {
-            updated[permission] = permissions.status(of: permission)
-        }
-        statuses = updated
+        let updated = Dictionary(uniqueKeysWithValues: Permission.allCases.map { ($0, permissions.status(of: $0)) })
+        if statuses != updated { statuses = updated }
     }
 
-    private func refreshSoon() {
-        MainThread.after(0.6) { refresh() }
-    }
+    private func refreshSoon() { MainThread.after(0.6) { refresh() } }
 }
 
 private struct PermissionRow: View {
@@ -83,52 +76,34 @@ private struct PermissionRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            XCastIconBadge(symbol: permission.symbol, color: .blue, size: 26)
-                .padding(.top, 1)
+            XCastIconBadge(symbol: permission.symbol, color: .blue, size: 26).padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
-                Text(permission.title)
-                    .font(.system(size: 13, weight: .semibold))
+                Text(permission.title).font(.system(size: 13, weight: .semibold))
                 ForEach(Array(reasons.enumerated()), id: \.offset) { _, reason in
                     (Text(reason.who).fontWeight(.medium) + Text(" · \(reason.why)"))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
                 if status == .denied {
                     HStack(spacing: 6) {
                         Button("Open Settings") { permission.openSystemSettings() }
-                        if permission.canReset {
-                            Button("Reset", action: onReset)
-                        }
-                        if permission.needsRelaunchAfterGranting {
-                            Button("Relaunch") { Permission.relaunch() }
-                        }
+                        if permission.canReset { Button("Reset", action: onReset) }
+                        if permission.needsRelaunchAfterGranting { Button("Relaunch") { Permission.relaunch() } }
                     }
-                    .controlSize(.small)
-                    .padding(.top, 4)
+                    .controlSize(.small).padding(.top, 4)
                 }
             }
             Spacer(minLength: 12)
             switch status {
-            case .granted:
-                Text("Allowed")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.green.opacity(0.14)))
-            case .denied:
-                Text("Off")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.orange.opacity(0.14)))
-            case .notDetermined:
-                Button("Allow", action: onAllow)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+            case .granted: statusPill("Allowed", color: .green)
+            case .denied: statusPill("Off", color: .orange)
+            case .notDetermined: Button("Allow", action: onAllow).buttonStyle(.borderedProminent).controlSize(.small)
             }
         }
         .padding(.vertical, 3)
+    }
+
+    private func statusPill(_ title: String, color: Color) -> some View {
+        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+            .padding(.horizontal, 8).padding(.vertical, 3).background(Capsule().fill(color.opacity(0.14)))
     }
 }

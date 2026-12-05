@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import XCTest
 @testable import SwitcherKit
 
@@ -62,14 +63,13 @@ final class SwitcherLogicTests: XCTestCase {
         let s = try JSONDecoder().decode(SwitcherSettings.self, from: json)
         XCTAssertEqual(s.style, .appIcons)
         XCTAssertEqual(s.shortcuts.count, 2, "an empty shortcut list falls back to the defaults")
-        XCTAssertEqual(s.menubarIcon, .hidden, "the separate menu bar icon is off by default")
     }
 
     func testDefaultShortcutsAreOptionTabAndOptionGrave() {
         let d = ShortcutConfig.defaults()
         XCTAssertEqual(d[0].holdFlags, .option)
-        XCTAssertEqual(d[0].nextKey.keyCode, KeyCode.tab)
-        XCTAssertEqual(d[1].nextKey.keyCode, KeyCode.grave)
+        XCTAssertEqual(d[0].nextKey.keyCode, UInt16(kVK_Tab))
+        XCTAssertEqual(d[1].nextKey.keyCode, UInt16(kVK_ANSI_Grave))
         XCTAssertEqual(d[1].appsToShow, .activeApp)
     }
 

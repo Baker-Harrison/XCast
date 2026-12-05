@@ -13,6 +13,19 @@ struct MonitorSettingsView: View {
     }
 }
 
+private struct ReorderButtons: View {
+    let canMoveUp: Bool, canMoveDown: Bool, move: (Int) -> Void
+    var body: some View {
+        HStack(spacing: 2) {
+            Button { move(-1) } label: { Image(systemName: "chevron.up").frame(width: 20, height: 18) }
+                .buttonStyle(.borderless).disabled(!canMoveUp).help("Move Up")
+            Button { move(1) } label: { Image(systemName: "chevron.down").frame(width: 20, height: 18) }
+                .buttonStyle(.borderless).disabled(!canMoveDown).help("Move Down")
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
 struct GeneralSettings: View {
     @EnvironmentObject var settings: MonitorConfig
 
@@ -20,45 +33,26 @@ struct GeneralSettings: View {
         Form {
             Section("Display") {
                 Picker("Update every", selection: $settings.value.interval) {
-                    Text("1 second").tag(1.0)
-                    Text("2 seconds").tag(2.0)
-                    Text("3 seconds").tag(3.0)
-                    Text("5 seconds").tag(5.0)
-                    Text("10 seconds").tag(10.0)
+                    ForEach([1.0, 2, 3, 5, 10], id: \.self) { sec in
+                        Text("\(Int(sec)) second\(sec == 1 ? "" : "s")").tag(sec)
+                    }
                 }
                 Picker("Temperature unit", selection: $settings.value.tempUnit) {
                     ForEach(TempUnit.allCases) { Text($0.label).tag($0) }
                 }
             }
             Section("Dashboard Sections") {
-                Text("Choose which sections appear in the dashboard and reorder them. Click a section in the dashboard to show its details.")
-                    .font(.caption).foregroundStyle(.secondary)
-                let order = normalizedOrder
+                Text("Choose which sections appear in the dashboard and reorder them.").font(.caption).foregroundStyle(.secondary)
+                let order = settings.value.orderedModules
                 ForEach(Array(order.enumerated()), id: \.element.id) { index, k in
                     HStack(spacing: 8) {
                         Label(k.title, systemImage: k.symbol)
                         Spacer()
-                        HStack(spacing: 2) {
-                            Button {
-                                moveSection(from: index, offset: -1)
-                            } label: {
-                                Image(systemName: "chevron.up")
-                                    .frame(width: 20, height: 18)
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(index == 0)
-                            .help("Move Up")
-                            Button {
-                                moveSection(from: index, offset: 1)
-                            } label: {
-                                Image(systemName: "chevron.down")
-                                    .frame(width: 20, height: 18)
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(index == order.count - 1)
-                            .help("Move Down")
+                        ReorderButtons(canMoveUp: index > 0, canMoveDown: index < order.count - 1) { offset in
+                            var next = order
+                            let target = index + offset
+                            if next.indices.contains(target) { next.swapAt(index, target); settings.value.order = next }
                         }
-                        .foregroundStyle(.secondary)
                         Toggle("Show \(k.title)", isOn: Binding(
                             get: { settings.value.isEnabled(k) },
                             set: { settings.value = settings.value.setEnabled(k, $0) }
@@ -67,28 +61,11 @@ struct GeneralSettings: View {
                         .disabled(k == .battery && !BatteryReader.hasBattery)
                     }
                 }
-                if !BatteryReader.hasBattery {
-                    Text("This Mac has no battery.").font(.caption).foregroundStyle(.secondary)
-                }
+                if !BatteryReader.hasBattery { Text("This Mac has no battery.").font(.caption).foregroundStyle(.secondary) }
             }
-            Section {
-                Button("Reset All System Monitor Settings…", role: .destructive) { settings.reset() }
-            }
+            Section { Button("Reset All System Monitor Settings…", role: .destructive) { settings.reset() } }
         }
         .formStyle(.grouped)
-    }
-
-    private func moveSection(from index: Int, offset: Int) {
-        var order = normalizedOrder
-        let target = index + offset
-        guard order.indices.contains(index), order.indices.contains(target) else { return }
-        order.swapAt(index, target)
-        settings.value.order = order
-    }
-
-    private var normalizedOrder: [ModuleKind] {
-        var seen = Set<ModuleKind>()
-        return (settings.value.order + ModuleKind.allCases).filter { seen.insert($0).inserted }
     }
 }
 
@@ -101,29 +78,19 @@ struct DetailSettings: View {
             Section {
                 Picker("Volume shown in the dashboard and menu bar", selection: $settings.value.disk.volumePath) {
                     Text("Startup Disk").tag(String?.none)
-                    ForEach(services.monitor.disk.sample.volumes.filter { !$0.isRoot }) { v in
-                        Text(v.name).tag(Optional(v.path))
-                    }
+                    ForEach(services.monitor.disk.sample.volumes.filter { !$0.isRoot }) { Text($0.name).tag(Optional($0.path)) }
                 }
-            } header: {
-                Label(ModuleKind.disk.title, systemImage: ModuleKind.disk.symbol)
-            }
+            } header: { Label(ModuleKind.disk.title, systemImage: ModuleKind.disk.symbol) }
             Section {
                 Toggle("Show rates in bits (Mbps)", isOn: $settings.value.network.useBits)
                 Toggle("Look up public IP address (via api.ipify.org)", isOn: $settings.value.network.fetchPublicIP)
                 TextField("Ping host", text: $settings.value.network.pingHost)
-            } header: {
-                Label(ModuleKind.network.title, systemImage: ModuleKind.network.symbol)
-            } footer: {
-                Text("The Wi-Fi network name needs Location access (a macOS requirement).")
-                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Label(ModuleKind.network.title, systemImage: ModuleKind.network.symbol) } footer: {
+                Text("The Wi-Fi network name needs Location access (a macOS requirement).").font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Text("Fan control requires a privileged helper and is not supported; fan speeds are read-only.")
-                    .font(.caption).foregroundStyle(.secondary)
-            } header: {
-                Label(ModuleKind.sensors.title, systemImage: ModuleKind.sensors.symbol)
-            }
+                Text("Fan control requires a privileged helper and is not supported; fan speeds are read-only.").font(.caption).foregroundStyle(.secondary)
+            } header: { Label(ModuleKind.sensors.title, systemImage: ModuleKind.sensors.symbol) }
         }
         .formStyle(.grouped)
     }
@@ -138,8 +105,7 @@ struct TimeWeatherSettings: View {
         Form {
             Section("Menu Bar Clock Format") {
                 TextField("Format", text: $settings.value.time.format)
-                Text("Preview: \(TimeFormat.string(Date(), format: settings.value.time.format))")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Preview: \(TimeFormat.string(Date(), format: settings.value.time.format))").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     ForEach(["h:mm", "h:mm a", "EEE h:mm a", "HH:mm:ss", "d MMM HH:mm"], id: \.self) { f in
                         Button(f) { settings.value.time.format = f }.controlSize(.small)
@@ -157,8 +123,7 @@ struct TimeWeatherSettings: View {
                     }
                 if settings.value.time.showEvents && !calendar.authorized {
                     HStack {
-                        Text("XCast needs access to your calendars to show events.")
-                            .font(.caption).foregroundStyle(.secondary)
+                        Text("XCast needs access to your calendars to show events.").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button("Permissions…") { services.context.host.openPermissions() }.controlSize(.small)
                     }
@@ -169,8 +134,7 @@ struct TimeWeatherSettings: View {
                     get: { settings.value.weather.enabled },
                     set: { settings.value = settings.value.setEnabled(.weather, $0) }
                 ))
-                WeatherLocationEditor()
-                    .disabled(!settings.value.weather.enabled)
+                WeatherLocationEditor().disabled(!settings.value.weather.enabled)
             }
         }
         .formStyle(.grouped)
@@ -194,30 +158,23 @@ struct MenuBarSettings: View {
 
     var body: some View {
         Form {
-            Section("Menu Bar") {
-                Toggle("Show stats in menu bar", isOn: $settings.value.statusItem)
-            }
-
+            Section("Menu Bar") { Toggle("Show stats in menu bar", isOn: $settings.value.statusItem) }
             Group {
                 Section("Preview") {
                     HStack {
                         Spacer()
-                        MenuBarPreview()
-                            .padding(.horizontal, 10)
-                            .frame(height: 24)
+                        MenuBarPreview().padding(.horizontal, 10).frame(height: 24)
                             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.08)))
                         Spacer()
                     }
                     .padding(.vertical, 6)
                 }
-
                 Section("Appearance") {
                     Toggle("Show icon", isOn: $settings.value.menuBar.showIcon)
                     Picker("Style", selection: $settings.value.menuBar.style) {
                         ForEach(MenuBarStyle.allCases) { Text($0.label).tag($0) }
                     }
                 }
-
                 Section("Shown in the Menu Bar") {
                     let metrics = settings.value.menuBar.metrics
                     if metrics.isEmpty {
@@ -227,59 +184,28 @@ struct MenuBarSettings: View {
                             HStack(spacing: 8) {
                                 Label(m.title, systemImage: m.module.symbol)
                                 Spacer()
-                                HStack(spacing: 2) {
-                                    Button {
-                                        moveMetric(from: index, offset: -1)
-                                    } label: {
-                                        Image(systemName: "chevron.up")
-                                            .frame(width: 20, height: 18)
+                                ReorderButtons(canMoveUp: index > 0, canMoveDown: index < metrics.count - 1) { offset in
+                                    let target = index + offset
+                                    if settings.value.menuBar.metrics.indices.contains(target) {
+                                        settings.value.menuBar.metrics.swapAt(index, target)
                                     }
-                                    .buttonStyle(.borderless)
-                                    .disabled(index == 0)
-                                    .help("Move Up")
-                                    Button {
-                                        moveMetric(from: index, offset: 1)
-                                    } label: {
-                                        Image(systemName: "chevron.down")
-                                            .frame(width: 20, height: 18)
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .disabled(index == metrics.count - 1)
-                                    .help("Move Down")
                                 }
-                                .foregroundStyle(.secondary)
-                                Button {
-                                    settings.value.menuBar.metrics.removeAll { $0 == m }
-                                } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
-                                    .buttonStyle(.borderless)
-                                    .help("Remove")
+                                Button { settings.value.menuBar.metrics.removeAll { $0 == m } } label: {
+                                    Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                                }.buttonStyle(.borderless).help("Remove")
                             }
                         }
                     }
-
-                    let available = MenuMetric.allCases.filter { m in
-                        !settings.value.menuBar.metrics.contains(m) && (m != .battery || BatteryReader.hasBattery)
-                    }
+                    let available = MenuMetric.allCases.filter { !settings.value.menuBar.metrics.contains($0) && ($0 != .battery || BatteryReader.hasBattery) }
                     Menu {
-                        ForEach(available) { m in
-                            Button(m.title) { settings.value.menuBar.metrics.append(m) }
-                        }
+                        ForEach(available) { m in Button(m.title) { settings.value.menuBar.metrics.append(m) } }
                     } label: { Label("Add Metric", systemImage: "plus") }
-                        .disabled(available.isEmpty)
-                        .fixedSize()
-                    Text("Tip: keep it to two or three metrics for a slim menu bar.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .disabled(available.isEmpty).fixedSize()
+                    Text("Tip: keep it to two or three metrics for a slim menu bar.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .disabled(!settings.value.statusItem)
         }
         .formStyle(.grouped)
-    }
-
-    private func moveMetric(from index: Int, offset: Int) {
-        let target = index + offset
-        guard settings.value.menuBar.metrics.indices.contains(index),
-              settings.value.menuBar.metrics.indices.contains(target) else { return }
-        settings.value.menuBar.metrics.swapAt(index, target)
     }
 }

@@ -11,20 +11,10 @@ struct GeneralSettingsView: View {
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
 
-    private var unpinnedCount: Int {
-        clipboard.history.entries.filter { !$0.isPinned }.count
-    }
-
-    private var pinnedCount: Int {
-        clipboard.history.entries.count - unpinnedCount
-    }
-
+    private var unpinnedCount: Int { clipboard.history.entries.filter { !$0.isPinned }.count }
     private var clipboardSummary: String {
-        let total = clipboard.history.entries.count
-        if pinnedCount > 0 {
-            return "\(total) stored (\(pinnedCount) pinned)"
-        }
-        return "\(total) stored"
+        let total = clipboard.history.entries.count, pinned = total - unpinnedCount
+        return pinned > 0 ? "\(total) stored (\(pinned) pinned)" : "\(total) stored"
     }
 
     var body: some View {
@@ -33,25 +23,17 @@ struct GeneralSettingsView: View {
                 LabeledContent("Hotkey") {
                     HotKeyRecorderField(
                         combo: Binding(get: { settings.launcherHotKey }, set: { settings.launcherHotKey = $0 ?? .defaultLauncher }),
-                        defaultCombo: .defaultLauncher,
-                        recordingChanged: { environment.setHotKeyPaused($0) })
+                        defaultCombo: .defaultLauncher, recordingChanged: { environment.setHotKeyPaused($0) })
                 }
-                Toggle("Launch at login", isOn: Binding(
-                    get: { launchAtLogin },
-                    set: { setLaunchAtLogin($0) }
-                ))
-                if let loginError {
-                    Text(loginError).font(.caption).foregroundStyle(.red)
-                }
+                Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
+                if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
                 Toggle("Show menu bar icon", isOn: $settings.showMenuBarIcon)
             }
 
             Section("Clipboard History") {
                 Toggle("Record clipboard history", isOn: $settings.clipboardHistoryEnabled)
-                Toggle("Capture copied images", isOn: $settings.clipboardCapturesImages)
-                    .disabled(!settings.clipboardHistoryEnabled)
-                TextField("Ignored apps", text: $settings.clipboardIgnoredApps,
-                          prompt: Text("Keychain Access, Terminal"))
+                Toggle("Capture copied images", isOn: $settings.clipboardCapturesImages).disabled(!settings.clipboardHistoryEnabled)
+                TextField("Ignored apps", text: $settings.clipboardIgnoredApps, prompt: Text("Keychain Access, Terminal"))
                     .disabled(!settings.clipboardHistoryEnabled)
                 Picker("Keep up to", selection: $settings.clipboardHistoryLimit) {
                     ForEach([50, 100, 300, 500, 1000], id: \.self) { Text("\($0) entries").tag($0) }
@@ -59,13 +41,8 @@ struct GeneralSettingsView: View {
                 .disabled(!settings.clipboardHistoryEnabled)
                 LabeledContent("Stored") {
                     HStack(spacing: 10) {
-                        Text(clipboardSummary)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Button("Clear Unpinned") { clipboard.clear() }
-                            .controlSize(.small)
-                            .disabled(unpinnedCount == 0)
+                        Text(clipboardSummary).font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit()
+                        Button("Clear Unpinned") { clipboard.clear() }.controlSize(.small).disabled(unpinnedCount == 0)
                     }
                 }
             }
@@ -84,27 +61,16 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { syncLaunchAtLogin() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            syncLaunchAtLogin()
-        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in syncLaunchAtLogin() }
     }
 
-    private func syncLaunchAtLogin() {
-        launchAtLogin = SMAppService.mainApp.status == .enabled
-    }
+    private func syncLaunchAtLogin() { launchAtLogin = SMAppService.mainApp.status == .enabled }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
         do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try SMAppService.mainApp.unregister()
-            }
-            launchAtLogin = SMAppService.mainApp.status == .enabled
+            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginError = nil
-        } catch {
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-            loginError = error.localizedDescription
-        }
+        } catch { loginError = error.localizedDescription }
+        syncLaunchAtLogin()
     }
 }

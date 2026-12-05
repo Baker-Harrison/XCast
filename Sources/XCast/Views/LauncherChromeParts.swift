@@ -2,6 +2,29 @@ import AppKit
 import SwiftUI
 import XCastKit
 
+struct FooterKeyHint: View {
+    let label: String
+    let keys: String
+    var primary = false
+    var action: (() -> Void)? = nil
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let content = HStack(spacing: 6) {
+            Text(label)
+                .font(.system(size: 11.5, weight: primary ? .semibold : .medium))
+                .foregroundStyle(primary ? Color.primary : XCastSurface.secondaryInk(for: colorScheme))
+            XCastKeyCap(keys, compact: true)
+        }
+        .contentShape(Rectangle())
+        if let action {
+            Button(action: action) { content }.buttonStyle(.plain)
+        } else {
+            content
+        }
+    }
+}
+
 struct WorkspaceFooterBar: View {
     @ObservedObject var viewModel: LauncherViewModel
     let workspace: ModuleWorkspace
@@ -12,38 +35,20 @@ struct WorkspaceFooterBar: View {
             XCastHairline()
             HStack(spacing: 14) {
                 if let toast = viewModel.toast {
-                    ToastInlineView(toast: toast)
-                        .transition(.opacity)
+                    ToastInlineView(toast: toast).transition(.opacity)
                 } else {
                     HStack(spacing: 6) {
-                        Text("XCast")
-                            .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                        Text(workspace.title)
-                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                        Text("XCast").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                        Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                        Text(workspace.title).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                     }
                     .font(.system(size: 12, weight: .medium))
                 }
                 Spacer(minLength: 12)
-                ForEach(workspace.footerHints.indices, id: \.self) { index in
-                    HStack(spacing: 6) {
-                        Text(workspace.footerHints[index].label)
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                        KeyCap(text: workspace.footerHints[index].keys)
-                    }
+                ForEach(workspace.footerHints.indices, id: \.self) { i in
+                    FooterKeyHint(label: workspace.footerHints[i].label, keys: workspace.footerHints[i].keys)
                 }
-                Button { viewModel.pop() } label: {
-                    HStack(spacing: 6) {
-                        Text("Home")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(.primary)
-                        KeyCap(text: "Esc")
-                    }
-                }
-                .buttonStyle(.plain)
+                FooterKeyHint(label: "Home", keys: "Esc", primary: true) { viewModel.pop() }
             }
             .padding(.horizontal, 18)
             .frame(height: XCastMetrics.footerHeight)
@@ -65,66 +70,28 @@ struct LauncherFooterBar: View {
         let _ = selection.id
         let item = viewModel.selectedItem
         let primaryAction = item?.actions.first
-        let hasActions = (item?.actions.count ?? 0) > 1
-        let hasPreview = item?.filePath != nil
 
         VStack(spacing: 0) {
             XCastHairline()
             HStack(spacing: 12) {
                 if let toast = viewModel.toast {
-                    ToastInlineView(toast: toast)
-                        .transition(.opacity)
+                    ToastInlineView(toast: toast).transition(.opacity)
                 } else {
                     breadcrumb
                 }
-
                 Spacer(minLength: 16)
-
-                if hasPreview {
-                    Button {
-                        viewModel.togglePreview()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("Preview")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                            KeyCap(text: "Space")
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if hasActions {
-                    Button {
-                        viewModel.toggleActionPanel()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text("Actions")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                            KeyCap(text: "⌘K")
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-
+                if item?.filePath != nil { FooterKeyHint(label: "Preview", keys: "Space") { viewModel.togglePreview() } }
+                if (item?.actions.count ?? 0) > 1 { FooterKeyHint(label: "Actions", keys: "⌘K") { viewModel.toggleActionPanel() } }
                 if let primaryAction, let item {
-                    Button {
-                        viewModel.perform(primaryAction, on: item)
-                    } label: {
+                    Button { viewModel.perform(primaryAction, on: item) } label: {
                         HStack(spacing: 6) {
                             Text(primaryAction.title)
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(XCastSurface.invertedInk(for: colorScheme))
                             XCastKeyCap("↵", compact: true, inverted: true)
                         }
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 5)
-                        .background(
-                            Capsule()
-                                .fill(XCastSurface.invertedFill(for: colorScheme))
-                        )
+                        .padding(.horizontal, 11).padding(.vertical, 5)
+                        .background(Capsule().fill(XCastSurface.invertedFill(for: colorScheme)))
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -138,30 +105,20 @@ struct LauncherFooterBar: View {
 
     private var breadcrumb: some View {
         HStack(spacing: 6) {
+            let count = viewModel.items.count
             if viewModel.isAtRoot {
-                Text("XCast")
-                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                Text("XCast").foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
                 if !viewModel.query.isEmpty {
-                    Text("·")
-                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                    Text("\(viewModel.items.count) result\(viewModel.items.count == 1 ? "" : "s")")
-                        .monospacedDigit()
-                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                    Text("·").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                    Text("\(count) result\(count == 1 ? "" : "s")").monospacedDigit().foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                 }
             } else {
-                Text("XCast")
-                    .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                Text(viewModel.currentScreen.title)
-                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                if !viewModel.items.isEmpty {
-                    Text("·")
-                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                    Text("\(viewModel.items.count)")
-                        .monospacedDigit()
-                        .foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                Text("XCast").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                Text(viewModel.currentScreen.title).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
+                if count > 0 {
+                    Text("·").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
+                    Text("\(count)").monospacedDigit().foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
                 }
             }
         }
@@ -226,22 +183,7 @@ struct ResultListView: View {
                                 ResultRow(item: item, isSelected: isSelected, compact: compact).equatable()
                             }
                             .id(item.id)
-                            .contentShape(Rectangle())
-                            .onDrag { FileDrag.provider(item.filePath) }
-                            .onContinuousHover { phase in
-                                if case .active = phase { viewModel.hover(item) }
-                            }
-                            .onTapGesture { viewModel.click(item) }
-                            .contextMenu {
-                                ForEach(Array(item.actions.enumerated()), id: \.element.id) { _, action in
-                                    Button(role: action.isDestructive ? .destructive : nil) {
-                                        viewModel.select(item)
-                                        viewModel.perform(action, on: item)
-                                    } label: {
-                                        Label(action.title, systemImage: action.symbol)
-                                    }
-                                }
-                            }
+                            .modifier(ResultItemInteraction(item: item, viewModel: viewModel))
                         }
                     }
                 }
@@ -260,6 +202,35 @@ struct ResultListView: View {
     }
 }
 
+struct ResultItemInteraction: ViewModifier {
+    let item: ResultItem
+    let viewModel: LauncherViewModel
+
+    func body(content: Content) -> some View {
+        let base = content
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                if case .active = phase { viewModel.hover(item) }
+            }
+            .onTapGesture { viewModel.click(item) }
+            .contextMenu {
+                ForEach(item.actions) { action in
+                    Button(role: action.isDestructive ? .destructive : nil) {
+                        viewModel.select(item)
+                        viewModel.perform(action, on: item)
+                    } label: {
+                        Label(action.title, systemImage: action.symbol)
+                    }
+                }
+            }
+        if let path = item.filePath {
+            base.onDrag { FileDrag.provider(path) }
+        } else {
+            base
+        }
+    }
+}
+
 enum FileDrag {
     static func provider(_ path: String?) -> NSItemProvider {
         guard let path, FileManager.default.fileExists(atPath: path) else { return NSItemProvider() }
@@ -267,13 +238,5 @@ enum FileDrag {
         let provider = NSItemProvider(contentsOf: url) ?? NSItemProvider()
         provider.suggestedName = url.lastPathComponent
         return provider
-    }
-}
-
-struct KeyCap: View {
-    let text: String
-
-    var body: some View {
-        XCastKeyCap(text, compact: true)
     }
 }

@@ -10,21 +10,19 @@ final class PDFLibraryMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         guard let module else { return }
         guard module.settings.value.hasAccessed else {
-            let item = NSMenuItem(title: "Show Recent PDFs…", action: #selector(showRecents), keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
+            menu.addItem(makeItem("Show Recent PDFs…", action: #selector(showRecents)))
             return
         }
         let snapshot = module.store.snapshot()
         if !snapshot.studySets.isEmpty {
             menu.addItem(Self.header("Study Sets"))
-            for set in snapshot.studySets { menu.addItem(item(set.name, paths: set.paths)) }
+            snapshot.studySets.forEach { menu.addItem(makeItem($0.name, action: #selector(openPaths(_:)), object: $0.paths)) }
             menu.addItem(.separator())
         }
         menu.addItem(Self.header("Recent PDFs"))
         let recents = snapshot.recents.prefix(10)
         if recents.isEmpty { menu.addItem(Self.header("None yet")) }
-        for pdf in recents { menu.addItem(item(pdf.name, paths: [pdf.path])) }
+        recents.forEach { menu.addItem(makeItem($0.name, action: #selector(openPaths(_:)), object: [$0.path])) }
     }
 
     private static func header(_ title: String) -> NSMenuItem {
@@ -33,10 +31,10 @@ final class PDFLibraryMenu: NSObject, NSMenuDelegate {
         return item
     }
 
-    private func item(_ title: String, paths: [String]) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: #selector(openPaths(_:)), keyEquivalent: "")
+    private func makeItem(_ title: String, action: Selector, object: Any? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
-        item.representedObject = paths
+        item.representedObject = object
         return item
     }
 

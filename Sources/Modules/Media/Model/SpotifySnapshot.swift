@@ -20,20 +20,9 @@ public struct SpotifySnapshot: Sendable, Equatable {
     public var isRepeating: Bool
     public var capturedAt: Date
 
-    public init(
-        state: SpotifyPlaybackState,
-        trackName: String,
-        artist: String,
-        album: String,
-        duration: Double,
-        position: Double,
-        artworkURL: URL?,
-        trackURI: String?,
-        volume: Int,
-        isShuffling: Bool,
-        isRepeating: Bool,
-        capturedAt: Date = Date()
-    ) {
+    public init(state: SpotifyPlaybackState, trackName: String, artist: String, album: String,
+                duration: Double, position: Double, artworkURL: URL?, trackURI: String?,
+                volume: Int, isShuffling: Bool, isRepeating: Bool, capturedAt: Date = Date()) {
         self.state = state
         self.trackName = trackName
         self.artist = artist
@@ -53,17 +42,16 @@ public struct SpotifySnapshot: Sendable, Equatable {
 
     public var subtitle: String {
         switch (artist.isEmpty, album.isEmpty) {
-        case (false, false): return "\(artist) · \(album)"
-        case (false, true): return artist
-        case (true, false): return album
-        case (true, true): return "Spotify"
+        case (false, false): "\(artist) · \(album)"
+        case (false, true): artist
+        case (true, false): album
+        case (true, true): "Spotify"
         }
     }
 
     public func interpolatedPosition(at date: Date) -> Double {
         guard isPlaying else { return min(max(position, 0), max(duration, position)) }
-        let elapsed = max(0, date.timeIntervalSince(capturedAt))
-        let next = position + elapsed
+        let next = position + max(0, date.timeIntervalSince(capturedAt))
         return duration > 0 ? min(next, duration) : next
     }
 
@@ -75,9 +63,7 @@ public struct SpotifySnapshot: Sendable, Equatable {
     public var webURL: URL? {
         guard let trackURI else { return nil }
         let parts = trackURI.split(separator: ":")
-        guard parts.count == 3, parts[0] == "spotify" else {
-            return URL(string: trackURI)
-        }
+        guard parts.count == 3, parts[0] == "spotify" else { return URL(string: trackURI) }
         return URL(string: "https://open.spotify.com/\(parts[1])/\(parts[2])")
     }
 
@@ -86,10 +72,7 @@ public struct SpotifySnapshot: Sendable, Equatable {
         let hours = clamped / 3600
         let minutes = (clamped % 3600) / 60
         let secs = clamped % 60
-        if hours > 0 {
-            return String(format: "%d:%02d:%02d", hours, minutes, secs)
-        }
-        return String(format: "%d:%02d", minutes, secs)
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs) : String(format: "%d:%02d", minutes, secs)
     }
 }
 
@@ -99,39 +82,21 @@ public enum SpotifySnapshotParser {
     public static func parse(_ raw: String, capturedAt: Date = Date()) -> SpotifySnapshot? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        let fields = trimmed.components(separatedBy: fieldSeparator)
-        guard fields.count >= 11 else { return nil }
-
-        let stateText = fields[0].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let state = SpotifyPlaybackState(rawValue: stateText) ?? .stopped
-        let trackName = fields[1].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trackName.isEmpty else { return nil }
-
-        let artist = fields[2].trimmingCharacters(in: .whitespacesAndNewlines)
-        let album = fields[3].trimmingCharacters(in: .whitespacesAndNewlines)
-        let rawDuration = Double(fields[4].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let durationSeconds = rawDuration > 1000 ? rawDuration / 1000.0 : rawDuration
-        let position = Double(fields[5].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-        let artworkString = fields[6].trimmingCharacters(in: .whitespacesAndNewlines)
-        let artworkURL = artworkString.isEmpty ? nil : URL(string: artworkString)
-        let uriString = fields[7].trimmingCharacters(in: .whitespacesAndNewlines)
-        let trackURI = uriString.isEmpty ? nil : uriString
-        let volume = Int(Double(fields[8].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 50)
-        let shuffling = fields[9].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "true"
-        let repeating = fields[10].trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "true"
-
+        let fields = trimmed.components(separatedBy: fieldSeparator).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard fields.count >= 11, !fields[1].isEmpty else { return nil }
+        let rawDuration = Double(fields[4]) ?? 0
         return SpotifySnapshot(
-            state: state,
-            trackName: trackName,
-            artist: artist,
-            album: album,
-            duration: durationSeconds,
-            position: position,
-            artworkURL: artworkURL,
-            trackURI: trackURI,
-            volume: volume,
-            isShuffling: shuffling,
-            isRepeating: repeating,
+            state: SpotifyPlaybackState(rawValue: fields[0].lowercased()) ?? .stopped,
+            trackName: fields[1],
+            artist: fields[2],
+            album: fields[3],
+            duration: rawDuration > 1000 ? rawDuration / 1000.0 : rawDuration,
+            position: Double(fields[5]) ?? 0,
+            artworkURL: fields[6].isEmpty ? nil : URL(string: fields[6]),
+            trackURI: fields[7].isEmpty ? nil : fields[7],
+            volume: Int(Double(fields[8]) ?? 50),
+            isShuffling: fields[9].lowercased() == "true",
+            isRepeating: fields[10].lowercased() == "true",
             capturedAt: capturedAt
         )
     }

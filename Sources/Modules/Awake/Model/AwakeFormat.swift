@@ -1,6 +1,9 @@
 import Foundation
 
 enum AwakeFormat {
+    static let durationPresets = [15, 30, 45, 60, 120, 180, 240, 480, 720]
+    static let extensionPresets = [15, 30, 60, 120]
+
     static func duration(_ t: TimeInterval) -> String {
         let s = Int(t.rounded())
         let d = s / 86400, h = (s % 86400) / 3600, m = (s % 3600) / 60
@@ -29,11 +32,13 @@ enum AwakeFormat {
 
 enum AwakeDurationQuery {
     static let longest: TimeInterval = 7 * 86400
+    private static let regex = try? NSRegularExpression(
+        pattern: #"^(?:keep\s+)?(?:awake|caffeinate|amphetamine|coffee)\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)?$"#
+    )
 
     static func seconds(in query: String) -> TimeInterval? {
-        let pattern = #"^(?:keep\s+)?(?:awake|caffeinate|amphetamine|coffee)\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)?$"#
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        guard let regex,
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let numberRange = Range(match.range(at: 1), in: text),
               let number = Double(text[numberRange]), number > 0 else { return nil }

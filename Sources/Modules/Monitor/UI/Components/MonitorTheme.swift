@@ -11,32 +11,9 @@ enum Palette {
     static let memCached = Color(red: 0.46, green: 0.68, blue: 0.88)
     static let netIn = XCastStatus.telemetry
     static let netOut = Color(red: 0.92, green: 0.56, blue: 0.32)
-    static let diskRead = XCastStatus.nominal
-    static let diskWrite = Color(red: 0.90, green: 0.44, blue: 0.50)
     static let good = XCastStatus.nominal
     static let warn = XCastStatus.elevated
     static let bad = XCastStatus.critical
-
-    static func load(_ f: Double) -> Color {
-        if f < 0.6 { return good }
-        if f < 0.85 { return warn }
-        return bad
-    }
-
-    static func temperature(_ c: Double?) -> Color {
-        guard let c else { return .secondary }
-        if c < 60 { return good }
-        if c < 85 { return warn }
-        return bad
-    }
-
-    static func pressure(_ level: Int) -> Color {
-        switch level {
-        case 4: return bad
-        case 2: return warn
-        default: return good
-        }
-    }
 
     static func hex(_ s: String) -> Color {
         var v: UInt64 = 0

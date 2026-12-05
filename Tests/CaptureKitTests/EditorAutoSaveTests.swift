@@ -147,7 +147,7 @@ import XCastKit
         defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
 
         let session = EditorSession(services: services, image: solidImage(), item: nil, fileURL: nil)
-        session.model.bg.enabled = true
+        session.canvas.state.crop = CGRect(x: 0, y: 0, width: 60, height: 40)
         #expect(session.canvas.dirty)
 
         session.done()

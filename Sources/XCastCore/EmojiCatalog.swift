@@ -3,7 +3,14 @@ import Foundation
 public struct EmojiEntry: Equatable, Hashable, Identifiable, Sendable {
     public let character: String
     public let name: String
+    let searchName: String
     public var id: String { character }
+
+    init(character: String, name: String) {
+        self.character = character
+        self.name = name
+        self.searchName = name.lowercased()
+    }
 }
 
 public enum EmojiCatalog {
@@ -17,7 +24,7 @@ public enum EmojiCatalog {
         var prefixMatches: [EmojiEntry] = []
         var otherMatches: [EmojiEntry] = []
         for entry in all {
-            let name = entry.name.lowercased()
+            let name = entry.searchName
             guard words.allSatisfy({ name.contains($0) }) else { continue }
             if name.hasPrefix(q) || name.contains(" " + q) {
                 prefixMatches.append(entry)

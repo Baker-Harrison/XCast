@@ -4,7 +4,6 @@
 
 #define KERNEL_INDEX_SMC 2
 #define SMC_CMD_READ_BYTES 5
-#define SMC_CMD_READ_INDEX 8
 #define SMC_CMD_READ_KEYINFO 9
 
 typedef struct {
@@ -45,9 +44,10 @@ static io_connect_t g_conn = 0;
 
 static UInt32 str_to_key(const char *s) {
     UInt32 k = 0;
+    int ended = 0;
     for (int i = 0; i < 4; i++) {
-        unsigned char c = s[i] ? (unsigned char)s[i] : ' ';
-        k = (k << 8) | c;
+        if (!ended && s[i] == 0) ended = 1;
+        k = (k << 8) | (ended ? ' ' : (unsigned char)s[i]);
     }
     return k;
 }
@@ -81,9 +81,7 @@ static kern_return_t smc_call(SMCKeyData_t *in, SMCKeyData_t *out) {
 
 int smc_key_info(const char *key, uint32_t *size, char *out_type) {
     if (smc_open() != 0) return -1;
-    SMCKeyData_t in, out;
-    memset(&in, 0, sizeof(in));
-    memset(&out, 0, sizeof(out));
+    SMCKeyData_t in = {0}, out = {0};
     in.key = str_to_key(key);
     in.data8 = SMC_CMD_READ_KEYINFO;
     if (smc_call(&in, &out) != KERN_SUCCESS || out.result != 0) return -1;
@@ -94,31 +92,11 @@ int smc_key_info(const char *key, uint32_t *size, char *out_type) {
 
 int smc_read_key(const char *key, uint32_t size, uint8_t *out_bytes) {
     if (smc_open() != 0) return -1;
-    SMCKeyData_t in, out;
-    memset(&in, 0, sizeof(in));
-    memset(&out, 0, sizeof(out));
+    SMCKeyData_t in = {0}, out = {0};
     in.key = str_to_key(key);
     in.keyInfo.dataSize = size;
     in.data8 = SMC_CMD_READ_BYTES;
     if (smc_call(&in, &out) != KERN_SUCCESS || out.result != 0) return -1;
     memcpy(out_bytes, out.bytes, size > 32 ? 32 : size);
-    return 0;
-}
-
-uint32_t smc_key_count(void) {
-    uint8_t b[32] = {0};
-    if (smc_read_key("#KEY", 4, b) != 0) return 0;
-    return ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | (uint32_t)b[3];
-}
-
-int smc_key_at_index(uint32_t index, char *out_key) {
-    if (smc_open() != 0) return -1;
-    SMCKeyData_t in, out;
-    memset(&in, 0, sizeof(in));
-    memset(&out, 0, sizeof(out));
-    in.data8 = SMC_CMD_READ_INDEX;
-    in.data32 = index;
-    if (smc_call(&in, &out) != KERN_SUCCESS || out.result != 0) return -1;
-    key_to_str(out.key, out_key);
     return 0;
 }

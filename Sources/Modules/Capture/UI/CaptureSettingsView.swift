@@ -1,14 +1,15 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 import XCastKit
 
 struct CaptureSettingsView: View {
     @ObservedObject var settings: SettingsStore<CaptureSettings>
     let hotkeys: HotkeyManager
+    let history: History
 
     var body: some View {
         SettingsTabs([
-            SettingsPane("General") { GeneralSettings(settings: settings) },
+            SettingsPane("General") { GeneralSettings(settings: settings, history: history) },
             SettingsPane("Screenshots") { ScreenshotSettings(settings: settings) },
             SettingsPane("Recording") { RecordingSettings(settings: settings) },
             SettingsPane("Shortcuts") { ShortcutSettings(settings: settings, hotkeys: hotkeys) },
@@ -19,22 +20,24 @@ struct CaptureSettingsView: View {
 
 struct GeneralSettings: View {
     @ObservedObject var settings: SettingsStore<CaptureSettings>
+    let history: History
 
     var body: some View {
         Form {
-            Section("After capture") { AfterCaptureToggles(settings: settings) }
+            Section("After capture") {
+                Toggle("Show Quick Access Overlay", isOn: $settings.value.showQuickAccess)
+                Toggle("Save to disk", isOn: $settings.value.saveToDisk)
+                Toggle("Copy to clipboard", isOn: $settings.value.copyToClipboard)
+                Toggle("Open annotation editor", isOn: $settings.value.openAnnotator)
+            }
             Section("Files") {
                 LabeledContent("Save to") {
                     HStack(spacing: 8) {
                         Text(settings.value.saveDirectoryURL.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         Button("Choose…") {
                             let p = NSOpenPanel()
-                            p.canChooseDirectories = true
-                            p.canChooseFiles = false
-                            p.canCreateDirectories = true
+                            p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
                             if p.runModal() == .OK, let u = p.url { settings.value.saveDirectory = u.path }
                         }
                     }
@@ -47,24 +50,15 @@ struct GeneralSettings: View {
             }
             Section("History") {
                 Toggle("Keep capture history", isOn: $settings.value.keepHistory)
+                    .onChange(of: settings.value.keepHistory) { _, keep in if !keep { history.clear() } }
                 Picker("Delete history after", selection: $settings.value.historyDays) {
                     Text("1 day").tag(1); Text("1 week").tag(7); Text("1 month").tag(30); Text("1 year").tag(365); Text("Never").tag(0)
                 }
                 .disabled(!settings.value.keepHistory)
+                .onChange(of: settings.value.historyDays) { _, _ in history.prune() }
             }
         }
         .formStyle(.grouped)
-    }
-}
-
-struct AfterCaptureToggles: View {
-    @ObservedObject var settings: SettingsStore<CaptureSettings>
-
-    var body: some View {
-        Toggle("Show Quick Access Overlay", isOn: $settings.value.showQuickAccess)
-        Toggle("Save to disk", isOn: $settings.value.saveToDisk)
-        Toggle("Copy to clipboard", isOn: $settings.value.copyToClipboard)
-        Toggle("Open annotation editor", isOn: $settings.value.openAnnotator)
     }
 }
 
@@ -143,8 +137,7 @@ struct QuickAccessSettings: View {
         Form {
             Section("Overlay") {
                 Picker("Position", selection: $settings.value.qaPosition) {
-                    Text("Bottom left").tag(QAPosition.left)
-                    Text("Bottom right").tag(QAPosition.right)
+                    Text("Bottom left").tag(QAPosition.left); Text("Bottom right").tag(QAPosition.right)
                 }
                 Toggle("Close automatically", isOn: $settings.value.qaAutoClose)
                 if settings.value.qaAutoClose {
@@ -168,26 +161,21 @@ struct ShortcutSettings: View {
             Section {
                 Toggle("Replace macOS shortcuts (⌘⇧3, ⌘⇧4, ⌘⇧5)", isOn: $settings.value.useSystemShortcuts)
                     .onChange(of: settings.value.useSystemShortcuts) { _, on in
-                        SystemShortcuts.apply(takeOver: on)
-                        hotkeys.notifyDefaultsChanged()
+                        SystemShortcuts.apply(takeOver: on); hotkeys.notifyDefaultsChanged()
                     }
             }
             Section("Global shortcuts") {
                 ForEach(HotkeyAction.allCases) { a in
                     LabeledContent(a.title) {
                         HotKeyRecorderField(
-                            combo: Binding(
-                                get: { hotkeys.hotkey(for: a) },
-                                set: { hotkeys.set($0, for: a) }),
+                            combo: Binding(get: { hotkeys.hotkey(for: a) }, set: { hotkeys.set($0, for: a) }),
                             isClearable: true,
                             recordingChanged: { $0 ? hotkeys.unregisterAll() : hotkeys.reload() })
                     }
                 }
             }
             Section {
-                Button("Restore Defaults") {
-                    HotkeyAction.allCases.forEach { hotkeys.reset($0) }
-                }
+                Button("Restore Defaults") { HotkeyAction.allCases.forEach { hotkeys.reset($0) } }
             }
         }
         .formStyle(.grouped)

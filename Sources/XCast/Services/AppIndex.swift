@@ -37,60 +37,44 @@ final class AppIndex {
     }
 
     nonisolated private static var searchDirectories: [URL] {
-        let fm = FileManager.default
-        var dirs = [
+        [
             URL(fileURLWithPath: "/Applications"),
             URL(fileURLWithPath: "/System/Applications"),
             URL(fileURLWithPath: "/System/Library/CoreServices/Applications"),
-            fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
-        ]
-        if let cryptex = URL(string: "file:///System/Cryptexes/App/System/Applications") {
-            dirs.append(cryptex)
-        }
-        return dirs
+            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications"),
+            URL(string: "file:///System/Cryptexes/App/System/Applications")
+        ].compactMap { $0 }
     }
 
     nonisolated static func scan(known: [String: AppEntry] = [:]) -> [AppEntry] {
-        var results: [String: AppEntry] = [:]
-        var seenBundleIDs = Set<String>()
+        var results: [String: AppEntry] = [:], seenBundleIDs = Set<String>()
 
         func consider(_ url: URL) {
             let path = url.resolvingSymlinksInPath().path
             guard results[path] == nil else { return }
             if let cached = known[path], let id = cached.bundleIdentifier {
-                guard !seenBundleIDs.contains(id) else { return }
-                seenBundleIDs.insert(id)
-                results[path] = cached
-                return
+                guard seenBundleIDs.insert(id).inserted else { return }
+                results[path] = cached; return
             }
-            let bundleID = Self.bundleIdentifier(at: url)
-            if let bundleID {
-                guard !seenBundleIDs.contains(bundleID) else { return }
-                seenBundleIDs.insert(bundleID)
-            }
+            let bundleID = (NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist", isDirectory: false))?["CFBundleIdentifier"] as? String)
+            if let bundleID, !seenBundleIDs.insert(bundleID).inserted { return }
             let fileName = url.deletingPathExtension().lastPathComponent
             let localized = FileManager.default.displayName(atPath: url.path)
             let name = localized.hasSuffix(".app") ? String(localized.dropLast(4)) : localized
-            results[path] = AppEntry(path: path,
-                                     name: name.isEmpty ? fileName : name,
-                                     bundleIdentifier: bundleID,
-                                     alternateName: fileName == name ? nil : fileName)
+            results[path] = AppEntry(path: path, name: name.isEmpty ? fileName : name,
+                                     bundleIdentifier: bundleID, alternateName: fileName == name ? nil : fileName)
         }
 
         func walk(_ dir: URL, depth: Int) {
             guard let contents = try? FileManager.default.contentsOfDirectory(
                 at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
             for url in contents {
-                if url.pathExtension == "app" {
-                    consider(url)
-                } else if depth < 2,
-                          (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                    walk(url, depth: depth + 1)
-                }
+                if url.pathExtension == "app" { consider(url) }
+                else if depth < 2, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { walk(url, depth: depth + 1) }
             }
         }
 
-        for dir in searchDirectories { walk(dir, depth: 0) }
+        searchDirectories.forEach { walk($0, depth: 0) }
         consider(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"))
 
         return results.values.sorted {
@@ -98,22 +82,11 @@ final class AppIndex {
             return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
         }
     }
-
-    nonisolated private static func bundleIdentifier(at appURL: URL) -> String? {
-        let plistURL = appURL.appendingPathComponent("Contents/Info.plist", isDirectory: false)
-        guard let plist = NSDictionary(contentsOf: plistURL) else { return nil }
-        return plist["CFBundleIdentifier"] as? String
-    }
 }
 
 @MainActor
 enum IconCache {
-    private static let cache: NSCache<NSString, NSImage> = {
-        let c = NSCache<NSString, NSImage>()
-        c.countLimit = 64
-        return c
-    }()
-
+    private static let cache: NSCache<NSString, NSImage> = { let c = NSCache<NSString, NSImage>(); c.countLimit = 64; return c }()
     static func purge() { cache.removeAllObjects() }
 
     static func icon(forPath path: String) -> NSImage {

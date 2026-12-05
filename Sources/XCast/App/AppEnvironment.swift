@@ -31,7 +31,7 @@ final class AppEnvironment {
         self.files = JSONFileStore(directory: supportDirectory)
         self.permissions = PermissionCenter(preferences: preferences)
         self.context = ModuleContext(host: host, permissions: permissions, preferences: preferences, supportDirectory: supportDirectory)
-        self.settings = AppSettings()
+        self.settings = AppSettings(defaults: preferences)
         self.appIndex = AppIndex()
         self.clipboard = ClipboardMonitor(settings: settings, files: files)
         self.snippets = SnippetStore(store: files)

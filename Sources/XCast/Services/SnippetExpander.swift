@@ -29,6 +29,10 @@ final class SnippetExpander {
             .store(in: &cancellables)
     }
 
+    isolated deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+    }
+
     private func setEnabled(_ enabled: Bool) {
         if enabled {
             guard monitor == nil else { return }

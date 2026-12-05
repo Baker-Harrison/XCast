@@ -32,84 +32,65 @@ final class ClipboardScreen: LauncherScreen {
             ])]
         }
 
-        let pinned = entries.filter(\.isPinned)
-        let recent = entries.filter { !$0.isPinned }
+        let now = Date()
         return [
-            ResultSection(id: "pinned", title: "Pinned", items: pinned.map(item)),
-            ResultSection(id: "recent", title: query.isEmpty ? "Recent" : "Results", items: recent.map(item))
+            ResultSection(id: "pinned", title: "Pinned", items: entries.filter(\.isPinned).map { item($0, now: now) }),
+            ResultSection(id: "recent", title: query.isEmpty ? "Recent" : "Results", items: entries.filter { !$0.isPinned }.map { item($0, now: now) })
         ]
     }
 
-    private func item(_ entry: ClipboardEntry) -> ResultItem {
-        let clipboard = environment.clipboard
-        if entry.isImage { return imageItem(entry) }
-        let isURL = URLDetector.url(from: entry.text) != nil
-        let icon: ItemIcon = isURL ? .symbol("link", .blue) : .symbol("text.alignleft", .orange)
-        var metadata: [(label: String, value: String)] = []
-        if let source = entry.sourceApp { metadata.append((label: "Application", value: source)) }
-        metadata.append((label: "Copied", value: ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: Date())))
-        metadata.append((label: "Characters", value: "\(entry.text.count)"))
-        metadata.append((label: "Lines", value: "\(max(1, entry.lineCount))"))
+    private func baseMetadata(_ entry: ClipboardEntry, copiedAgo: String) -> [(label: String, value: String)] {
+        (entry.sourceApp.map { [("Application", $0)] } ?? []) + [("Copied", copiedAgo)]
+    }
 
-        var actions = [
-            CommonActions.paste(entry.text),
-            ItemAction("Copy to Clipboard", symbol: "doc.on.doc") { vm in vm.copy(entry.text) },
-            ItemAction(entry.isPinned ? "Unpin Entry" : "Pin Entry", symbol: entry.isPinned ? "pin.slash" : "pin",
-                       shortcut: .commandShift("p")) { vm in
-                clipboard.togglePin(entry.id)
-                vm.refresh()
+    private func manageActions(_ entry: ClipboardEntry, includeClear: Bool = false) -> [ItemAction] {
+        let clipboard = environment.clipboard
+        var out = [
+            ItemAction(entry.isPinned ? "Unpin Entry" : "Pin Entry", symbol: entry.isPinned ? "pin.slash" : "pin", shortcut: .commandShift("p")) {
+                clipboard.togglePin(entry.id); $0.refresh()
             },
-            ItemAction("Delete Entry", symbol: "trash", shortcut: .control("x"), isDestructive: true) { vm in
-                clipboard.remove(entry.id)
-                vm.refresh()
-            },
-            ItemAction("Delete All Unpinned", symbol: "trash.fill", shortcut: .controlShift("x"), isDestructive: true) { vm in
-                vm.push(ConfirmScreen(title: "Clear History", message: "Delete all unpinned clipboard entries?",
-                                      confirmTitle: "Delete All", icon: .symbol("trash.fill", .red)) { vm in
-                    clipboard.clear()
-                    vm.pop()
-                })
+            ItemAction("Delete Entry", symbol: "trash", shortcut: .control("x"), isDestructive: true) {
+                clipboard.remove(entry.id); $0.refresh()
             }
         ]
-        if let url = URLDetector.url(from: entry.text) {
-            actions.insert(CommonActions.open(url, title: "Open in Browser"), at: 2)
+        if includeClear {
+            out.append(ItemAction("Delete All Unpinned", symbol: "trash.fill", shortcut: .controlShift("x"), isDestructive: true) {
+                $0.push(ConfirmScreen(title: "Clear History", message: "Delete all unpinned clipboard entries?",
+                                      confirmTitle: "Delete All", icon: .symbol("trash.fill", .red)) { clipboard.clear(); $0.pop() })
+            })
         }
-        return ResultItem(id: "clip:\(entry.id)", title: entry.title,
-                          subtitle: nil,
-                          icon: entry.isPinned ? .symbol("pin.fill", .orange) : icon,
-                          accessory: ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: Date()),
-                          detail: ItemDetail(text: entry.text, isMonospaced: false, metadata: metadata),
-                          actions: actions)
+        return out
     }
-}
 
-extension ClipboardScreen {
-    fileprivate func imageItem(_ entry: ClipboardEntry) -> ResultItem {
+    private func item(_ entry: ClipboardEntry, now: Date) -> ResultItem {
+        let copiedAgo = ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: now)
+        if entry.isImage { return imageItem(entry, copiedAgo: copiedAgo) }
+        let url = URLDetector.url(from: entry.text)
+        let metadata = baseMetadata(entry, copiedAgo: copiedAgo)
+            + [("Characters", "\(entry.text.count)"), ("Lines", "\(max(1, entry.lineCount))")]
+        var actions = [CommonActions.paste(entry.text), ItemAction("Copy to Clipboard", symbol: "doc.on.doc") { $0.copy(entry.text) }]
+        if let url { actions.append(CommonActions.open(url, title: "Open in Browser")) }
+        actions += manageActions(entry, includeClear: true)
+        return ResultItem(id: "clip:\(entry.id)", title: entry.title, subtitle: nil,
+                          icon: entry.isPinned ? .symbol("pin.fill", .orange) : (url != nil ? .symbol("link", .blue) : .symbol("text.alignleft", .orange)),
+                          accessory: copiedAgo, detail: ItemDetail(text: entry.text, isMonospaced: false, metadata: metadata), actions: actions)
+    }
+
+    private func imageItem(_ entry: ClipboardEntry, copiedAgo: String) -> ResultItem {
         let clipboard = environment.clipboard
         let path = clipboard.imageURL(for: entry)?.path
-        var metadata: [(label: String, value: String)] = []
-        if let source = entry.sourceApp { metadata.append((label: "Application", value: source)) }
-        metadata.append((label: "Copied", value: ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: Date())))
         var actions: [ItemAction] = []
-        if let image = clipboard.image(for: entry) {
-            actions.append(ItemAction("Paste to Active App", symbol: "doc.on.clipboard") { vm in vm.paste(image) })
-            actions.append(ItemAction("Copy to Clipboard", symbol: "doc.on.doc") { vm in vm.copy(image) })
+        if let path {
+            actions += [
+                ItemAction("Paste to Active App", symbol: "doc.on.clipboard") { if let img = clipboard.image(for: entry) { $0.paste(img) } },
+                ItemAction("Copy to Clipboard", symbol: "doc.on.doc") { if let img = clipboard.image(for: entry) { $0.copy(img) } },
+                CommonActions.revealInFinder(path)
+            ]
         }
-        if let path { actions.append(CommonActions.revealInFinder(path)) }
-        actions.append(ItemAction(entry.isPinned ? "Unpin Entry" : "Pin Entry", symbol: entry.isPinned ? "pin.slash" : "pin",
-                                  shortcut: .commandShift("p")) { vm in
-            clipboard.togglePin(entry.id)
-            vm.refresh()
-        })
-        actions.append(ItemAction("Delete Entry", symbol: "trash", shortcut: .control("x"), isDestructive: true) { vm in
-            clipboard.remove(entry.id)
-            vm.refresh()
-        })
+        actions += manageActions(entry)
         return ResultItem(id: "clip:\(entry.id)", title: entry.title, subtitle: nil,
-                          icon: path.map { .preview($0) } ?? .symbol("photo", .purple),
-                          accessory: ClipboardScreen.relativeFormatter.localizedString(for: entry.date, relativeTo: Date()),
-                          detail: ItemDetail(text: entry.text, metadata: metadata, previewPath: path),
-                          actions: actions)
+                          icon: path.map { .preview($0) } ?? .symbol("photo", .purple), accessory: copiedAgo,
+                          detail: ItemDetail(text: entry.text, metadata: baseMetadata(entry, copiedAgo: copiedAgo), previewPath: path), actions: actions)
     }
 }
 
@@ -125,50 +106,32 @@ final class SnippetsScreen: LauncherScreen {
     }
 
     func sections(for query: String) -> [ResultSection] {
-        let env = environment
-        let q = query.trimmingCharacters(in: .whitespaces)
-        var scoredSnippets: [(snippet: Snippet, score: Double)] = []
-        for snippet in env.snippets.snippets {
-            if q.isEmpty {
-                scoredSnippets.append((snippet: snippet, score: 0))
-            } else if let score = FuzzyMatcher.bestScore(q, candidates: [snippet.name, snippet.keyword, snippet.text]) {
-                scoredSnippets.append((snippet: snippet, score: score))
-            }
-        }
-        if !q.isEmpty { scoredSnippets.sort { $0.score > $1.score } }
-        let snippets: [Snippet] = scoredSnippets.map { $0.snippet }
+        let env = environment, q = query.trimmingCharacters(in: .whitespaces), fq = FuzzyMatcher.Query(q)
+        let snippets = q.isEmpty ? env.snippets.snippets : env.snippets.snippets
+            .compactMap { s in FuzzyMatcher.bestScore(fq, candidates: [s.name, s.keyword, s.text]).map { (s, $0) } }
+            .sorted { $0.1 > $1.1 }.map(\.0)
+        let context = PlaceholderContext(clipboard: NSPasteboard.general.string(forType: .string))
 
         let items = snippets.map { snippet -> ResultItem in
-            let context = PlaceholderContext(clipboard: NSPasteboard.general.string(forType: .string))
             let expanded = PlaceholderExpander.expand(snippet.text, context: context)
-            var metadata: [(label: String, value: String)] = [(label: "Name", value: snippet.name)]
-            if !snippet.keyword.isEmpty { metadata.append((label: "Keyword", value: snippet.keyword)) }
+            let metadata = [("Name", snippet.name)] + (snippet.keyword.isEmpty ? [] : [("Keyword", snippet.keyword)])
             return ResultItem(
                 id: "snippet:\(snippet.id)", title: snippet.name,
                 subtitle: snippet.text.replacingOccurrences(of: "\n", with: " "),
-                icon: .symbol("text.quote", .purple),
-                accessory: snippet.keyword.isEmpty ? nil : snippet.keyword,
+                icon: .symbol("text.quote", .purple), accessory: snippet.keyword.isEmpty ? nil : snippet.keyword,
                 detail: ItemDetail(text: expanded.text, metadata: metadata),
                 actions: [
-                    ItemAction("Paste Snippet", symbol: "doc.on.clipboard") { vm in
-                        vm.paste(expanded.text, cursorOffsetFromEnd: expanded.cursorOffsetFromEnd)
-                    },
-                    ItemAction("Copy Snippet", symbol: "doc.on.doc") { vm in vm.copy(expanded.text) },
-                    ItemAction("Edit Snippet", symbol: "pencil", shortcut: .command("e")) { vm in
-                        vm.openSettings(.snippets, selecting: snippet.id)
-                    },
-                    ItemAction("Delete Snippet", symbol: "trash", shortcut: .control("x"), isDestructive: true) { vm in
-                        env.snippets.delete(id: snippet.id)
-                        vm.refresh()
+                    ItemAction("Paste Snippet", symbol: "doc.on.clipboard") { $0.paste(expanded.text, cursorOffsetFromEnd: expanded.cursorOffsetFromEnd) },
+                    ItemAction("Copy Snippet", symbol: "doc.on.doc") { $0.copy(expanded.text) },
+                    ItemAction("Edit Snippet", symbol: "pencil", shortcut: .command("e")) { $0.openSettings(.snippets, selecting: snippet.id) },
+                    ItemAction("Delete Snippet", symbol: "trash", shortcut: .control("x"), isDestructive: true) {
+                        env.snippets.delete(id: snippet.id); $0.refresh()
                     }
                 ])
         }
 
         let create = ResultItem(id: "snippet:create", title: "Create Snippet", icon: .symbol("plus", .purple),
-                                actions: [ItemAction("Create Snippet", symbol: "plus") { vm in
-                                    let created = env.snippets.add()
-                                    vm.openSettings(.snippets, selecting: created.id)
-                                }])
+                                actions: [ItemAction("Create Snippet", symbol: "plus") { $0.openSettings(.snippets, selecting: env.snippets.add().id) }])
         return [
             ResultSection(id: "snippets", title: nil, items: items),
             ResultSection(id: "manage", title: nil, items: q.isEmpty || items.isEmpty ? [create] : [])
@@ -210,8 +173,9 @@ final class QuickLinksScreen: LauncherScreen {
 
     func sections(for query: String) -> [ResultSection] {
         let q = query.trimmingCharacters(in: .whitespaces)
+        let fq = FuzzyMatcher.Query(q)
         let links = environment.quickLinks.links.filter {
-            q.isEmpty || FuzzyMatcher.bestScore(q, candidates: [$0.name, $0.keyword, $0.urlTemplate]) != nil
+            q.isEmpty || FuzzyMatcher.bestScore(fq, candidates: [$0.name, $0.keyword, $0.urlTemplate]) != nil
         }
         return [ResultSection(id: "links", title: nil, items: links.map { QuickLinksScreen.item(for: $0, idPrefix: "ql") })]
     }

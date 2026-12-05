@@ -7,8 +7,9 @@ struct MonthGrid: View {
 
     var body: some View {
         let cal = Calendar.current
-        let month = cal.date(byAdding: .month, value: offset, to: cal.date(from: cal.dateComponents([.year, .month], from: today))!)!
-        let days = cal.range(of: .day, in: .month, for: month)!.count
+        let base = cal.date(from: cal.dateComponents([.year, .month], from: today)) ?? today
+        let month = cal.date(byAdding: .month, value: offset, to: base) ?? base
+        let days = cal.range(of: .day, in: .month, for: month)?.count ?? 30
         let firstWeekday = cal.component(.weekday, from: month)
         let lead = (firstWeekday - cal.firstWeekday + 7) % 7
         let symbols = Array(cal.veryShortStandaloneWeekdaySymbols[(cal.firstWeekday - 1)...] + cal.veryShortStandaloneWeekdaySymbols[..<(cal.firstWeekday - 1)])

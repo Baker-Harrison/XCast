@@ -50,7 +50,7 @@ enum ProcessRunner {
                     process.terminate()
                 }
                 DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: deadline)
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                let data = readCapped(pipe.fileHandleForReading, limit: 2_000_000)
                 process.waitUntilExit()
                 deadline.cancel()
                 let didTimeOut = timedOut.withLock { $0 }
@@ -61,6 +61,18 @@ enum ProcessRunner {
             }
             Task { @MainActor in completion(result) }
         }
+    }
+
+    private static func readCapped(_ handle: FileHandle, limit: Int) -> Data {
+        var collected = Data()
+        while true {
+            let chunk = handle.availableData
+            if chunk.isEmpty { break }
+            if collected.count < limit {
+                collected.append(chunk.prefix(limit - collected.count))
+            }
+        }
+        return collected
     }
 
     static func appleScript(_ source: String, completion: @escaping @MainActor @Sendable (Output) -> Void = { _ in }) {

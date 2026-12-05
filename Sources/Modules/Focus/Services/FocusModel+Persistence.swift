@@ -1,67 +1,27 @@
-import AppKit
+import CoreGraphics
+import Foundation
 import XCastCore
 import XCastKit
-import Combine
-import Foundation
 
 @MainActor
 extension FocusModel {
-    func loadSettings() {
-        let blob = settingsStore.value
-        tomatoMinutes = min(180, max(1, blob.tomatoMinutes))
-        shortBreakMinutes = min(120, max(0, blob.shortBreakMinutes))
-        longBreakMinutes = min(120, max(1, blob.longBreakMinutes))
-        tomatoesUntilLong = min(12, max(0, blob.tomatoesUntilLong))
-        endMode = blob.endMode
-        showMenuClock = blob.showMenuClock
-        hideSeconds = blob.hideSeconds
-        alwaysShowBreakTimer = blob.alwaysShowBreakTimer
-        pinOnTop = blob.pinOnTop
-        playSound = blob.playSound
-        blockingEnabled = blob.blockingEnabled
-        blockedSites = blob.blockedSites
-        blockedApps = blob.blockedApps
-        hotkey = blob.hotkey == .controlOptionT ? .controlCommandT : blob.hotkey
-        appearance = blob.appearance ?? .system
-        goal = blob.goal
-        completedTomatoesInCycle = blob.completedTomatoesInCycle
-        nextIsBreak = blob.nextIsBreak
-        floaterX = blob.floaterOriginX
-        floaterY = blob.floaterOriginY
-        showStatusItem = blob.showStatusItem ?? true
-    }
-
-    func saveSettings() {
-        guard ready else { return }
-        settingsStore.value = FocusSettings(
-            tomatoMinutes: tomatoMinutes,
-            shortBreakMinutes: shortBreakMinutes,
-            longBreakMinutes: longBreakMinutes,
-            tomatoesUntilLong: tomatoesUntilLong,
-            endMode: endMode,
-            showMenuClock: showMenuClock,
-            hideSeconds: hideSeconds,
-            alwaysShowBreakTimer: alwaysShowBreakTimer,
-            pinOnTop: pinOnTop,
-            playSound: playSound,
-            blockingEnabled: blockingEnabled,
-            blockedSites: blockedSites,
-            blockedApps: blockedApps,
-            hotkey: hotkey,
-            appearance: appearance,
-            goal: goal,
-            completedTomatoesInCycle: completedTomatoesInCycle,
-            nextIsBreak: nextIsBreak,
-            floaterOriginX: floaterX,
-            floaterOriginY: floaterY,
-            showStatusItem: showStatusItem
-        )
+    func normalizeSettings() {
+        var value = settingsStore.value
+        value.tomatoMinutes = min(180, max(1, value.tomatoMinutes))
+        value.shortBreakMinutes = min(120, max(0, value.shortBreakMinutes))
+        value.longBreakMinutes = min(120, max(1, value.longBreakMinutes))
+        value.tomatoesUntilLong = min(12, max(0, value.tomatoesUntilLong))
+        if value.hotkey == .controlOptionT { value.hotkey = .controlCommandT }
+        if value.appearance == nil { value.appearance = .system }
+        if value.showStatusItem == nil { value.showStatusItem = true }
+        if value != settingsStore.value { settingsStore.value = value }
     }
 
     func rememberFloater(origin: CGPoint) {
-        floaterX = origin.x
-        floaterY = origin.y
-        saveSettings()
+        settingsStore.update {
+            $0.floaterOriginX = origin.x
+            $0.floaterOriginY = origin.y
+        }
     }
 
     func loadSessions() {
@@ -69,26 +29,25 @@ extension FocusModel {
         sessions = storage.loadSessions()
     }
 
-    func saveSessions() {
-        storage?.saveSessions(sessions)
-    }
-
+    func saveSessions() { storage?.saveSessions(sessions) }
     func flushWrites() { storage?.flush() }
 
     func saveRunning() {
         guard ready, endMode != .syncHour else { return }
         guard let phase else { clearRunning(); return }
-        let blob = RunningBlob(
-            phase: phase,
-            endDate: endDate,
-            planned: planned,
-            startedAt: startedAt,
-            pausedRemaining: pausedRemaining,
-            counted: counted,
-            announced: announced,
-            goal: goal
+        defaults.encode(
+            RunningBlob(
+                phase: phase,
+                endDate: endDate,
+                planned: planned,
+                startedAt: startedAt,
+                pausedRemaining: pausedRemaining,
+                counted: counted,
+                announced: announced,
+                goal: goal
+            ),
+            forKey: Self.runningKey
         )
-        defaults.encode(blob, forKey: Self.runningKey)
     }
 
     func clearRunning() {
@@ -97,7 +56,7 @@ extension FocusModel {
 
     func restoreRunning() {
         guard endMode != .syncHour,
-            let blob = defaults.decode(RunningBlob.self, forKey: Self.runningKey) else { return }
+              let blob = defaults.decode(RunningBlob.self, forKey: Self.runningKey) else { return }
         phase = blob.phase
         endDate = blob.endDate
         planned = blob.planned

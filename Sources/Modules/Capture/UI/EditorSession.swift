@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
 import Combine
+import SwiftUI
 import XCastKit
 
 @MainActor
@@ -9,7 +9,6 @@ final class EditorModel: ObservableObject {
     @Published var color: NSColor = .systemRed
     @Published var lineWidth: CGFloat = 6
     @Published var fontSize: CGFloat = 32
-    @Published var bg = BackgroundSettings()
     @Published var canUndo = false
     @Published var canRedo = false
     @Published var cropPending = false
@@ -59,7 +58,7 @@ final class EditorSession {
         self.item = item
         self.fileURL = fileURL
         let scale = CGFloat(item?.scale ?? Double(NSScreen.main?.backingScaleFactor ?? 2))
-        let visible = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let points = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let size = CGSize(width: min(max(points.width + 80, 1040), visible.width * 0.95),
                           height: min(max(points.height + 150, 600), visible.height * 0.9))
@@ -84,26 +83,21 @@ final class EditorSession {
             title: "Annotate",
             preferredSize: size,
             contentView: container,
-            footerHints: [
-                .init(keys: "⌘P", label: "Pin"),
-                .init(keys: "⌘Z", label: "Undo"),
-            ],
+            footerHints: [.init(keys: "⌘P", label: "Pin"), .init(keys: "⌘Z", label: "Undo")],
             focus: { [weak self] in self?.focusCanvas() },
             handleKey: { [weak self] event in self?.handleKey(event) ?? false },
             handleEscape: { [weak self] in self?.respondToEscape() ?? .exit },
             saveChanges: { [weak self] in self?.save() },
             didClose: { [weak self] in self?.didClose() })
         canvas.onEdit = { [weak self] immediate in self?.scheduleAutoSave(immediate: immediate) }
-        if item != nil, item?.savedURL == nil {
+        if services.config.saveToDisk, item != nil, item?.savedURL == nil {
             persist(showHUD: false)
         } else {
             services.clipboard.copy(image)
         }
     }
 
-    private func focusCanvas() {
-        canvas.window?.makeFirstResponder(canvas)
-    }
+    private func focusCanvas() { canvas.window?.makeFirstResponder(canvas) }
 
     func done() {
         canvas.commitText()
@@ -112,27 +106,17 @@ final class EditorSession {
     }
 
     func respondToEscape() -> HostedEditor.EscapeResponse {
-        switch EditorEscapePolicy.action(isEditingText: canvas.isEditingText, isCropping: canvas.isCropping,
-                                         hasUnsavedChanges: false) {
-        case .commitText:
-            canvas.commitText()
-            return .consumed
-        case .cancelCrop:
-            canvas.cancelCrop()
-            return .consumed
-        case .confirmDiscard, .exit:
-            flushPendingAutoSave()
-            return .exit
+        switch EditorEscapePolicy.action(isEditingText: canvas.isEditingText, isCropping: canvas.isCropping, hasUnsavedChanges: false) {
+        case .commitText: canvas.commitText(); return .consumed
+        case .cancelCrop: canvas.cancelCrop(); return .consumed
+        case .confirmDiscard, .exit: flushPendingAutoSave(); return .exit
         }
     }
 
     private func scheduleAutoSave(immediate: Bool) {
         autoSaveTask?.cancel()
         autoSaveTask = nil
-        if immediate {
-            persist(showHUD: false)
-            return
-        }
+        if immediate { persist(showHUD: false); return }
         autoSaveTask = MainThread.after(0.15) { [weak self] in
             self?.autoSaveTask = nil
             self?.persist(showHUD: false)
@@ -154,12 +138,11 @@ final class EditorSession {
     func handleKey(_ e: NSEvent) -> Bool {
         guard e.modifierFlags.contains(.command) else { return false }
         let c = e.charactersIgnoringModifiers?.lowercased() ?? ""
-        let shift = e.modifierFlags.contains(.shift)
         if canvas.isEditingText, ["c", "v", "x", "a", "z"].contains(c) { return false }
         switch c {
-        case "z": shift ? canvas.redo() : canvas.undo(); return true
+        case "z": e.modifierFlags.contains(.shift) ? canvas.redo() : canvas.undo(); return true
         case "c": copyImage(); return true
-        case "s": shift ? saveAs() : save(); return true
+        case "s": e.modifierFlags.contains(.shift) ? saveAs() : save(); return true
         case "p": pin(); return true
         default: return false
         }
@@ -176,9 +159,7 @@ final class EditorSession {
         services.pins.pin(img, scale: canvas.imageScale)
     }
 
-    func save() {
-        persist(showHUD: true)
-    }
+    func save() { persist(showHUD: true) }
 
     private func persist(showHUD: Bool) {
         autoSaveTask?.cancel()
@@ -187,28 +168,28 @@ final class EditorSession {
         services.clipboard.copy(img)
         let cfg = services.config
         if let u = fileURL {
-            let fmt = ImageFormat(rawValue: u.pathExtension.lowercased()) ?? (u.pathExtension.lowercased() == "jpeg" ? .jpg : .png)
+            let ext = u.pathExtension.lowercased()
+            let fmt = ImageFormat(rawValue: ext) ?? (ext == "jpeg" ? .jpg : .png)
             services.history.writeImage(img, to: u, format: fmt, quality: cfg.jpgQuality)
             if showHUD { services.showHUD("Saved \(u.lastPathComponent)") }
         } else if var it = item {
             let existingURL = it.savedURL
-            let saveURL = existingURL ?? services.coordinator.reserveSaveURL(ext: cfg.imageFormat.ext)
-            let reservedNew = existingURL == nil
-            let fmt = ImageFormat(rawValue: saveURL.pathExtension.lowercased()) ?? cfg.imageFormat
+            let saveURL = existingURL ?? (cfg.saveToDisk ? services.coordinator.reserveSaveURL(ext: cfg.imageFormat.ext) : nil)
+            let reservedNew = existingURL == nil && saveURL != nil
+            let fmt = saveURL.flatMap { ImageFormat(rawValue: $0.pathExtension.lowercased()) } ?? cfg.imageFormat
             services.history.replaceImage(it, with: img, saveTo: saveURL, format: fmt, quality: cfg.jpgQuality) { [weak services] ok in
-                if reservedNew { services?.coordinator.releaseSaveURL(saveURL) }
-                if !ok { services?.coordinator.report(CaptureError.failed("Could not save screenshot")) }
+                if reservedNew, let saveURL { services?.coordinator.releaseSaveURL(saveURL) }
+                if !ok, saveURL != nil { services?.coordinator.report(CaptureError.failed("Could not save screenshot")) }
             }
             it = services.history.item(id: it.id) ?? it
             item = it
             if showHUD { services.showHUD("Saved") }
         } else {
-            let saveURL = services.coordinator.reserveSaveURL(ext: cfg.imageFormat.ext)
-            let it = services.history.add(image: img, scale: canvas.imageScale, format: cfg.imageFormat, saveTo: saveURL) { [weak services] ok in
-                services?.coordinator.releaseSaveURL(saveURL)
-                if !ok { services?.coordinator.report(CaptureError.failed("Could not save screenshot")) }
+            let saveURL = cfg.saveToDisk ? services.coordinator.reserveSaveURL(ext: cfg.imageFormat.ext) : nil
+            item = services.history.add(image: img, scale: canvas.imageScale, format: cfg.imageFormat, quality: cfg.jpgQuality, saveTo: saveURL) { [weak services] ok in
+                if let saveURL { services?.coordinator.releaseSaveURL(saveURL) }
+                if !ok, saveURL != nil { services?.coordinator.report(CaptureError.failed("Could not save screenshot")) }
             }
-            item = it
             if showHUD { services.showHUD("Saved") }
         }
         canvas.markClean()
@@ -223,15 +204,13 @@ final class EditorSession {
         p.directoryURL = cfg.saveDirectoryURL
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard r == .OK, let u = p.url else { return }
-            let fmt = ImageFormat(rawValue: u.pathExtension.lowercased()) ?? (u.pathExtension.lowercased() == "jpeg" ? .jpg : .png)
+            let ext = u.pathExtension.lowercased()
+            let fmt = ImageFormat(rawValue: ext) ?? (ext == "jpeg" ? .jpg : .png)
             try? ImageExport.write(img, to: u, format: fmt, quality: cfg.jpgQuality)
             self?.canvas.markClean()
         }
-        if let window = canvas.window {
-            p.beginSheetModal(for: window, completionHandler: finish)
-        } else {
-            finish(p.runModal())
-        }
+        if let window = canvas.window { p.beginSheetModal(for: window, completionHandler: finish) }
+        else { finish(p.runModal()) }
     }
 }
 
@@ -240,9 +219,7 @@ final class Annotator {
     unowned let services: CaptureServices
     private(set) var sessions: [EditorSession] = []
 
-    init(services: CaptureServices) {
-        self.services = services
-    }
+    init(services: CaptureServices) { self.services = services }
 
     func open(image: CGImage, item: CaptureItem?, fileURL: URL? = nil) {
         let session = EditorSession(services: services, image: image, item: item, fileURL: fileURL)
@@ -250,11 +227,6 @@ final class Annotator {
         services.context.host.presentEditor(session.hosted)
     }
 
-    func closeAll() {
-        for session in sessions { services.context.host.dismissEditor(session.hosted) }
-    }
-
-    fileprivate func sessionClosed(_ session: EditorSession) {
-        sessions.removeAll { $0 === session }
-    }
+    func closeAll() { sessions.forEach { services.context.host.dismissEditor($0.hosted) } }
+    fileprivate func sessionClosed(_ session: EditorSession) { sessions.removeAll { $0 === session } }
 }

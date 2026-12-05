@@ -8,13 +8,21 @@ enum ScriptRunnerFlow {
     static func start(_ script: ScriptCommand, environment: AppEnvironment, vm: LauncherViewModel) {
         if !script.arguments.isEmpty {
             askArguments(script, collected: [], environment: environment, vm: vm)
-        } else if script.needsConfirmation {
-            vm.push(ConfirmScreen(title: script.title, message: "Run “\(script.title)”?", confirmTitle: "Run Script",
-                                  icon: .symbol("terminal.fill", .gray)) { vm in
-                execute(script, arguments: [], environment: environment, vm: vm)
-            })
         } else {
-            execute(script, arguments: [], environment: environment, vm: vm)
+            confirmAndExecute(script, arguments: [], environment: environment, vm: vm)
+        }
+    }
+
+    private static func confirmAndExecute(_ script: ScriptCommand, arguments: [String],
+                                          environment: AppEnvironment, vm: LauncherViewModel) {
+        if script.needsConfirmation {
+            let confirm = ConfirmScreen(title: script.title, message: "Run “\(script.title)”?", confirmTitle: "Run Script",
+                                        icon: .symbol("terminal.fill", .gray)) { vm in
+                execute(script, arguments: arguments, environment: environment, vm: vm)
+            }
+            if vm.isAtRoot { vm.push(confirm) } else { vm.replaceTop(with: confirm) }
+        } else {
+            execute(script, arguments: arguments, environment: environment, vm: vm)
         }
     }
 
@@ -22,7 +30,7 @@ enum ScriptRunnerFlow {
                                      environment: AppEnvironment, vm: LauncherViewModel) {
         let index = collected.count
         guard index < script.arguments.count else {
-            execute(script, arguments: collected, environment: environment, vm: vm)
+            confirmAndExecute(script, arguments: collected, environment: environment, vm: vm)
             return
         }
         let argument = script.arguments[index]
@@ -33,7 +41,7 @@ enum ScriptRunnerFlow {
                                     allowsEmpty: argument.isOptional) { value, vm in
             let next = collected + [value]
             if isLast {
-                execute(script, arguments: next, environment: environment, vm: vm)
+                confirmAndExecute(script, arguments: next, environment: environment, vm: vm)
             } else {
                 vm.pop()
                 askArguments(script, collected: next, environment: environment, vm: vm)

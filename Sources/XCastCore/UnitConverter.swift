@@ -14,29 +14,24 @@ public enum UnitConverter {
 
     public static func convert(_ input: String) -> Calculation? {
         let text = input.lowercased().trimmingCharacters(in: .whitespaces)
-        guard let (lhs, rhs) = split(text) else { return nil }
-        guard let (amount, fromName) = parseQuantity(lhs) else { return nil }
-        let toName = rhs.trimmingCharacters(in: .whitespaces)
-        guard let from = unit(named: fromName), let to = unit(named: toName),
+        guard let (lhs, rhs) = split(text),
+              let (amount, fromName) = parseQuantity(lhs),
+              let from = unit(named: fromName),
+              let to = unit(named: rhs.trimmingCharacters(in: .whitespaces)),
               from.category == to.category else { return nil }
-
-        let value: Double
-        if from.category == .temperature {
-            value = convertTemperature(amount, from: from.symbol, to: to.symbol)
-        } else {
-            value = amount * from.factor / to.factor
-        }
+        let value = from.category == .temperature
+            ? convertTemperature(amount, from: from.symbol, to: to.symbol)
+            : amount * from.factor / to.factor
         guard value.isFinite else { return nil }
         return Calculation(input: input, value: value, kind: .conversion(from: from.symbol, to: to.symbol))
     }
 
     static func split(_ text: String) -> (String, String)? {
-        for separator in [" to ", " -> ", " => ", " = ", " as ", " in "] {
-            if let range = text.range(of: separator, options: .backwards) {
-                let lhs = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
-                let rhs = String(text[range.upperBound...]).trimmingCharacters(in: .whitespaces)
-                if !lhs.isEmpty && !rhs.isEmpty { return (lhs, rhs) }
-            }
+        for sep in [" to ", " -> ", " => ", " = ", " as ", " in "] {
+            guard let range = text.range(of: sep, options: .backwards) else { continue }
+            let lhs = text[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            let rhs = text[range.upperBound...].trimmingCharacters(in: .whitespaces)
+            if !lhs.isEmpty && !rhs.isEmpty { return (lhs, rhs) }
         }
         return nil
     }
@@ -46,123 +41,107 @@ public enum UnitConverter {
         var index = text.startIndex
         while index < text.endIndex {
             let ch = text[index]
-            if ch.isNumber || ch == "." || ch == "," || ((ch == "-" || ch == "+") && numberPart.isEmpty) {
-                numberPart.append(ch)
-                index = text.index(after: index)
-            } else {
-                break
-            }
+            guard ch.isNumber || ch == "." || ch == "," || ((ch == "-" || ch == "+") && numberPart.isEmpty) else { break }
+            numberPart.append(ch)
+            index = text.index(after: index)
         }
         let unitPart = text[index...].trimmingCharacters(in: .whitespaces)
-        let cleaned = numberPart.replacingOccurrences(of: ",", with: "")
-        guard let amount = Double(cleaned), !unitPart.isEmpty else { return nil }
+        guard let amount = Double(numberPart.replacingOccurrences(of: ",", with: "")), !unitPart.isEmpty else { return nil }
         return (amount, unitPart)
     }
 
     static func unit(named name: String) -> UnitDefinition? {
-        let key = name.lowercased()
-            .replacingOccurrences(of: "²", with: "2")
-            .replacingOccurrences(of: "³", with: "3")
-            .trimmingCharacters(in: .whitespaces)
-        return table[key]
+        table[name.lowercased().replacingOccurrences(of: "²", with: "2").replacingOccurrences(of: "³", with: "3").trimmingCharacters(in: .whitespaces)]
     }
 
     static func convertTemperature(_ value: Double, from: String, to: String) -> Double {
-        let celsius: Double
-        switch from {
-        case "°F": celsius = (value - 32) * 5 / 9
-        case "K": celsius = value - 273.15
-        default: celsius = value
-        }
-        switch to {
-        case "°F": return celsius * 9 / 5 + 32
-        case "K": return celsius + 273.15
-        default: return celsius
-        }
+        let c = from == "°F" ? (value - 32) * 5 / 9 : (from == "K" ? value - 273.15 : value)
+        return to == "°F" ? c * 9 / 5 + 32 : (to == "K" ? c + 273.15 : c)
     }
 
     private static let table: [String: UnitDefinition] = {
+        let entries: [(Category, Double, String, [String], [String])] = [
+            (.length, 1e-9, "nm", ["nanometer"], []),
+            (.length, 1e-6, "µm", ["micrometer", "micron"], ["um"]),
+            (.length, 0.001, "mm", ["millimeter"], []),
+            (.length, 0.01, "cm", ["centimeter"], []),
+            (.length, 1, "m", ["meter"], []),
+            (.length, 1000, "km", ["kilometer"], []),
+            (.length, 0.0254, "in", [], ["inch", "inches", "\""]),
+            (.length, 0.3048, "ft", [], ["foot", "feet", "'"]),
+            (.length, 0.9144, "yd", ["yard"], []),
+            (.length, 1609.344, "mi", ["mile"], []),
+            (.length, 1852, "nmi", ["nautical mile"], []),
+            (.mass, 1e-6, "mg", ["milligram"], []),
+            (.mass, 0.001, "g", ["gram"], ["gr"]),
+            (.mass, 1, "kg", ["kilogram", "kilo"], ["kgs"]),
+            (.mass, 1000, "t", ["tonne", "metric ton"], []),
+            (.mass, 0.028349523125, "oz", ["ounce"], []),
+            (.mass, 0.45359237, "lb", ["pound"], ["lbs"]),
+            (.mass, 6.35029318, "st", ["stone"], []),
+            (.volume, 0.001, "ml", ["milliliter"], []),
+            (.volume, 0.01, "cl", ["centiliter"], []),
+            (.volume, 0.1, "dl", ["deciliter"], []),
+            (.volume, 1, "l", ["liter"], []),
+            (.volume, 1000, "m3", ["cubic meter"], []),
+            (.volume, 0.00492892159375, "tsp", ["teaspoon"], []),
+            (.volume, 0.01478676478125, "tbsp", ["tablespoon"], []),
+            (.volume, 0.0295735295625, "fl oz", ["fluid ounce"], ["floz"]),
+            (.volume, 0.2365882365, "cup", ["cup"], []),
+            (.volume, 0.473176473, "pt", ["pint"], []),
+            (.volume, 0.946352946, "qt", ["quart"], []),
+            (.volume, 3.785411784, "gal", ["gallon"], []),
+            (.time, 0.001, "ms", ["millisecond"], []),
+            (.time, 1, "s", ["second"], ["sec", "secs"]),
+            (.time, 60, "min", ["minute"], ["mins"]),
+            (.time, 3600, "h", ["hour"], ["hr", "hrs"]),
+            (.time, 86400, "d", ["day"], []),
+            (.time, 604800, "wk", ["week"], []),
+            (.time, 2629800, "mo", ["month"], []),
+            (.time, 31557600, "yr", ["year"], ["y"]),
+            (.data, 0.125, "bit", ["bit"], []),
+            (.data, 1, "B", ["byte"], []),
+            (.data, 1e3, "KB", ["kilobyte"], []),
+            (.data, 1e6, "MB", ["megabyte"], []),
+            (.data, 1e9, "GB", ["gigabyte"], []),
+            (.data, 1e12, "TB", ["terabyte"], []),
+            (.data, 1e15, "PB", ["petabyte"], []),
+            (.data, 1024, "KiB", ["kibibyte"], []),
+            (.data, 1_048_576, "MiB", ["mebibyte"], []),
+            (.data, 1_073_741_824, "GiB", ["gibibyte"], []),
+            (.data, 1_099_511_627_776, "TiB", ["tebibyte"], []),
+            (.speed, 1, "m/s", [], ["mps", "meters per second", "metres per second"]),
+            (.speed, 1000.0 / 3600.0, "km/h", [], ["kmh", "kph", "kmph", "kilometers per hour", "kilometres per hour"]),
+            (.speed, 0.44704, "mph", [], ["miles per hour"]),
+            (.speed, 1852.0 / 3600.0, "kn", ["knot"], ["kt"]),
+            (.speed, 0.3048, "ft/s", [], ["fps", "feet per second"]),
+            (.area, 1e-6, "mm2", ["square millimeter"], ["sq mm"]),
+            (.area, 1e-4, "cm2", ["square centimeter"], ["sq cm"]),
+            (.area, 1, "m2", ["square meter"], ["sqm", "sq m"]),
+            (.area, 1e6, "km2", ["square kilometer"], ["sq km"]),
+            (.area, 0.00064516, "in2", [], ["sq in", "square inch", "square inches"]),
+            (.area, 0.09290304, "ft2", [], ["sqft", "sq ft", "square foot", "square feet"]),
+            (.area, 0.83612736, "yd2", ["square yard"], ["sq yd"]),
+            (.area, 2_589_988.110336, "mi2", ["square mile"], ["sq mi"]),
+            (.area, 4046.8564224, "ac", ["acre"], []),
+            (.area, 10000, "ha", ["hectare"], []),
+            (.temperature, 1, "°C", [], ["c", "celsius", "degc", "deg c", "centigrade"]),
+            (.temperature, 1, "°F", [], ["f", "fahrenheit", "degf", "deg f"]),
+            (.temperature, 1, "K", ["kelvin"], []),
+        ]
         var t: [String: UnitDefinition] = [:]
-        func add(_ category: Category, _ factor: Double, _ symbol: String, _ aliases: [String]) {
-            let def = UnitDefinition(symbol: symbol, category: category, factor: factor)
-            t[symbol.lowercased()] = def
-            for alias in aliases { t[alias] = def }
+        for (cat, factor, sym, bases, extra) in entries {
+            let def = UnitDefinition(symbol: sym, category: cat, factor: factor)
+            t[sym.lowercased()] = def
+            for b in bases {
+                t[b] = def; t[b + "s"] = def
+                if b.hasSuffix("meter") || b.hasSuffix("liter") {
+                    let uk = String(b.dropLast(2)) + "re"
+                    t[uk] = def; t[uk + "s"] = def
+                }
+            }
+            for e in extra { t[e] = def }
         }
-
-        add(.length, 1e-9, "nm", ["nanometer", "nanometers", "nanometre", "nanometres"])
-        add(.length, 1e-6, "µm", ["um", "micrometer", "micrometers", "micron", "microns"])
-        add(.length, 0.001, "mm", ["millimeter", "millimeters", "millimetre", "millimetres"])
-        add(.length, 0.01, "cm", ["centimeter", "centimeters", "centimetre", "centimetres"])
-        add(.length, 1, "m", ["meter", "meters", "metre", "metres"])
-        add(.length, 1000, "km", ["kilometer", "kilometers", "kilometre", "kilometres"])
-        add(.length, 0.0254, "in", ["inch", "inches", "\""])
-        add(.length, 0.3048, "ft", ["foot", "feet", "'"])
-        add(.length, 0.9144, "yd", ["yard", "yards"])
-        add(.length, 1609.344, "mi", ["mile", "miles"])
-        add(.length, 1852, "nmi", ["nautical mile", "nautical miles"])
-
-        add(.mass, 1e-6, "mg", ["milligram", "milligrams"])
-        add(.mass, 0.001, "g", ["gram", "grams", "gr"])
-        add(.mass, 1, "kg", ["kilogram", "kilograms", "kilo", "kilos", "kgs"])
-        add(.mass, 1000, "t", ["tonne", "tonnes", "metric ton", "metric tons"])
-        add(.mass, 0.028349523125, "oz", ["ounce", "ounces"])
-        add(.mass, 0.45359237, "lb", ["lbs", "pound", "pounds"])
-        add(.mass, 6.35029318, "st", ["stone", "stones"])
-
-        add(.volume, 0.001, "ml", ["milliliter", "milliliters", "millilitre", "millilitres"])
-        add(.volume, 0.01, "cl", ["centiliter", "centiliters", "centilitre", "centilitres"])
-        add(.volume, 0.1, "dl", ["deciliter", "deciliters", "decilitre", "decilitres"])
-        add(.volume, 1, "l", ["liter", "liters", "litre", "litres"])
-        add(.volume, 1000, "m3", ["cubic meter", "cubic meters", "cubic metre", "cubic metres"])
-        add(.volume, 0.00492892159375, "tsp", ["teaspoon", "teaspoons"])
-        add(.volume, 0.01478676478125, "tbsp", ["tablespoon", "tablespoons"])
-        add(.volume, 0.0295735295625, "fl oz", ["floz", "fluid ounce", "fluid ounces"])
-        add(.volume, 0.2365882365, "cup", ["cups"])
-        add(.volume, 0.473176473, "pt", ["pint", "pints"])
-        add(.volume, 0.946352946, "qt", ["quart", "quarts"])
-        add(.volume, 3.785411784, "gal", ["gallon", "gallons"])
-
-        add(.time, 0.001, "ms", ["millisecond", "milliseconds"])
-        add(.time, 1, "s", ["sec", "secs", "second", "seconds"])
-        add(.time, 60, "min", ["mins", "minute", "minutes"])
-        add(.time, 3600, "h", ["hr", "hrs", "hour", "hours"])
-        add(.time, 86400, "d", ["day", "days"])
-        add(.time, 604800, "wk", ["week", "weeks"])
-        add(.time, 2629800, "mo", ["month", "months"])
-        add(.time, 31557600, "yr", ["y", "year", "years"])
-
-        add(.data, 0.125, "bit", ["bits"])
-        add(.data, 1, "B", ["byte", "bytes"])
-        add(.data, 1e3, "KB", ["kilobyte", "kilobytes"])
-        add(.data, 1e6, "MB", ["megabyte", "megabytes"])
-        add(.data, 1e9, "GB", ["gigabyte", "gigabytes"])
-        add(.data, 1e12, "TB", ["terabyte", "terabytes"])
-        add(.data, 1e15, "PB", ["petabyte", "petabytes"])
-        add(.data, 1024, "KiB", ["kibibyte", "kibibytes"])
-        add(.data, 1_048_576, "MiB", ["mebibyte", "mebibytes"])
-        add(.data, 1_073_741_824, "GiB", ["gibibyte", "gibibytes"])
-        add(.data, 1_099_511_627_776, "TiB", ["tebibyte", "tebibytes"])
-
-        add(.speed, 1, "m/s", ["mps", "meters per second", "metres per second"])
-        add(.speed, 1000.0 / 3600.0, "km/h", ["kmh", "kph", "kmph", "kilometers per hour", "kilometres per hour"])
-        add(.speed, 0.44704, "mph", ["miles per hour"])
-        add(.speed, 1852.0 / 3600.0, "kn", ["knot", "knots", "kt"])
-        add(.speed, 0.3048, "ft/s", ["fps", "feet per second"])
-
-        add(.area, 1e-6, "mm2", ["square millimeter", "square millimeters", "sq mm"])
-        add(.area, 1e-4, "cm2", ["square centimeter", "square centimeters", "sq cm"])
-        add(.area, 1, "m2", ["sqm", "sq m", "square meter", "square meters", "square metre", "square metres"])
-        add(.area, 1e6, "km2", ["sq km", "square kilometer", "square kilometers"])
-        add(.area, 0.00064516, "in2", ["sq in", "square inch", "square inches"])
-        add(.area, 0.09290304, "ft2", ["sqft", "sq ft", "square foot", "square feet"])
-        add(.area, 0.83612736, "yd2", ["sq yd", "square yard", "square yards"])
-        add(.area, 2_589_988.110336, "mi2", ["sq mi", "square mile", "square miles"])
-        add(.area, 4046.8564224, "ac", ["acre", "acres"])
-        add(.area, 10000, "ha", ["hectare", "hectares"])
-
-        add(.temperature, 1, "°C", ["c", "celsius", "degc", "deg c", "centigrade"])
-        add(.temperature, 1, "°F", ["f", "fahrenheit", "degf", "deg f"])
-        add(.temperature, 1, "K", ["kelvin", "kelvins"])
         return t
     }()
 }

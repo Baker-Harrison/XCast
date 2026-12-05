@@ -70,39 +70,31 @@ public enum PlaceholderExpander {
     }
 
     static func resolve(_ token: String, context: PlaceholderContext) -> String? {
-        let formatter = DateFormatter()
-        formatter.locale = context.locale
-        formatter.timeZone = context.timeZone
-
         switch token {
-        case "date":
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .none
-            return formatter.string(from: context.date)
-        case "time":
-            formatter.dateStyle = .none
-            formatter.timeStyle = .short
-            return formatter.string(from: context.date)
-        case "datetime":
-            formatter.dateStyle = .medium
-            formatter.timeStyle = .short
-            return formatter.string(from: context.date)
-        case "day":
-            formatter.dateFormat = "EEEE"
-            return formatter.string(from: context.date)
-        case "clipboard":
-            return context.clipboard ?? ""
-        case "uuid":
-            return UUID().uuidString
+        case "clipboard": return context.clipboard ?? ""
+        case "uuid": return UUID().uuidString
+        case "date": return format(context, date: .medium, time: .none)
+        case "time": return format(context, date: .none, time: .short)
+        case "datetime": return format(context, date: .medium, time: .short)
+        case "day": return format(context, custom: "EEEE")
         default:
-            if token.hasPrefix("date:") {
-                let format = String(token.dropFirst(5))
-                guard !format.isEmpty else { return nil }
-                formatter.dateFormat = format
-                return formatter.string(from: context.date)
-            }
-            return nil
+            guard token.hasPrefix("date:") else { return nil }
+            let custom = String(token.dropFirst(5))
+            return custom.isEmpty ? nil : format(context, custom: custom)
         }
+    }
+
+    private static func format(_ context: PlaceholderContext, date: DateFormatter.Style = .none, time: DateFormatter.Style = .none, custom: String? = nil) -> String {
+        let f = DateFormatter()
+        f.locale = context.locale
+        f.timeZone = context.timeZone
+        if let custom {
+            f.dateFormat = custom
+        } else {
+            f.dateStyle = date
+            f.timeStyle = time
+        }
+        return f.string(from: context.date)
     }
 }
 

@@ -12,10 +12,7 @@ public final class MediaModule: XCastModule {
 
     let context: ModuleContext
     public let controller: SpotifyController
-    private var playerSession: SpotifyPlayerSession?
-    private lazy var miniPlayer = SpotifyMiniPlayer(controller: controller) { [weak self] in
-        self?.openPlayer()
-    }
+    private lazy var miniPlayer = SpotifyMiniPlayer(controller: controller) { [weak self] in self?.openPlayer() }
 
     public convenience init(context: ModuleContext) {
         self.init(context: context, bridge: AppleScriptSpotifyBridge())
@@ -26,99 +23,58 @@ public final class MediaModule: XCastModule {
         self.controller = SpotifyController(bridge: bridge, context: context, moduleID: "media")
     }
 
-    public func start() {
-        controller.start()
-    }
-
-    public func stop() {
-        closePlayer()
-        miniPlayer.hide()
-        controller.stop()
-    }
-
-    public func releaseMemory() {
-        controller.releaseMemory()
-    }
+    public func start() { controller.start() }
+    public func stop() { miniPlayer.hide(); controller.stop() }
+    public func releaseMemory() { controller.releaseMemory() }
+    public func commands() -> [ModuleCommand] { [] }
+    public func settingsView() -> AnyView? { AnyView(MediaSettingsView(controller: controller)) }
 
     public func launcherHighlights() -> [ModuleCommand] {
-        guard controller.settings.showNowPlayingHighlight else { return [] }
-        return [nowPlayingCommand()]
+        controller.settings.showNowPlayingHighlight ? [nowPlayingCommand()] : []
     }
-
-    public func commands() -> [ModuleCommand] { [] }
 
     public func results(for query: String) -> [ModuleCommand] {
         let lower = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !lower.isEmpty else { return [] }
-        let triggers = ["now playing", "spotify", "music", "media", "player"]
-        let matchesTrigger = triggers.contains { $0.contains(lower) || lower.contains($0) }
-        let matchesTrack = controller.snapshot.map {
-            $0.trackName.lowercased().contains(lower) || $0.artist.lowercased().contains(lower)
-        } ?? false
-        guard matchesTrigger || matchesTrack else { return [] }
-        return [nowPlayingCommand()]
+        let matchesTrigger = ["now playing", "spotify", "music", "media", "player"].contains { $0.contains(lower) || lower.contains($0) }
+        let matchesTrack = controller.snapshot.map { $0.trackName.lowercased().contains(lower) || $0.artist.lowercased().contains(lower) } ?? false
+        return (matchesTrigger || matchesTrack) ? [nowPlayingCommand()] : []
     }
 
     public func menuItems() -> [NSMenuItem] {
-        let title: String
-        if let snapshot = controller.snapshot, snapshot.hasTrack {
-            let prefix = snapshot.isPlaying ? "Pause" : "Play"
-            title = "\(prefix): \(SpotifyController.menuBarLabel(for: snapshot))"
-        } else {
-            title = "Open Now Playing"
-        }
+        let title = controller.snapshot.flatMap { $0.hasTrack ? "\($0.isPlaying ? "Pause" : "Play"): \(SpotifyController.menuBarLabel(for: $0))" : nil } ?? "Open Now Playing"
         let item = NSMenuItem(title: title, action: #selector(MenuTarget.trigger), keyEquivalent: "")
         let target = MenuTarget { [weak self] in
             guard let self else { return }
-            if self.controller.snapshot?.hasTrack == true {
-                self.controller.playPause()
-            } else {
-                self.openPlayer()
-            }
+            if self.controller.snapshot?.hasTrack == true { self.controller.playPause() } else { self.openPlayer() }
         }
         item.target = target
         item.representedObject = target
         return [item]
     }
 
-    public func settingsView() -> AnyView? {
-        AnyView(MediaSettingsView(controller: controller))
-    }
-
     public func livePills() -> [ModuleLivePill] {
         guard let snapshot = controller.snapshot, snapshot.hasTrack else { return [] }
-        return [
-            ModuleLivePill(
-                id: "media-now-playing",
-                moduleID: id,
-                title: snapshot.trackName,
-                subtitle: snapshot.artist.isEmpty ? "Spotify" : snapshot.artist,
-                symbol: snapshot.isPlaying ? "waveform" : "music.note",
-                tint: XCastAccent.media,
-                priority: 40,
-                openAction: { [weak self] in
-                    guard let self else { return }
-                    self.context.host.openWorkspace(self.id)
-                },
-                quickAction: { [weak self] in
-                    guard let self else { return nil }
-                    let wasPlaying = self.controller.snapshot?.isPlaying == true
-                    self.controller.playPause()
-                    return wasPlaying ? "Paused" : "Playing"
-                },
-                quickActionSymbol: snapshot.isPlaying ? "pause.fill" : "play.fill",
-                quickActionHelp: snapshot.isPlaying ? "Pause" : "Play"
-            )
-        ]
+        return [ModuleLivePill(
+            id: "media-now-playing", moduleID: id, title: snapshot.trackName,
+            subtitle: snapshot.artist.isEmpty ? "Spotify" : snapshot.artist,
+            symbol: snapshot.isPlaying ? "waveform" : "music.note", tint: XCastAccent.media, priority: 40,
+            openAction: { [weak self] in guard let self else { return }; self.context.host.openWorkspace(self.id) },
+            quickAction: { [weak self] in
+                guard let self else { return nil }
+                let wasPlaying = self.controller.snapshot?.isPlaying == true
+                self.controller.playPause()
+                return wasPlaying ? "Paused" : "Playing"
+            },
+            quickActionSymbol: snapshot.isPlaying ? "pause.fill" : "play.fill",
+            quickActionHelp: snapshot.isPlaying ? "Pause" : "Play"
+        )]
     }
 
     public func workspace() -> ModuleWorkspace? {
         let controller = self.controller
         return ModuleWorkspace(
-            id: id,
-            title: "Now Playing",
-            symbol: symbol,
-            tint: XCastAccent.media,
+            id: id, title: "Now Playing", symbol: symbol, tint: XCastAccent.media,
             subtitle: "Spotify playback, scrubber and volume",
             footerHints: [
                 HostedEditor.FooterHint(keys: "Space", label: "Play / Pause"),
@@ -146,78 +102,39 @@ public final class MediaModule: XCastModule {
         context.host.openWorkspace(id)
     }
 
-    private func closePlayer() {
-        guard let session = playerSession else { return }
-        playerSession = nil
-        context.host.dismissEditor(session.hosted)
-    }
-
     private func nowPlayingCommand() -> ModuleCommand {
         let controller = self.controller
         let snapshot = controller.snapshot
         let isPlaying = snapshot?.isPlaying == true
-        let title = snapshot?.hasTrack == true ? (snapshot?.trackName ?? "Now Playing") : "Now Playing"
-        let subtitle = snapshot?.hasTrack == true ? snapshot?.subtitle : "Open Spotify to start listening"
-
+        let hasTrack = snapshot?.hasTrack == true
         let extras: [ModuleAction] = [
-            ModuleAction(
-                isPlaying ? "Pause" : "Play",
-                symbol: isPlaying ? "pause.fill" : "play.fill",
-                keepsLauncherOpen: true,
-                shortcut: .command("p")
-            ) { [weak self] in
+            ModuleAction(isPlaying ? "Pause" : "Play", symbol: isPlaying ? "pause.fill" : "play.fill",
+                         keepsLauncherOpen: true, shortcut: .command("p")) { [weak self] in
                 guard let self else { return nil }
                 let wasPlaying = self.controller.snapshot?.isPlaying == true
                 self.controller.playPause()
                 return wasPlaying ? "Paused" : "Playing"
             },
-            ModuleAction(
-                "Next Track",
-                symbol: "forward.fill",
-                keepsLauncherOpen: true,
-                shortcut: .command("]")
-            ) { [weak self] in
-                self?.controller.nextTrack()
-                return "Next track"
+            ModuleAction("Next Track", symbol: "forward.fill", keepsLauncherOpen: true, shortcut: .command("]")) { [weak self] in
+                self?.controller.nextTrack(); return "Next track"
             },
-            ModuleAction(
-                "Previous Track",
-                symbol: "backward.fill",
-                keepsLauncherOpen: true,
-                shortcut: .command("[")
-            ) { [weak self] in
-                self?.controller.previousTrack()
-                return "Previous track"
+            ModuleAction("Previous Track", symbol: "backward.fill", keepsLauncherOpen: true, shortcut: .command("[")) { [weak self] in
+                self?.controller.previousTrack(); return "Previous track"
             },
-            ModuleAction("Pop Out Mini Player", symbol: "pip.enter") { [weak self] in
-                self?.miniPlayer.show()
-                return nil
-            },
-            ModuleAction("Open in Spotify", symbol: "arrow.up.forward.app") { [weak self] in
-                self?.controller.openSpotify()
-                return nil
-            }
+            ModuleAction("Pop Out Mini Player", symbol: "pip.enter") { [weak self] in self?.miniPlayer.show(); return nil },
+            ModuleAction("Open in Spotify", symbol: "arrow.up.forward.app") { [weak self] in self?.controller.openSpotify(); return nil }
         ]
-
         return ModuleCommand(
-            id: "now-playing",
-            title: title,
-            subtitle: subtitle,
+            id: "now-playing", title: hasTrack ? (snapshot?.trackName ?? "Now Playing") : "Now Playing",
+            subtitle: hasTrack ? snapshot?.subtitle : "Open Spotify to start listening",
             icon: .symbol(isPlaying ? "music.note" : "play.circle.fill", color),
             keywords: ["now playing", "spotify", "music", "media", "player", snapshot?.trackName ?? "", snapshot?.artist ?? ""],
-            action: .runInLauncher { [weak self] in
-                self?.openPlayer()
-                return nil
-            }
+            action: .runInLauncher { [weak self] in self?.openPlayer(); return nil }
         )
         .accessory(isPlaying ? "Playing" : nil)
         .actionTitle("Open Player")
         .extraActions(extras)
-        .card(id: "spotify-now-playing", height: 118) { [weak self] isSelected in
-            AnyView(NowPlayingCardView(controller: controller, isSelected: isSelected) {
-                self?.openPlayer()
-            })
-        }
+        .card(id: "spotify-now-playing", height: 118) { AnyView(NowPlayingCardView(controller: controller, isSelected: $0)) }
     }
 }
 

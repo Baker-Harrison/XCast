@@ -5,9 +5,7 @@ final class PinManager {
     unowned let services: CaptureServices
     private(set) var all: [PinWindow] = []
 
-    init(services: CaptureServices) {
-        self.services = services
-    }
+    init(services: CaptureServices) { self.services = services }
 
     func pin(_ img: CGImage, scale: CGFloat) {
         let w = PinWindow(services: services, image: img, scale: scale)
@@ -16,17 +14,9 @@ final class PinManager {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func unlockAll() {
-        all.forEach { $0.locked = false }
-    }
-
-    func closeAll() {
-        all.forEach { $0.closePin() }
-    }
-
-    fileprivate func remove(_ window: PinWindow) {
-        all.removeAll { $0 === window }
-    }
+    func unlockAll() { all.forEach { $0.locked = false } }
+    func closeAll() { all.forEach { $0.closePin() } }
+    fileprivate func remove(_ window: PinWindow) { all.removeAll { $0 === window } }
 }
 
 final class PinWindow: NSPanel {
@@ -35,40 +25,32 @@ final class PinWindow: NSPanel {
     let baseSize: CGSize
     private var zoom: CGFloat = 1
     private var pinView: PinView!
-    var locked = false {
-        didSet { ignoresMouseEvents = locked; pinView.needsDisplay = true }
-    }
+    var locked = false { didSet { ignoresMouseEvents = locked; pinView.needsDisplay = true } }
 
     init(services: CaptureServices, image: CGImage, scale: CGFloat) {
         self.services = services
         self.image = image
         var size = CGSize(width: CGFloat(image.width) / max(scale, 1), height: CGFloat(image.height) / max(scale, 1))
-        let vf = NSScreen.under().visibleFrame
+        let vf = NSScreen.under()?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let fit = min(1, (vf.width * 0.7) / size.width, (vf.height * 0.7) / size.height)
         size = CGSize(width: size.width * fit, height: size.height * fit)
         baseSize = size
-        let origin = NSPoint(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2)
-        super.init(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
-        level = .floating
-        isOpaque = false
-        backgroundColor = .clear
-        hasShadow = true
-        isReleasedWhenClosed = false
-        isMovableByWindowBackground = true
+        super.init(contentRect: NSRect(x: vf.midX - size.width / 2, y: vf.midY - size.height / 2, width: size.width, height: size.height),
+                   styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
+        level = .floating; isOpaque = false; backgroundColor = .clear; hasShadow = true
+        isReleasedWhenClosed = false; isMovableByWindowBackground = true
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         pinView = PinView(frame: NSRect(origin: .zero, size: size), window: self)
         pinView.autoresizingMask = [.width, .height]
-        contentView = pinView
-        contentAspectRatio = size
+        contentView = pinView; contentAspectRatio = size
     }
 
     override var canBecomeKey: Bool { true }
 
     func setZoom(_ z: CGFloat) {
         zoom = min(max(z, 0.1), 8)
-        let center = NSPoint(x: frame.midX, y: frame.midY)
         let s = CGSize(width: baseSize.width * zoom, height: baseSize.height * zoom)
-        setFrame(NSRect(x: center.x - s.width / 2, y: center.y - s.height / 2, width: s.width, height: s.height), display: true)
+        setFrame(NSRect(x: frame.midX - s.width / 2, y: frame.midY - s.height / 2, width: s.width, height: s.height), display: true)
     }
 
     func zoomBy(_ factor: CGFloat) { setZoom(zoom * factor) }
@@ -86,22 +68,12 @@ final class PinWindow: NSPanel {
         }
     }
 
-    @MainActor func closePin() {
-        orderOut(nil)
-        services.pins.remove(self)
-    }
-
-    @MainActor func copyImage() {
-        services.clipboard.copy(image)
-        services.showHUD("Copied")
-    }
+    @MainActor func closePin() { orderOut(nil); services.pins.remove(self) }
+    @MainActor func copyImage() { services.clipboard.copy(image); services.showHUD("Copied") }
 
     @MainActor func menu() -> NSMenu {
         let m = NSMenu()
-        func add(_ t: String, _ a: @escaping () -> Void) {
-            let i = ClosureMenuItem(title: t, action: a)
-            m.addItem(i)
-        }
+        func add(_ t: String, _ a: @escaping () -> Void) { m.addItem(ClosureMenuItem(title: t, action: a)) }
         add("Copy") { [weak self] in self?.copyImage() }
         add("Save As…") { [weak self] in
             guard let self else { return }
@@ -113,10 +85,7 @@ final class PinWindow: NSPanel {
                 try? ImageExport.write(self.image, to: u, format: cfg.imageFormat, quality: cfg.jpgQuality)
             }
         }
-        add("Annotate") { [weak self] in
-            guard let self else { return }
-            self.services.annotator.open(image: self.image, item: nil)
-        }
+        add("Annotate") { [weak self] in if let self { self.services.annotator.open(image: self.image, item: nil) } }
         m.addItem(.separator())
         let op = NSMenuItem(title: "Opacity", action: nil, keyEquivalent: "")
         let sub = NSMenu()
@@ -125,8 +94,7 @@ final class PinWindow: NSPanel {
             i.state = Int((alphaValue * 100).rounded()) == v ? .on : .off
             sub.addItem(i)
         }
-        op.submenu = sub
-        m.addItem(op)
+        op.submenu = sub; m.addItem(op)
         add("Actual Size") { [weak self] in self?.setZoom(1) }
         add("Lock (Click-Through)") { [weak self] in
             self?.locked = true
@@ -145,22 +113,16 @@ final class PinView: NSView {
 
     init(frame: NSRect, window: PinWindow) {
         pin = window
-        closeButton = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close")!, target: nil, action: nil)
+        closeButton = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: "Close") ?? NSImage(), target: nil, action: nil)
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.masksToBounds = true
-        layer?.contents = window.image
-        layer?.contentsGravity = .resize
-        layer?.minificationFilter = .trilinear
+        layer?.cornerRadius = 6; layer?.masksToBounds = true
+        layer?.contents = window.image; layer?.contentsGravity = .resize; layer?.minificationFilter = .trilinear
         layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.8).cgColor
-        closeButton.isBordered = false
-        closeButton.contentTintColor = .white
+        closeButton.isBordered = false; closeButton.contentTintColor = .white
         closeButton.symbolConfiguration = .init(pointSize: 18, weight: .bold)
-        closeButton.target = self
-        closeButton.action = #selector(closeTapped)
-        closeButton.isHidden = true
-        closeButton.autoresizingMask = [.maxXMargin, .minYMargin]
+        closeButton.target = self; closeButton.action = #selector(closeTapped)
+        closeButton.isHidden = true; closeButton.autoresizingMask = [.maxXMargin, .minYMargin]
         closeButton.frame = NSRect(x: 6, y: frame.height - 30, width: 24, height: 24)
         addSubview(closeButton)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
@@ -168,35 +130,21 @@ final class PinView: NSView {
     required init?(coder: NSCoder) { nil }
 
     @objc func closeTapped() { pin.closePin() }
-
     override var mouseDownCanMoveWindow: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
     override var wantsUpdateLayer: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func updateLayer() { layer?.borderWidth = hover ? 2 : 0 }
-
     override func mouseEntered(with event: NSEvent) { hover = true; closeButton.isHidden = false; needsDisplay = true }
     override func mouseExited(with event: NSEvent) { hover = false; closeButton.isHidden = true; needsDisplay = true }
-
-    override func mouseDown(with e: NSEvent) {
-        if e.clickCount == 2 { pin.setZoom(1) }
-        else { window?.performDrag(with: e) }
-    }
+    override func mouseDown(with e: NSEvent) { if e.clickCount == 2 { pin.setZoom(1) } else { window?.performDrag(with: e) } }
+    override func magnify(with e: NSEvent) { pin.zoomBy(1 + e.magnification) }
+    override func rightMouseDown(with e: NSEvent) { NSMenu.popUpContextMenu(pin.menu(), with: e, for: self) }
 
     override func scrollWheel(with e: NSEvent) {
         let d = e.scrollingDeltaY
         guard d != 0 else { return }
-        if e.modifierFlags.contains(.option) {
-            pin.alphaValue = min(1, max(0.1, pin.alphaValue + (d > 0 ? 0.05 : -0.05)))
-        } else {
-            pin.zoomBy(d > 0 ? 1.04 : 1 / 1.04)
-        }
-    }
-
-    override func magnify(with e: NSEvent) { pin.zoomBy(1 + e.magnification) }
-
-    override func rightMouseDown(with e: NSEvent) {
-        NSMenu.popUpContextMenu(pin.menu(), with: e, for: self)
+        if e.modifierFlags.contains(.option) { pin.alphaValue = min(1, max(0.1, pin.alphaValue + (d > 0 ? 0.05 : -0.05))) }
+        else { pin.zoomBy(d > 0 ? 1.04 : 1 / 1.04) }
     }
 }
 

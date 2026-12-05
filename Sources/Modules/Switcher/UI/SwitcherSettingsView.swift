@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import UniformTypeIdentifiers
 import XCastKit
@@ -23,7 +24,6 @@ struct EnumPicker<E: Labeled>: View {
 
 struct SwitcherSettingsView: View {
     let module: SwitcherModule
-
     var body: some View {
         SettingsTabs([
             SettingsPane("Controls") { ControlsTab() },
@@ -48,7 +48,7 @@ struct ControlsTab: View {
 
     var body: some View {
         Form {
-            Section {
+            Section("Shortcuts") {
                 HStack {
                     let compact = prefs.value.shortcuts.count > 3
                     Picker("", selection: $selected) {
@@ -57,41 +57,31 @@ struct ControlsTab: View {
                         }
                         Text("Gesture").tag(-1)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    Button { addShortcut() } label: { Image(systemName: "plus") }
+                    .pickerStyle(.segmented).labelsHidden()
+                    Button {
+                        var sc = ShortcutConfig()
+                        sc.holdModifiers = prefs.value.shortcuts.first?.holdModifiers ?? sc.holdModifiers
+                        sc.nextKey = .unset
+                        prefs.value.shortcuts.append(sc)
+                        selected = prefs.value.shortcuts.count - 1
+                    } label: { Image(systemName: "plus") }
                         .disabled(prefs.value.shortcuts.count >= SwitcherSettings.maxShortcuts)
                         .help("Up to 9 shortcuts")
-                    Button { removeShortcut() } label: { Image(systemName: "minus") }
+                    Button {
+                        guard prefs.value.shortcuts.indices.contains(selected), prefs.value.shortcuts.count > 1 else { return }
+                        prefs.value.shortcuts.remove(at: selected)
+                        selected = max(0, selected - 1)
+                    } label: { Image(systemName: "minus") }
                         .disabled(prefs.value.shortcuts.count <= 1 || selected < 0)
                 }
                 SwitcherCaption("Give different groups of windows their own shortcuts.")
-            } header: {
-                Text("Shortcuts")
             }
-            if selected == -1 {
-                GestureSection()
-            } else if prefs.value.shortcuts.indices.contains(selected) {
-                ShortcutSection(index: selected)
-            }
+            if selected == -1 { GestureSection() }
+            else if prefs.value.shortcuts.indices.contains(selected) { ShortcutSection(index: selected) }
             AdditionalControls()
         }
         .formStyle(.grouped)
         .onChange(of: prefs.value.shortcuts.count) { _, n in if selected >= n { selected = n - 1 } }
-    }
-
-    private func addShortcut() {
-        var sc = ShortcutConfig()
-        sc.holdModifiers = prefs.value.shortcuts.first?.holdModifiers ?? sc.holdModifiers
-        sc.nextKey = .unset
-        prefs.value.shortcuts.append(sc)
-        selected = prefs.value.shortcuts.count - 1
-    }
-
-    private func removeShortcut() {
-        guard prefs.value.shortcuts.indices.contains(selected), prefs.value.shortcuts.count > 1 else { return }
-        prefs.value.shortcuts.remove(at: selected)
-        selected = max(0, selected - 1)
     }
 }
 
@@ -104,26 +94,18 @@ struct ShortcutSection: View {
     }
 
     private var sc: Binding<ShortcutConfig> {
-        Binding(
-            get: { currentShortcut },
-            set: { updated in
-                guard prefs.value.shortcuts.indices.contains(index) else { return }
-                prefs.value.shortcuts[index] = updated
-            }
-        )
+        Binding(get: { currentShortcut }, set: { if prefs.value.shortcuts.indices.contains(index) { prefs.value.shortcuts[index] = $0 } })
     }
 
     var body: some View {
-        Section {
+        Section("Shortcut \(index + 1)") {
             Toggle("Enabled", isOn: sc.enabled)
             LabeledContent("Hold") { ModifierRecorder(modifiers: sc.holdModifiers).frame(width: 110, height: 24) }
             LabeledContent("And press") { KeyRecorder(combo: sc.nextKey).frame(width: 110, height: 24) }
             if let conflict = conflictMessage { Text(conflict).font(.caption).foregroundStyle(.red) }
-            if usesCommandTab {
+            if currentShortcut.holdFlags == .command && [UInt16(kVK_Tab), UInt16(kVK_ANSI_Grave)].contains(currentShortcut.nextKey.keyCode) {
                 SwitcherCaption("This shortcut replaces the macOS app switcher (⌘⇥) while Window Switcher is on. It comes back when you turn the module off or quit XCast.")
             }
-        } header: {
-            Text("Shortcut \(index + 1)")
         }
         Section("Windows to Show") {
             EnumPicker(title: "Show windows from applications", value: sc.appsToShow)
@@ -142,18 +124,13 @@ struct ShortcutSection: View {
         }
     }
 
-    private var usesCommandTab: Bool {
-        let s = currentShortcut
-        return s.holdFlags == .command && (s.nextKey.keyCode == KeyCode.tab || s.nextKey.keyCode == KeyCode.grave)
-    }
-
     private var conflictMessage: String? {
         let me = currentShortcut
         guard me.nextKey.isSet else { return "Set a key to enable this shortcut." }
         for (i, other) in prefs.value.shortcuts.enumerated() where i != index && other.enabled {
             if other.holdFlags == me.holdFlags && other.nextKey == me.nextKey { return "Shortcut already assigned to: Shortcut \(i + 1)" }
         }
-        if me.holdFlags == [.command, .option] && me.nextKey.keyCode == KeyCode.escape {
+        if me.holdFlags == [.command, .option] && me.nextKey.keyCode == UInt16(kVK_Escape) {
             return "macOS reserves ⌘⌥⎋ for Force Quit, so it can’t be used here."
         }
         return nil
@@ -162,16 +139,13 @@ struct ShortcutSection: View {
 
 struct GestureSection: View {
     @EnvironmentObject var prefs: SwitcherPreferences
-
     var body: some View {
         Section("Trackpad Gesture") {
             EnumPicker(title: "Trigger", value: $prefs.value.gesture)
             Toggle("Trackpad haptic feedback", isOn: $prefs.value.hapticFeedback)
             SwitcherCaption("The gesture uses Shortcut 1’s window filters. You may need to turn off conflicting system gestures.")
             Button("Open Trackpad Settings…") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension") {
-                    NSWorkspace.shared.open(url)
-                }
+                if let url = URL(string: "x-apple.systempreferences:com.apple.Trackpad-Settings.extension") { NSWorkspace.shared.open(url) }
             }
         }
     }
@@ -179,7 +153,6 @@ struct GestureSection: View {
 
 struct AdditionalControls: View {
     @EnvironmentObject var prefs: SwitcherPreferences
-
     var body: some View {
         Section {
             LabeledContent("Select previous window") { ModifierRecorder(modifiers: $prefs.value.previousModifiers).frame(width: 110, height: 24) }
@@ -191,15 +164,13 @@ struct AdditionalControls: View {
             recorder("Fullscreen/Defullscreen window", $prefs.value.fullscreenKey)
             recorder("Hide/Show app", $prefs.value.hideKey)
             recorder("Quit app", $prefs.value.quitKey)
-        } header: {
-            Text("While the Switcher Is Open")
-        } footer: {
+        } header: { Text("While the Switcher Is Open") } footer: {
             SwitcherCaption("Keys are pressed while holding the shortcut’s modifiers. Click a field, then press ⌫ to clear it.")
         }
         Section("Additional Controls") {
             Toggle("Select windows using arrow keys", isOn: $prefs.value.arrowKeysEnabled)
             Toggle("Select windows using vim keys (h j k l)", isOn: $prefs.value.vimKeysEnabled)
-            if prefs.value.vimKeysEnabled && [KeyCode.h, KeyCode.j, KeyCode.k, KeyCode.l].contains(prefs.value.hideKey.keyCode) && prefs.value.hideKey.flags.isEmpty {
+            if prefs.value.vimKeysEnabled && [kVK_ANSI_H, kVK_ANSI_J, kVK_ANSI_K, kVK_ANSI_L].contains(Int(prefs.value.hideKey.keyCode)) && prefs.value.hideKey.flags.isEmpty {
                 Text("Vim keys already assigned to other actions: Hide/Show app (vim keys take priority)").font(.caption).foregroundStyle(.orange)
             }
             Toggle("Select windows on mouse hover", isOn: $prefs.value.mouseHoverEnabled)

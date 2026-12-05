@@ -33,16 +33,11 @@ public struct FrecencyStore: Codable, Equatable, Sendable {
     }
 
     public func topIDs(limit: Int, now: Date = Date()) -> [String] {
-        var scored: [(id: String, score: Double)] = []
-        for id in entries.keys {
-            let value = score(for: id, now: now)
-            if value > 0 { scored.append((id: id, score: value)) }
-        }
-        scored.sort { lhs, rhs in
-            if lhs.score == rhs.score { return lhs.id < rhs.id }
-            return lhs.score > rhs.score
-        }
-        return scored.prefix(limit).map { $0.id }
+        entries.keys
+            .compactMap { id -> (String, Double)? in let s = score(for: id, now: now); return s > 0 ? (id, s) : nil }
+            .sorted { $0.1 == $1.1 ? $0.0 < $1.0 : $0.1 > $1.1 }
+            .prefix(limit)
+            .map(\.0)
     }
 
     private mutating func prune(maxEntries: Int = 500) {

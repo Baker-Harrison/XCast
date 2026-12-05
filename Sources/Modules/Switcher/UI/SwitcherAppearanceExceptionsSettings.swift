@@ -3,6 +3,24 @@ import SwiftUI
 import UniformTypeIdentifiers
 import XCastKit
 
+struct SliderRow: View {
+    let title: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let suffix: String
+    var labelWidth: CGFloat = 44
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                Slider(value: $value, in: range, step: step)
+                Text("\(Int(value))\(suffix)").monospacedDigit().frame(width: labelWidth, alignment: .trailing)
+            }
+        }
+    }
+}
+
 struct AppearanceTab: View {
     let context: ModuleContext
     @EnvironmentObject var prefs: SwitcherPreferences
@@ -29,11 +47,9 @@ struct AppearanceTab: View {
                 .frame(maxWidth: .infinity)
                 if !srGranted && prefs.value.style == .thumbnails {
                     HStack {
-                        Text("Without Screen Recording access, the switcher shows app icons instead of thumbnails.")
-                            .font(.caption).foregroundStyle(.orange)
+                        Text("Without Screen Recording access, the switcher shows app icons instead of thumbnails.").font(.caption).foregroundStyle(.orange)
                         Spacer()
-                        Button("Open Permissions…") { context.host.openPermissions() }
-                            .controlSize(.small)
+                        Button("Open Permissions…") { context.host.openPermissions() }.controlSize(.small)
                     }
                 }
             }
@@ -43,17 +59,12 @@ struct AppearanceTab: View {
                 EnumPicker(title: "Show titles", value: $prefs.value.titleContent)
                 EnumPicker(title: "Title truncation", value: $prefs.value.titleTruncation, style: .segmented)
                 EnumPicker(title: "Show on", value: $prefs.value.showOnScreen)
-                LabeledContent("Max width on screen") {
-                    HStack { Slider(value: $prefs.value.maxWidthPercent, in: 20...100, step: 5); Text("\(Int(prefs.value.maxWidthPercent))%").monospacedDigit().frame(width: 44, alignment: .trailing) }
-                }
-                LabeledContent("Max height on screen") {
-                    HStack { Slider(value: $prefs.value.maxHeightPercent, in: 20...100, step: 5); Text("\(Int(prefs.value.maxHeightPercent))%").monospacedDigit().frame(width: 44, alignment: .trailing) }
-                }
+                SliderRow(title: "Max width on screen", value: $prefs.value.maxWidthPercent, range: 20...100, step: 5, suffix: "%")
+                SliderRow(title: "Max height on screen", value: $prefs.value.maxHeightPercent, range: 20...100, step: 5, suffix: "%")
                 if prefs.value.style == .appIcons {
                     Toggle("Show titles under app icons (otherwise only for the selected one)", isOn: $prefs.value.appIconsShowTitles)
                 }
-                Toggle("Hide status icons", isOn: $prefs.value.hideStatusIcons)
-                    .help("Status icons show whether a window is minimized, hidden or fullscreen.")
+                Toggle("Hide status icons", isOn: $prefs.value.hideStatusIcons).help("Status icons show whether a window is minimized, hidden or fullscreen.")
                 Toggle("Hide Space number labels", isOn: $prefs.value.hideSpaceLabels)
                 Toggle("Hide colored circles on mouse hover", isOn: $prefs.value.hideColoredCircles)
                 Toggle("Hide app badges", isOn: $prefs.value.hideAppBadges)
@@ -63,12 +74,7 @@ struct AppearanceTab: View {
                 Toggle("Preview selected window", isOn: $prefs.value.previewSelectedWindow)
                 Toggle("Fade in animation of preview", isOn: $prefs.value.previewFadeIn).disabled(!prefs.value.previewSelectedWindow)
                 Toggle("Fade out animation of switcher", isOn: $prefs.value.fadeOutAnimation)
-                LabeledContent("Apparition delay of switcher") {
-                    HStack {
-                        Slider(value: $prefs.value.apparitionDelayMs, in: 0...1000, step: 50)
-                        Text("\(Int(prefs.value.apparitionDelayMs)) ms").monospacedDigit().frame(width: 64, alignment: .trailing)
-                    }
-                }
+                SliderRow(title: "Apparition delay of switcher", value: $prefs.value.apparitionDelayMs, range: 0...1000, step: 50, suffix: " ms", labelWidth: 64)
             }
         }
         .formStyle(.grouped)
@@ -85,14 +91,10 @@ struct ExceptionsTab: View {
             Text("Hide some apps from the switcher, or let them keep the shortcuts (useful for VMs and remote desktops). Bundle IDs ending in * match as prefixes.")
                 .font(.callout).foregroundStyle(.secondary)
             Table($prefs.value.exceptions, selection: $selection) {
-                TableColumn("Bundle ID") { $rule in TextField("e.g. com.example.app", text: $rule.bundleId) }
-                    .width(min: 130, ideal: 185)
-                TableColumn("Window title contains") { $rule in TextField("e.g. Debug", text: $rule.titleContains) }
-                    .width(min: 95, ideal: 120)
-                TableColumn("Hide") { $rule in EnumPicker(title: "", value: $rule.hide).labelsHidden() }
-                    .width(min: 105, ideal: 125)
-                TableColumn("Ignore shortcuts") { $rule in EnumPicker(title: "", value: $rule.ignoreShortcuts).labelsHidden() }
-                    .width(min: 105, ideal: 125)
+                TableColumn("Bundle ID") { $rule in TextField("e.g. com.example.app", text: $rule.bundleId) }.width(min: 130, ideal: 185)
+                TableColumn("Window title contains") { $rule in TextField("e.g. Debug", text: $rule.titleContains) }.width(min: 95, ideal: 120)
+                TableColumn("Hide") { $rule in EnumPicker(title: "", value: $rule.hide).labelsHidden() }.width(min: 105, ideal: 125)
+                TableColumn("Ignore shortcuts") { $rule in EnumPicker(title: "", value: $rule.ignoreShortcuts).labelsHidden() }.width(min: 105, ideal: 125)
             }
             .frame(minHeight: 240)
             HStack {
@@ -105,16 +107,15 @@ struct ExceptionsTab: View {
                 Button("Add an App from Disk…") { addFromDisk() }
                 Button("Add a Pattern") { add("") }
                 Spacer()
-                Button("Remove") { removeSelected() }.disabled(selection == nil)
+                Button("Remove") {
+                    guard let id = selection else { return }
+                    selection = nil
+                    prefs.value.exceptions.removeAll { $0.id == id }
+                }
+                .disabled(selection == nil)
             }
         }
         .padding(20)
-    }
-
-    private func removeSelected() {
-        guard let id = selection else { return }
-        selection = nil
-        prefs.value.exceptions.removeAll { $0.id == id }
     }
 
     private var runningApps: [NSRunningApplication] {
@@ -143,17 +144,13 @@ struct GeneralTab: View {
 
     var body: some View {
         Form {
-            Section("Menu Bar") {
-                SwitcherCaption("Window Switcher is in XCast’s menu bar menu and in the launcher (“Switch to Window”).")
-            }
+            Section("Menu Bar") { SwitcherCaption("Window Switcher is in XCast’s menu bar menu and in the launcher (“Switch to Window”).") }
             Section("Thumbnails") {
                 Toggle("Capture windows in the background", isOn: $prefs.value.captureInBackground)
                 SwitcherCaption("When off, avoids the purple screen-recording indicator and flicker in DRM video. Thumbnails will be less up to date.")
             }
             Section("Permissions") {
-                LabeledContent("Accessibility and Screen Recording") {
-                    Button("Open Permissions…") { context.host.openPermissions() }
-                }
+                LabeledContent("Accessibility and Screen Recording") { Button("Open Permissions…") { context.host.openPermissions() } }
             }
             Section("Settings") {
                 HStack {
@@ -168,24 +165,19 @@ struct GeneralTab: View {
     }
 
     private func exportSettings() {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Window Switcher Settings.json"
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let p = NSSavePanel(); p.nameFieldStringValue = "Window Switcher Settings.json"; p.allowedContentTypes = [.json]
+        guard p.runModal() == .OK, let url = p.url else { return }
         do { try prefs.export(to: url) } catch { NSAlert(error: error).runModal() }
     }
 
     private func importSettings() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let p = NSOpenPanel(); p.allowedContentTypes = [.json]
+        guard p.runModal() == .OK, let url = p.url else { return }
         do {
             try prefs.importValue(from: url)
             context.host.showHUD("Settings imported", symbol: "square.and.arrow.down")
         } catch {
-            let a = NSAlert(error: error)
-            a.messageText = "Couldn’t import settings"
-            a.runModal()
+            let a = NSAlert(error: error); a.messageText = "Couldn’t import settings"; a.runModal()
         }
     }
 
@@ -193,9 +185,7 @@ struct GeneralTab: View {
         let a = NSAlert()
         a.messageText = "Reset Window Switcher settings?"
         a.informativeText = "Shortcuts, appearance and exceptions go back to their defaults. You can’t undo this."
-        a.addButton(withTitle: "Reset Settings")
-        a.addButton(withTitle: "Cancel")
-        guard a.runModal() == .alertFirstButtonReturn else { return }
-        prefs.reset()
+        a.addButton(withTitle: "Reset Settings"); a.addButton(withTitle: "Cancel")
+        if a.runModal() == .alertFirstButtonReturn { prefs.reset() }
     }
 }

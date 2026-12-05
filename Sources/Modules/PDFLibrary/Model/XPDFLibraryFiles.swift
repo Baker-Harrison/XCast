@@ -41,20 +41,16 @@ struct StudySet: Identifiable, Equatable {
 }
 
 struct XPDFLibrarySnapshot {
-    var library = XPDFLibraryFile()
-    var session = XPDFSessionFile()
+    let recents: [RecentPDF]
+    let studySets: [StudySet]
 
-    var recents: [RecentPDF] {
+    init(library: XPDFLibraryFile = XPDFLibraryFile(), session: XPDFSessionFile = XPDFSessionFile()) {
         let byID = Dictionary(library.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return library.recents.compactMap { byID[$0] }.map {
+        recents = library.recents.compactMap { byID[$0] }.map {
             RecentPDF(id: $0.id, path: $0.path, page: $0.viewState?.pageIndex, lastOpened: $0.lastOpened)
         }
-    }
-
-    var studySets: [StudySet] {
-        let paths = Dictionary(library.entries.map { ($0.id, $0.path) }, uniquingKeysWith: { first, _ in first })
-        return session.studySets.map { set in
-            StudySet(id: set.id, name: set.name, paths: set.workspace.files.compactMap { paths[$0] })
+        studySets = session.studySets.map { set in
+            StudySet(id: set.id, name: set.name, paths: set.workspace.files.compactMap { byID[$0]?.path })
         }
     }
 

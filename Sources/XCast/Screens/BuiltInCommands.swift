@@ -8,192 +8,129 @@ enum BuiltInCommands {
         xcastCommands(environment) + systemCommands() + utilityCommands()
     }
 
-    private static func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String, color: Color,
-                                keywords: [String] = [], actions: [ItemAction]) -> ResultItem {
+    static func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String, color: Color,
+                        accessory: String? = nil, keywords: [String] = [], actions: [ItemAction]) -> ResultItem {
         ResultItem(id: "cmd:\(id)", title: title, subtitle: subtitle, icon: .symbol(symbol, color),
-                   accessory: nil, keywords: keywords, actions: actions)
+                   accessory: accessory, keywords: keywords, actions: actions)
+    }
+
+    static func quickActions(environment env: AppEnvironment) -> [ResultItem] {
+        [
+            command("search-files", "Search Files", subtitle: "Find documents across your Mac", symbol: "doc.text.magnifyingglass", color: .blue,
+                    keywords: ["files", "find", "spotlight", "documents"],
+                    actions: [ItemAction("Search Files", symbol: "arrow.right") { $0.push(FileSearchScreen(environment: env)) }]),
+            command("search-snippets", "Snippets", subtitle: "Expand and manage text snippets", symbol: "text.quote", color: .purple,
+                    keywords: ["snippets", "text", "expand", "template"],
+                    actions: [ItemAction("Open Snippets", symbol: "arrow.right") { $0.push(SnippetsScreen(environment: env)) }]),
+            command("search-quicklinks", "Quick Links", subtitle: "Open saved web searches and links", symbol: "link", color: .teal,
+                    keywords: ["quick links", "bookmarks", "web"],
+                    actions: [ItemAction("Open Quick Links", symbol: "arrow.right") { $0.push(QuickLinksScreen(environment: env)) }]),
+            command("search-emoji", "Emoji & Symbols", subtitle: "Browse and paste emoji", symbol: "face.smiling.inverse", color: .yellow,
+                    keywords: ["emoji", "smiley", "symbol"],
+                    actions: [ItemAction("Open Emoji", symbol: "arrow.right") { $0.push(EmojiScreen()) }]),
+        ]
     }
 
     private static func xcastCommands(_ env: AppEnvironment) -> [ResultItem] {
         [
-            command("clipboard-history", "Clipboard History", symbol: "doc.on.clipboard.fill",
-                    color: .orange, keywords: ["clipboard", "paste", "copy", "history"],
-                    actions: [ItemAction("Open Clipboard History", symbol: "arrow.right") { vm in
-                        vm.push(ClipboardScreen(environment: env))
-                    }]),
-            command("search-snippets", "Search Snippets", symbol: "text.quote",
-                    color: .purple, keywords: ["snippets", "text", "expand", "template"],
-                    actions: [ItemAction("Search Snippets", symbol: "arrow.right") { vm in
-                        vm.push(SnippetsScreen(environment: env))
-                    }]),
-            command("create-snippet", "Create Snippet", symbol: "plus.square.on.square",
-                    color: .purple, keywords: ["snippets", "new snippet", "add"],
-                    actions: [ItemAction("Create Snippet", symbol: "plus") { vm in
-                        let created = env.snippets.add()
-                        vm.openSettings(.snippets, selecting: created.id)
-                    }]),
-            command("search-emoji", "Search Emoji & Symbols", symbol: "face.smiling.inverse",
-                    color: .yellow, keywords: ["emoji", "smiley", "symbol"],
-                    actions: [ItemAction("Search Emoji", symbol: "arrow.right") { vm in
-                        vm.push(EmojiScreen())
-                    }]),
-            command("search-files", "Search Files", symbol: "doc.text.magnifyingglass",
-                    color: .blue, keywords: ["files", "find", "spotlight", "documents"],
-                    actions: [ItemAction("Search Files", symbol: "arrow.right") { vm in
-                        vm.push(FileSearchScreen(environment: env))
-                    }]),
-            command("search-quicklinks", "Search Quick Links", symbol: "link",
-                    color: .teal, keywords: ["quick links", "bookmarks", "web"],
-                    actions: [ItemAction("Search Quick Links", symbol: "arrow.right") { vm in
-                        vm.push(QuickLinksScreen(environment: env))
-                    }]),
-            command("create-quicklink", "Create Quick Link", symbol: "link.badge.plus",
-                    color: .teal, keywords: ["quick links", "new quicklink", "bookmark"],
-                    actions: [ItemAction("Create Quick Link", symbol: "plus") { vm in
-                        let created = env.quickLinks.add()
-                        vm.openSettings(.quickLinks, selecting: created.id)
-                    }]),
-            command("reload-scripts", "Reload Script Commands", symbol: "arrow.clockwise",
-                    color: .gray, keywords: ["scripts", "refresh"],
-                    actions: [ItemAction("Reload", symbol: "arrow.clockwise") { vm in
-                        env.scripts.reload()
-                        vm.closeWithHUD("Reloaded Script Commands")
-                    }]),
-            command("open-scripts-folder", "Open Script Commands Folder", symbol: "folder.fill",
-                    color: .gray, keywords: ["scripts"], actions: [ItemAction("Open Folder", symbol: "folder") { vm in
-                        env.scripts.prepareDirectory()
-                        vm.open(env.scripts.directory)
-                    }]),
-            command("settings", "XCast Settings", symbol: "gearshape.fill", color: .gray,
-                    keywords: ["xcast", "preferences", "config", "hotkey"],
-                    actions: [ItemAction("Open Settings", symbol: "gearshape") { vm in vm.openSettings() }]),
+            command("clipboard-history", "Clipboard History", symbol: "doc.on.clipboard.fill", color: .orange,
+                    keywords: ["clipboard", "paste", "copy", "history"],
+                    actions: [ItemAction("Open Clipboard History", symbol: "arrow.right") { $0.push(ClipboardScreen(environment: env)) }]),
+            command("create-snippet", "Create Snippet", symbol: "plus.square.on.square", color: .purple,
+                    keywords: ["snippets", "new snippet", "add"],
+                    actions: [ItemAction("Create Snippet", symbol: "plus") { $0.openSettings(.snippets, selecting: env.snippets.add().id) }]),
+            command("create-quicklink", "Create Quick Link", symbol: "link.badge.plus", color: .teal,
+                    keywords: ["quick links", "new quicklink", "bookmark"],
+                    actions: [ItemAction("Create Quick Link", symbol: "plus") { $0.openSettings(.quickLinks, selecting: env.quickLinks.add().id) }]),
+            command("reload-scripts", "Reload Script Commands", symbol: "arrow.clockwise", color: .gray, keywords: ["scripts", "refresh"],
+                    actions: [ItemAction("Reload", symbol: "arrow.clockwise") { env.scripts.reload(); $0.closeWithHUD("Reloaded Script Commands") }]),
+            command("open-scripts-folder", "Open Script Commands Folder", symbol: "folder.fill", color: .gray, keywords: ["scripts"],
+                    actions: [ItemAction("Open Folder", symbol: "folder") { env.scripts.prepareDirectory(); $0.open(env.scripts.directory) }]),
+            command("settings", "XCast Settings", subtitle: "Preferences, modules and hotkeys", symbol: "gearshape.fill", color: .gray,
+                    accessory: "⌘,", keywords: ["xcast", "preferences", "config", "hotkey"],
+                    actions: [ItemAction("Open Settings", symbol: "gearshape") { $0.openSettings() }]),
             command("quit", "Quit XCast", symbol: "power", color: .red, keywords: ["xcast"],
                     actions: [ItemAction("Quit XCast", symbol: "power") { _ in NSApp.terminate(nil) }])
-        ]
+        ] + quickActions(environment: env)
     }
 
     private static func script(_ title: String, _ source: String, hud: String? = nil) -> (LauncherViewModel) -> Void {
         { vm in
             vm.close()
             ProcessRunner.appleScript(source) { output in
-                if !output.succeeded {
-                    HUD.show("\(title) failed", symbol: "exclamationmark.triangle.fill")
-                } else if let hud {
-                    HUD.show(hud)
-                }
+                if !output.succeeded { HUD.show("\(title) failed", symbol: "exclamationmark.triangle.fill") }
+                else if let hud { HUD.show(hud) }
             }
         }
     }
 
     private static func confirmed(_ title: String, message: String, symbol: String, color: Color,
                                   action: @escaping (LauncherViewModel) -> Void) -> (LauncherViewModel) -> Void {
-        { vm in
-            vm.push(ConfirmScreen(title: title, message: message, confirmTitle: title,
-                                  icon: .symbol(symbol, color), onConfirm: action))
-        }
+        { $0.push(ConfirmScreen(title: title, message: message, confirmTitle: title, icon: .symbol(symbol, color), onConfirm: action)) }
     }
 
     private static func systemCommands() -> [ResultItem] {
-        func system(_ id: String, _ title: String, symbol: String, color: Color = .gray, keywords: [String] = [],
-                    handler: @escaping (LauncherViewModel) -> Void) -> ResultItem {
-            command(id, title, symbol: symbol, color: color, keywords: ["system"] + keywords,
-                    actions: [ItemAction(title, symbol: symbol, handler: handler)])
+        func sys(_ id: String, _ title: String, _ symbol: String, _ color: Color = .gray, _ kw: [String] = [],
+                 _ handler: @escaping (LauncherViewModel) -> Void) -> ResultItem {
+            command(id, title, symbol: symbol, color: color, keywords: ["system"] + kw, actions: [ItemAction(title, symbol: symbol, handler: handler)])
         }
-        return [
-            system("lock-screen", "Lock Screen", symbol: "lock.fill", color: .indigo, keywords: ["lock"],
-                   handler: script("Lock Screen",
-                                   "tell application \"System Events\" to keystroke \"q\" using {command down, control down}")),
-            system("sleep", "Sleep", symbol: "moon.fill", color: .indigo,
-                   handler: script("Sleep", "tell application \"System Events\" to sleep")),
-            system("sleep-displays", "Sleep Displays", symbol: "display", color: .indigo, keywords: ["screen off"],
-                   handler: { vm in
-                       vm.close()
-                       ProcessRunner.run(["/usr/bin/pmset", "displaysleepnow"]) { _ in }
-                   }),
-            system("restart", "Restart", symbol: "arrow.clockwise.circle.fill", color: .orange, keywords: ["reboot"],
-                   handler: confirmed("Restart", message: "Restart your Mac?", symbol: "arrow.clockwise.circle.fill", color: .orange,
-                                      action: script("Restart", "tell application \"System Events\" to restart"))),
-            system("shut-down", "Shut Down", symbol: "power.circle.fill", color: .red, keywords: ["power off", "shutdown"],
-                   handler: confirmed("Shut Down", message: "Shut down your Mac?", symbol: "power.circle.fill", color: .red,
-                                      action: script("Shut Down", "tell application \"System Events\" to shut down"))),
-            system("log-out", "Log Out", symbol: "rectangle.portrait.and.arrow.right.fill", color: .red, keywords: ["sign out"],
-                   handler: confirmed("Log Out", message: "Log out of your account?", symbol: "rectangle.portrait.and.arrow.right.fill",
-                                      color: .red, action: script("Log Out", "tell application \"System Events\" to log out"))),
-            system("empty-trash", "Empty Trash", symbol: "trash.fill", color: .red, keywords: ["bin", "delete"],
-                   handler: confirmed("Empty Trash", message: "Permanently erase the items in the Trash?", symbol: "trash.fill",
-                                      color: .red, action: script("Empty Trash", "tell application \"Finder\" to empty trash",
-                                                                  hud: "Emptied Trash"))),
-            system("toggle-appearance", "Toggle System Appearance", symbol: "circle.lefthalf.filled", color: .black,
-                   keywords: ["dark mode", "light mode", "theme"],
-                   handler: script("Toggle Appearance",
-                                   "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode")),
-            system("toggle-mute", "Toggle Mute", symbol: "speaker.slash.fill", color: .pink, keywords: ["sound", "audio", "volume"],
-                   handler: script("Toggle Mute", "set volume output muted not (output muted of (get volume settings))",
-                                   hud: "Toggled Mute")),
-            system("volume-up", "Volume Up", symbol: "speaker.wave.3.fill", color: .pink, keywords: ["louder", "sound"],
-                   handler: script("Volume Up",
-                                   "set volume output volume ((output volume of (get volume settings)) + 10)", hud: "Volume Up")),
-            system("volume-down", "Volume Down", symbol: "speaker.wave.1.fill", color: .pink, keywords: ["quieter", "sound"],
-                   handler: script("Volume Down",
-                                   "set volume output volume ((output volume of (get volume settings)) - 10)", hud: "Volume Down")),
-            system("eject-all", "Eject All Disks", symbol: "eject.fill", color: .gray, keywords: ["unmount", "drives"],
-                   handler: script("Eject", "tell application \"Finder\" to eject (every disk whose ejectable is true)",
-                                   hud: "Ejected All Disks")),
-            system("screen-saver", "Start Screen Saver", symbol: "sparkles.tv.fill", color: .teal,
-                   handler: { vm in
-                       vm.close()
-                       ProcessRunner.run(["/usr/bin/open", "-a", "ScreenSaverEngine"]) { _ in }
-                   }),
-            system("hide-all", "Hide All Apps", symbol: "eye.slash.fill", color: .gray, keywords: ["show desktop", "clean"],
-                   handler: { vm in
-                       vm.close()
-                       for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular
-                           && app.bundleIdentifier != "com.apple.finder" {
-                           app.hide()
-                       }
-                   }),
-            system("quit-all", "Quit All Apps", symbol: "xmark.octagon.fill", color: .red, keywords: ["close all"],
-                   handler: confirmed("Quit All Apps", message: "Quit every open app?", symbol: "xmark.octagon.fill", color: .red,
-                                      action: { vm in
-                                          vm.close()
-                                          for app in NSWorkspace.shared.runningApplications
-                                          where app.activationPolicy == .regular
-                                              && app != NSRunningApplication.current
-                                              && app.bundleIdentifier != "com.apple.finder" {
-                                              app.terminate()
-                                          }
-                                          HUD.show("Quit All Apps")
-                                      }))
+        let appleScripts: [(String, String, String, Color, [String], String, String?, String?)] = [
+            ("lock-screen", "Lock Screen", "lock.fill", .indigo, ["lock"], "tell application \"System Events\" to keystroke \"q\" using {command down, control down}", nil, nil),
+            ("sleep", "Sleep", "moon.fill", .indigo, [], "tell application \"System Events\" to sleep", nil, nil),
+            ("restart", "Restart", "arrow.clockwise.circle.fill", .orange, ["reboot"], "tell application \"System Events\" to restart", nil, "Restart your Mac?"),
+            ("shut-down", "Shut Down", "power.circle.fill", .red, ["power off", "shutdown"], "tell application \"System Events\" to shut down", nil, "Shut down your Mac?"),
+            ("log-out", "Log Out", "rectangle.portrait.and.arrow.right.fill", .red, ["sign out"], "tell application \"System Events\" to log out", nil, "Log out of your account?"),
+            ("empty-trash", "Empty Trash", "trash.fill", .red, ["bin", "delete"], "tell application \"Finder\" to empty trash", "Emptied Trash", "Permanently erase the items in the Trash?"),
+            ("toggle-appearance", "Toggle System Appearance", "circle.lefthalf.filled", .black, ["dark mode", "light mode", "theme"], "tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode", nil, nil),
+            ("toggle-mute", "Toggle Mute", "speaker.slash.fill", .pink, ["sound", "audio", "volume"], "set volume output muted not (output muted of (get volume settings))", "Toggled Mute", nil),
+            ("volume-up", "Volume Up", "speaker.wave.3.fill", .pink, ["louder", "sound"], "set volume output volume ((output volume of (get volume settings)) + 10)", "Volume Up", nil),
+            ("volume-down", "Volume Down", "speaker.wave.1.fill", .pink, ["quieter", "sound"], "set volume output volume ((output volume of (get volume settings)) - 10)", "Volume Down", nil),
+            ("eject-all", "Eject All Disks", "eject.fill", .gray, ["unmount", "drives"], "tell application \"Finder\" to eject (every disk whose ejectable is true)", "Ejected All Disks", nil),
         ]
+        var items = appleScripts.map { id, title, symbol, color, kw, src, hud, msg in
+            let run = script(title, src, hud: hud)
+            return sys(id, title, symbol, color, kw, msg.map { confirmed(title, message: $0, symbol: symbol, color: color, action: run) } ?? run)
+        }
+        items += [
+            sys("sleep-displays", "Sleep Displays", "display", .indigo, ["screen off"]) {
+                $0.close(); ProcessRunner.run(["/usr/bin/pmset", "displaysleepnow"]) { _ in }
+            },
+            sys("screen-saver", "Start Screen Saver", "sparkles.tv.fill", .teal) {
+                $0.close(); ProcessRunner.run(["/usr/bin/open", "-a", "ScreenSaverEngine"]) { _ in }
+            },
+            sys("hide-all", "Hide All Apps", "eye.slash.fill", .gray, ["show desktop", "clean"]) { vm in
+                vm.close()
+                NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != "com.apple.finder" }.forEach { $0.hide() }
+            },
+            sys("quit-all", "Quit All Apps", "xmark.octagon.fill", .red, ["close all"],
+                confirmed("Quit All Apps", message: "Quit every open app?", symbol: "xmark.octagon.fill", color: .red) { vm in
+                    vm.close()
+                    NSWorkspace.shared.runningApplications.filter {
+                        $0.activationPolicy == .regular && $0 != NSRunningApplication.current && $0.bundleIdentifier != "com.apple.finder"
+                    }.forEach { $0.terminate() }
+                    HUD.show("Quit All Apps")
+                })
+        ]
+        return items
     }
 
     private static func utilityCommands() -> [ResultItem] {
         [
-            command("generate-uuid", "Generate UUID", symbol: "number.square.fill", color: .green,
-                    keywords: ["utilities", "guid", "random id"],
+            command("generate-uuid", "Generate UUID", symbol: "number.square.fill", color: .green, keywords: ["utilities", "guid", "random id"],
                     actions: [
-                        ItemAction("Copy UUID", symbol: "doc.on.doc") { vm in
-                            vm.copy(UUID().uuidString, message: "Copied UUID")
-                        },
-                        ItemAction("Paste UUID", symbol: "doc.on.clipboard") { vm in vm.paste(UUID().uuidString) }
+                        ItemAction("Copy UUID", symbol: "doc.on.doc") { $0.copy(UUID().uuidString, message: "Copied UUID") },
+                        ItemAction("Paste UUID", symbol: "doc.on.clipboard") { $0.paste(UUID().uuidString) }
                     ]),
-            command("copy-date", "Copy Current Date", symbol: "calendar", color: .green,
-                    keywords: ["utilities", "today", "timestamp", "time"],
+            command("copy-date", "Copy Current Date", symbol: "calendar", color: .green, keywords: ["utilities", "today", "timestamp", "time"],
                     actions: [
-                        ItemAction("Copy ISO 8601 Timestamp", symbol: "doc.on.doc") { vm in
-                            vm.copy(ISO8601DateFormatter().string(from: Date()), message: "Copied Timestamp")
-                        },
-                        ItemAction("Copy Unix Timestamp", symbol: "number") { vm in
-                            vm.copy(String(Int(Date().timeIntervalSince1970)), message: "Copied Unix Timestamp")
-                        }
+                        ItemAction("Copy ISO 8601 Timestamp", symbol: "doc.on.doc") { $0.copy(ISO8601DateFormatter().string(from: Date()), message: "Copied Timestamp") },
+                        ItemAction("Copy Unix Timestamp", symbol: "number") { $0.copy(String(Int(Date().timeIntervalSince1970)), message: "Copied Unix Timestamp") }
                     ]),
-            command("clear-clipboard", "Clear Clipboard History", symbol: "clear.fill", color: .orange,
-                    keywords: ["clipboard", "delete history"],
+            command("clear-clipboard", "Clear Clipboard History", symbol: "clear.fill", color: .orange, keywords: ["clipboard", "delete history"],
                     actions: [ItemAction("Clear History", symbol: "trash", isDestructive: true,
-                                         handler: confirmed("Clear History", message: "Delete all unpinned clipboard entries?",
-                                                            symbol: "trash.fill", color: .red) { vm in
-                                             vm.environment.clipboard.clear()
-                                             vm.closeWithHUD("Cleared Clipboard History")
+                                         handler: confirmed("Clear History", message: "Delete all unpinned clipboard entries?", symbol: "trash.fill", color: .red) {
+                                             $0.environment.clipboard.clear()
+                                             $0.closeWithHUD("Cleared Clipboard History")
                                          })])
         ]
     }

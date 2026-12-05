@@ -1,7 +1,4 @@
 import AppKit
-import SwiftUI
-import Combine
-import XCastKit
 
 extension CanvasView {
     func beginText(at p: CGPoint, editing index: Int?) {
@@ -71,9 +68,12 @@ extension CanvasView {
         case 36, 76:
             if model.tool == .crop { applyCrop() }
         case 123, 124, 125, 126:
-            guard let i = selectedIndex else { return }
+            guard let i = selectedIndex, state.annotations.indices.contains(i) else { return }
+            let now = CFAbsoluteTimeGetCurrent()
+            if lastNudgeIndex != i || now - lastNudgeTime > 0.6 { pushUndo() }
+            lastNudgeIndex = i
+            lastNudgeTime = now
             let step: CGFloat = e.modifierFlags.contains(.shift) ? 10 : 1
-            pushUndo()
             switch e.keyCode {
             case 123: state.annotations[i].offset(-step, 0)
             case 124: state.annotations[i].offset(step, 0)
@@ -83,7 +83,7 @@ extension CanvasView {
             notifyChange(immediate: false)
         default:
             if e.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-            let t = Tool.allCases.first(where: { $0.shortcut == chars }) {
+               let t = Tool.allCases.first(where: { $0.shortcut == chars }) {
                 model.tool = t
             } else {
                 super.keyDown(with: e)

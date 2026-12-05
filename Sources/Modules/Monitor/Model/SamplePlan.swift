@@ -18,7 +18,6 @@ struct SamplePlan: Equatable, Sendable {
 }
 
 struct SampleContext: Equatable, Sendable {
-    var sampleEverything: Bool
     var labelVisible: Bool
     var metrics: [MenuMetric]
     var alerts: AlertsConfig
@@ -28,10 +27,9 @@ struct SampleContext: Equatable, Sendable {
     var slowDue: Bool
     var hasBattery: Bool
 
-    init(sampleEverything: Bool = false, labelVisible: Bool = true, metrics: [MenuMetric] = [],
-         alerts: AlertsConfig = AlertsConfig(), dropdownOpen: Bool = false, enabled: Set<ModuleKind> = [],
-         expanded: Set<ModuleKind> = [], slowDue: Bool = false, hasBattery: Bool = false) {
-        self.sampleEverything = sampleEverything
+    init(labelVisible: Bool = true, metrics: [MenuMetric] = [], alerts: AlertsConfig = AlertsConfig(),
+         dropdownOpen: Bool = false, enabled: Set<ModuleKind> = [], expanded: Set<ModuleKind> = [],
+         slowDue: Bool = false, hasBattery: Bool = false) {
         self.labelVisible = labelVisible
         self.metrics = metrics
         self.alerts = alerts
@@ -44,10 +42,6 @@ struct SampleContext: Equatable, Sendable {
 }
 
 func makeSamplePlan(_ c: SampleContext) -> SamplePlan {
-    if c.sampleEverything {
-        return SamplePlan(cpu: true, memory: true, gpu: true, disk: true, volumes: true, network: true, wifi: true,
-                          sensors: .full, battery: c.hasBattery ? .full : nil, processes: true)
-    }
     let metrics = c.labelVisible ? Set(c.metrics) : []
     let a = c.alerts
     func showing(_ kind: ModuleKind) -> Bool { c.dropdownOpen && c.enabled.contains(kind) }

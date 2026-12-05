@@ -9,47 +9,29 @@ public enum WindowPosition: String, CaseIterable, Codable {
     case firstThird, centerThird, lastThird, firstTwoThirds, lastTwoThirds
     case maximize, almostMaximize, maximizeHeight, center, reasonableSize
 
-    public var title: String {
-        switch self {
-        case .leftHalf: return "Left Half"
-        case .rightHalf: return "Right Half"
-        case .topHalf: return "Top Half"
-        case .bottomHalf: return "Bottom Half"
-        case .topLeftQuarter: return "Top Left Quarter"
-        case .topRightQuarter: return "Top Right Quarter"
-        case .bottomLeftQuarter: return "Bottom Left Quarter"
-        case .bottomRightQuarter: return "Bottom Right Quarter"
-        case .firstThird: return "First Third"
-        case .centerThird: return "Center Third"
-        case .lastThird: return "Last Third"
-        case .firstTwoThirds: return "First Two Thirds"
-        case .lastTwoThirds: return "Last Two Thirds"
-        case .maximize: return "Maximize"
-        case .almostMaximize: return "Almost Maximize"
-        case .maximizeHeight: return "Maximize Height"
-        case .center: return "Center"
-        case .reasonableSize: return "Reasonable Size"
-        }
-    }
+    public var title: String { info.title }
+    public var symbolName: String { info.symbol }
 
-    public var symbolName: String {
+    private var info: (title: String, symbol: String) {
         switch self {
-        case .leftHalf: return "rectangle.lefthalf.filled"
-        case .rightHalf: return "rectangle.righthalf.filled"
-        case .topHalf: return "rectangle.tophalf.filled"
-        case .bottomHalf: return "rectangle.bottomhalf.filled"
-        case .topLeftQuarter: return "rectangle.inset.topleft.filled"
-        case .topRightQuarter: return "rectangle.inset.topright.filled"
-        case .bottomLeftQuarter: return "rectangle.inset.bottomleft.filled"
-        case .bottomRightQuarter: return "rectangle.inset.bottomright.filled"
-        case .firstThird, .firstTwoThirds: return "rectangle.leadingthird.inset.filled"
-        case .centerThird: return "rectangle.center.inset.filled"
-        case .lastThird, .lastTwoThirds: return "rectangle.trailingthird.inset.filled"
-        case .maximize: return "rectangle.inset.filled"
-        case .almostMaximize: return "rectangle.center.inset.filled"
-        case .maximizeHeight: return "arrow.up.and.down.square"
-        case .center: return "rectangle.center.inset.filled"
-        case .reasonableSize: return "rectangle.and.arrow.up.right.and.arrow.down.left"
+        case .leftHalf: return ("Left Half", "rectangle.lefthalf.filled")
+        case .rightHalf: return ("Right Half", "rectangle.righthalf.filled")
+        case .topHalf: return ("Top Half", "rectangle.tophalf.filled")
+        case .bottomHalf: return ("Bottom Half", "rectangle.bottomhalf.filled")
+        case .topLeftQuarter: return ("Top Left Quarter", "rectangle.inset.topleft.filled")
+        case .topRightQuarter: return ("Top Right Quarter", "rectangle.inset.topright.filled")
+        case .bottomLeftQuarter: return ("Bottom Left Quarter", "rectangle.inset.bottomleft.filled")
+        case .bottomRightQuarter: return ("Bottom Right Quarter", "rectangle.inset.bottomright.filled")
+        case .firstThird: return ("First Third", "rectangle.leadingthird.inset.filled")
+        case .centerThird: return ("Center Third", "rectangle.center.inset.filled")
+        case .lastThird: return ("Last Third", "rectangle.trailingthird.inset.filled")
+        case .firstTwoThirds: return ("First Two Thirds", "rectangle.leadingthird.inset.filled")
+        case .lastTwoThirds: return ("Last Two Thirds", "rectangle.trailingthird.inset.filled")
+        case .maximize: return ("Maximize", "rectangle.inset.filled")
+        case .almostMaximize: return ("Almost Maximize", "rectangle.center.inset.filled")
+        case .maximizeHeight: return ("Maximize Height", "arrow.up.and.down.square")
+        case .center: return ("Center", "rectangle.center.inset.filled")
+        case .reasonableSize: return ("Reasonable Size", "rectangle.and.arrow.up.right.and.arrow.down.left")
         }
     }
 

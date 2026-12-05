@@ -41,19 +41,18 @@ final class ClipboardMonitor: ObservableObject {
             .store(in: &cancellables)
     }
 
-    private var started = false
+    private var pollingCancellable: AnyCancellable?
 
     func start() {
-        guard !started else { return }
-        started = true
-        settings.$clipboardHistoryEnabled
+        guard pollingCancellable == nil else { return }
+        pollingCancellable = settings.$clipboardHistoryEnabled
             .removeDuplicates()
             .sink { [weak self] enabled in self?.setPolling(enabled) }
-            .store(in: &cancellables)
     }
 
     func stop() {
-        started = false
+        pollingCancellable?.cancel()
+        pollingCancellable = nil
         timer?.invalidate()
         timer = nil
     }

@@ -7,7 +7,6 @@ public enum XCastMetrics {
     public static let popoverRadius: CGFloat = 22
     public static let cardRadius: CGFloat = 16
     public static let pillRadius: CGFloat = 12
-    public static let controlRadius: CGFloat = 10
     public static let headerHeight: CGFloat = 68
     public static let footerHeight: CGFloat = 42
 }
@@ -30,71 +29,48 @@ public enum XCastAccent {
 }
 
 public enum XCastSurface {
+    private static func pick(_ scheme: ColorScheme, dark: Color, light: Color) -> Color {
+        scheme == .dark ? dark : light
+    }
+
     public static func elevated(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.125, green: 0.125, blue: 0.145).opacity(0.92)
-            : Color.white.opacity(0.94)
+        pick(scheme, dark: Color(red: 0.125, green: 0.125, blue: 0.145).opacity(0.92), light: Color.white.opacity(0.94))
     }
 
     public static func control(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.175, green: 0.175, blue: 0.20).opacity(0.90)
-            : Color(red: 0.91, green: 0.91, blue: 0.93).opacity(0.95)
+        pick(scheme, dark: Color(red: 0.175, green: 0.175, blue: 0.20).opacity(0.90), light: Color(red: 0.91, green: 0.91, blue: 0.93).opacity(0.95))
     }
 
     public static func invertedFill(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white : Color(red: 0.04, green: 0.04, blue: 0.05)
+        pick(scheme, dark: .white, light: Color(red: 0.04, green: 0.04, blue: 0.05))
     }
 
     public static func invertedInk(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 0.04, green: 0.04, blue: 0.05) : Color.white
+        pick(scheme, dark: Color(red: 0.04, green: 0.04, blue: 0.05), light: .white)
     }
 
     public static func secondaryInk(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.62, green: 0.62, blue: 0.66)
-            : Color(red: 0.36, green: 0.36, blue: 0.40)
+        pick(scheme, dark: Color(red: 0.62, green: 0.62, blue: 0.66), light: Color(red: 0.36, green: 0.36, blue: 0.40))
     }
 
     public static func mutedInk(for scheme: ColorScheme) -> Color {
-        scheme == .dark
-            ? Color(red: 0.42, green: 0.42, blue: 0.46)
-            : Color(red: 0.54, green: 0.54, blue: 0.58)
+        pick(scheme, dark: Color(red: 0.42, green: 0.42, blue: 0.46), light: Color(red: 0.54, green: 0.54, blue: 0.58))
     }
 
     public static func selectionFill(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.11) : Color.black.opacity(0.065)
+        pick(scheme, dark: .white.opacity(0.11), light: .black.opacity(0.065))
     }
 
     public static func hoverFill(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.065) : Color.black.opacity(0.04)
-    }
-
-    public static func wellFill(for scheme: ColorScheme) -> Color {
-        elevated(for: scheme)
+        pick(scheme, dark: .white.opacity(0.065), light: .black.opacity(0.04))
     }
 
     public static func hairline(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)
+        pick(scheme, dark: .white.opacity(0.09), light: .black.opacity(0.08))
     }
 
     public static func subtleBorder(for scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08)
-    }
-
-    public static func specularBorder(for scheme: ColorScheme) -> LinearGradient {
-        if scheme == .dark {
-            return LinearGradient(
-                colors: [Color.white.opacity(0.16), Color.white.opacity(0.05)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        return LinearGradient(
-            colors: [Color.black.opacity(0.06), Color.black.opacity(0.09)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        pick(scheme, dark: .white.opacity(0.14), light: .black.opacity(0.08))
     }
 }
 
@@ -124,7 +100,6 @@ public final class XCastSurfaceView: NSView {
             glass.contentView = contentContainer
             glassEffectView = glass
             super.addSubview(glass)
-            updateAppearanceTint()
         } else {
             let effect = NSVisualEffectView(frame: bounds)
             effect.autoresizingMask = [.width, .height]
@@ -139,15 +114,12 @@ public final class XCastSurfaceView: NSView {
             effect.addSubview(contentContainer)
             fallbackVisualEffect = effect
             super.addSubview(effect)
-            updateAppearanceTint()
         }
+        updateAppearanceTint()
     }
 
     public required init?(coder: NSCoder) { nil }
-
-    public override func addSubview(_ view: NSView) {
-        contentContainer.addSubview(view)
-    }
+    public override func addSubview(_ view: NSView) { contentContainer.addSubview(view) }
 
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -161,8 +133,6 @@ public final class XCastSurfaceView: NSView {
                 ? NSColor(srgbRed: 0.055, green: 0.055, blue: 0.068, alpha: 0.78)
                 : NSColor(srgbRed: 0.96, green: 0.96, blue: 0.975, alpha: 0.84)
         }
-        if let fallbackVisualEffect {
-            fallbackVisualEffect.layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.14) : NSColor.black.withAlphaComponent(0.10)).cgColor
-        }
+        fallbackVisualEffect?.layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.14) : NSColor.black.withAlphaComponent(0.10)).cgColor
     }
 }
