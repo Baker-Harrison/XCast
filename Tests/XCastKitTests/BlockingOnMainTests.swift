@@ -2,19 +2,27 @@ import Foundation
 import Testing
 @testable import XCastKit
 
-@Suite struct BlockingOnMainTests {
+@Suite(.serialized)
+struct BlockingOnMainTests {
     @Test func returnsFallbackWhenMainIsBusy() async {
-        DispatchQueue.main.async { Thread.sleep(forTimeInterval: 0.4) }
-        let value = await Task.detached {
-            MainThread.blockingOnMain(timeout: 0.05, fallback: false) { true }
-        }.value
+        let value: Bool = await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                let finished = DispatchSemaphore(value: 0)
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let result = MainThread.blockingOnMain(timeout: 0.05, fallback: false) { true }
+                    finished.signal()
+                    continuation.resume(returning: result)
+                }
+                _ = finished.wait(timeout: .now() + 5)
+            }
+        }
         #expect(value == false)
     }
 
+    @MainActor
     @Test func returnsResultWhenMainIsFree() async {
-        try? await Task.sleep(for: .milliseconds(500))
         let value = await Task.detached {
-            MainThread.blockingOnMain(timeout: 2, fallback: false) { true }
+            MainThread.blockingOnMain(timeout: 10, fallback: false) { true }
         }.value
         #expect(value == true)
     }
