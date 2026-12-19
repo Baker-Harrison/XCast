@@ -222,7 +222,6 @@ public final class CaptureModule: XCastModule {
         let services = self.services
         return ModuleWorkspace(id: id, title: "Captures", symbol: symbol, tint: color,
                                subtitle: "Screenshots, recordings, OCR and quick capture tools",
-                               footerHints: [HostedEditor.FooterHint(keys: "⌘,", label: "Settings")],
                                makeView: { AnyView(CaptureWorkspaceView(services: services)) })
     }
 

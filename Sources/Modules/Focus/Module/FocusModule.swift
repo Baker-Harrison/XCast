@@ -211,7 +211,6 @@ public final class FocusModule: XCastModule {
         return ModuleWorkspace(
             id: id, title: "Focus Timer", symbol: symbol, tint: XCastAccent.focus,
             subtitle: "Pomodoro sessions, goals, blocking and weekly stats",
-            footerHints: [HostedEditor.FooterHint(keys: "⌘,", label: "Settings")],
             onAppear: { model.now = Date() },
             makeView: { AnyView(FocusWorkspaceView(model: model)) }
         )

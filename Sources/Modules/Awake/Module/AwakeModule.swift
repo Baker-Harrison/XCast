@@ -120,7 +120,6 @@ public final class AwakeModule: XCastModule {
         ModuleWorkspace(
             id: id, title: "Keep Awake", symbol: symbol, tint: XCastAccent.awake,
             subtitle: "Prevent sleep for a duration, while an app runs, or via triggers",
-            footerHints: [HostedEditor.FooterHint(keys: "⌘,", label: "Settings")],
             makeView: { [self] in AnyView(AwakeWorkspaceView(awake: self)) }
         )
     }

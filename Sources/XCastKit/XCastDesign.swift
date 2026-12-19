@@ -8,7 +8,6 @@ public enum XCastMetrics {
     public static let cardRadius: CGFloat = 16
     public static let pillRadius: CGFloat = 12
     public static let headerHeight: CGFloat = 68
-    public static let footerHeight: CGFloat = 42
 }
 
 public enum XCastStatus {

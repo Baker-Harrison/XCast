@@ -77,6 +77,8 @@ struct WorkspaceRedesignTests {
         vm.prepareForShow()
 
         #expect(vm.livePills.map(\.id) == ["p2", "p1"])
+        #expect(vm.dockWorkspaces.map(\.id) == ["clipboard", "capture", "media"])
+        #expect(vm.dockWorkspaces.map { $0.activity?.id } == [nil, "p2", "p1"])
     }
 
     @Test func openWorkspacePushesAndPopDismissesWithLifecycle() {

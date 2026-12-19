@@ -33,7 +33,6 @@ struct LauncherView: View {
                 XCastHairline()
                 workspaceView
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                WorkspaceFooterBar(viewModel: viewModel, workspace: workspace)
             } else {
                 searchBar
                     .transition(.opacity)
@@ -47,10 +46,21 @@ struct LauncherView: View {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
-                LauncherFooterBar(viewModel: viewModel)
             }
         }
         .frame(width: viewModel.contentSize.width, height: viewModel.contentSize.height)
+        .overlay(alignment: .bottom) {
+            if let toast = viewModel.toast, !viewModel.isEditing {
+                ToastInlineView(toast: toast)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(XCastSurface.elevated(for: colorScheme)))
+                    .overlay(Capsule().strokeBorder(XCastSurface.hairline(for: colorScheme)))
+                    .padding(14)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: viewModel.toast != nil)
         .overlay(alignment: .bottomTrailing) {
             if viewModel.isActionPanelOpen, let item = viewModel.selectedItem {
                 ActionPanelView(item: item, selectedIndex: viewModel.actionPanelIndex,
@@ -59,7 +69,7 @@ struct LauncherView: View {
                     viewModel.performActionPanelSelection()
                 }
                 .padding(.trailing, 14)
-                .padding(.bottom, 50)
+                .padding(.bottom, 14)
                 .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottomTrailing)))
             }
         }
@@ -77,7 +87,7 @@ struct LauncherView: View {
 
     private func workspaceHeader(_ workspace: ModuleWorkspace) -> some View {
         HStack(spacing: 14) {
-            HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") { viewModel.pop() }
+            HeaderCircleButton(symbol: "chevron.left", help: "Back") { viewModel.pop() }
             VStack(alignment: .leading, spacing: 2) {
                 Text(workspace.title).font(.system(size: 16, weight: .semibold)).tracking(-0.25).foregroundStyle(.primary).lineLimit(1)
                 if let subtitle = workspace.subtitle, !subtitle.isEmpty {
@@ -86,7 +96,7 @@ struct LauncherView: View {
             }
             Spacer(minLength: 12)
             if let moduleID = viewModel.currentScreen.moduleID {
-                HeaderCircleButton(symbol: "gearshape", help: "\(workspace.title) Settings (⌘,)") { viewModel.openSettings(.module(moduleID)) }
+                HeaderCircleButton(symbol: "gearshape", help: "\(workspace.title) Settings") { viewModel.openSettings(.module(moduleID)) }
             }
         }
         .padding(.horizontal, 18)
@@ -96,7 +106,7 @@ struct LauncherView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             if !viewModel.isAtRoot {
-                HeaderCircleButton(symbol: "chevron.left", help: "Back (Esc)") { viewModel.pop() }
+                HeaderCircleButton(symbol: "chevron.left", help: "Back") { viewModel.pop() }
             }
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
@@ -118,7 +128,7 @@ struct LauncherView: View {
                             .font(.system(size: 16, weight: .medium))
                             .frame(width: 28, height: 28).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).help("Settings (⌘,)")
+                    .buttonStyle(.plain).help("Settings")
                     .accessibilityLabel("Settings")
                 } else if !viewModel.isAtRoot {
                     Text(viewModel.currentScreen.title)

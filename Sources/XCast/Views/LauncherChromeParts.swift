@@ -25,113 +25,6 @@ struct FooterKeyHint: View {
     }
 }
 
-struct WorkspaceFooterBar: View {
-    @ObservedObject var viewModel: LauncherViewModel
-    let workspace: ModuleWorkspace
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(spacing: 0) {
-            XCastHairline()
-            HStack(spacing: 14) {
-                if let toast = viewModel.toast {
-                    ToastInlineView(toast: toast).transition(.opacity)
-                } else {
-                    HStack(spacing: 6) {
-                        Text("XCast").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                        Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                        Text(workspace.title).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                }
-                Spacer(minLength: 12)
-                ForEach(workspace.footerHints.indices, id: \.self) { i in
-                    FooterKeyHint(label: workspace.footerHints[i].label, keys: workspace.footerHints[i].keys)
-                }
-                FooterKeyHint(label: "Home", keys: "Esc", primary: true) { viewModel.pop() }
-            }
-            .padding(.horizontal, 18)
-            .frame(height: XCastMetrics.footerHeight)
-        }
-    }
-}
-
-struct LauncherFooterBar: View {
-    @ObservedObject var viewModel: LauncherViewModel
-    @ObservedObject private var selection: SelectionState
-    @Environment(\.colorScheme) private var colorScheme
-
-    init(viewModel: LauncherViewModel) {
-        self.viewModel = viewModel
-        selection = viewModel.selection
-    }
-
-    var body: some View {
-        let _ = selection.id
-        let item = viewModel.selectedItem
-        let primaryAction = item?.actions.first
-
-        VStack(spacing: 0) {
-            XCastHairline()
-            HStack(spacing: 12) {
-                if let toast = viewModel.toast {
-                    ToastInlineView(toast: toast).transition(.opacity)
-                } else if viewModel.isAtRoot && viewModel.query.isEmpty && !viewModel.livePills.isEmpty {
-                    LauncherActivities(viewModel: viewModel).padding(.leading, -6)
-                } else {
-                    breadcrumb
-                }
-                Spacer(minLength: 16)
-                Group {
-                    if item?.filePath != nil { FooterKeyHint(label: "Preview", keys: "Space") { viewModel.togglePreview() } }
-                    if (item?.actions.count ?? 0) > 1 { FooterKeyHint(label: "Actions", keys: "⌘K") { viewModel.toggleActionPanel() } }
-                    if let primaryAction, let item {
-                        Button { viewModel.perform(primaryAction, on: item) } label: {
-                            HStack(spacing: 6) {
-                                Text(primaryAction.title).lineLimit(1)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(XCastSurface.invertedInk(for: colorScheme))
-                                XCastKeyCap("↵", compact: true, inverted: true)
-                            }
-                            .padding(.horizontal, 11).padding(.vertical, 5)
-                            .background(Capsule().fill(XCastSurface.invertedFill(for: colorScheme)))
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .layoutPriority(1)
-            }
-            .padding(.horizontal, 18)
-            .frame(height: XCastMetrics.footerHeight)
-        }
-        .animation(.easeOut(duration: 0.14), value: viewModel.toast != nil)
-    }
-
-    private var breadcrumb: some View {
-        HStack(spacing: 6) {
-            let count = viewModel.items.count
-            if viewModel.isAtRoot {
-                Text("XCast").foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                if !viewModel.query.isEmpty {
-                    Text("·").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                    Text("\(count) result\(count == 1 ? "" : "s")").monospacedDigit().foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                }
-            } else {
-                Text("XCast").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                Text(viewModel.currentScreen.title).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-                if count > 0 {
-                    Text("·").foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                    Text("\(count)").monospacedDigit().foregroundStyle(XCastSurface.mutedInk(for: colorScheme))
-                }
-            }
-        }
-        .font(.system(size: 12, weight: .medium))
-        .lineLimit(1)
-    }
-}
-
 struct SelectedDetailPane: View {
     let viewModel: LauncherViewModel
     @ObservedObject private var selection: SelectionState
@@ -219,6 +112,14 @@ struct ResultItemInteraction: ViewModifier {
             }
             .onTapGesture { viewModel.click(item) }
             .contextMenu {
+                if item.filePath != nil {
+                    Button {
+                        viewModel.select(item)
+                        viewModel.togglePreview()
+                    } label: {
+                        Label("Quick Look", systemImage: "eye")
+                    }
+                }
                 ForEach(item.actions) { action in
                     Button(role: action.isDestructive ? .destructive : nil) {
                         viewModel.select(item)

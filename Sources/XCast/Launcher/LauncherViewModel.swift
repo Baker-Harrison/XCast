@@ -89,9 +89,9 @@ final class LauncherViewModel: ObservableObject {
     var dockWorkspaces: [WorkspaceDockItem] {
         WorkspaceDescriptor.all
             .filter { $0.id == "clipboard" || environment.modules.module(withID: $0.id) != nil }
-            .enumerated()
-            .map { index, item in
-                WorkspaceDockItem(id: item.id, title: item.dockTitle, symbol: item.dockSymbol, color: item.color, shortcutNumber: index + 1)
+            .map { item in
+                WorkspaceDockItem(id: item.id, title: item.dockTitle, symbol: item.dockSymbol,
+                                  activity: livePills.first { $0.moduleID == item.id })
             }
     }
 

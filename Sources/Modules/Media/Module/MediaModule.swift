@@ -76,11 +76,6 @@ public final class MediaModule: XCastModule {
         return ModuleWorkspace(
             id: id, title: "Now Playing", symbol: symbol, tint: XCastAccent.media,
             subtitle: "Spotify playback, scrubber and volume",
-            footerHints: [
-                HostedEditor.FooterHint(keys: "Space", label: "Play / Pause"),
-                HostedEditor.FooterHint(keys: "⌘← →", label: "Track"),
-                HostedEditor.FooterHint(keys: "S / R", label: "Shuffle / Repeat")
-            ],
             handleKey: { event in
                 let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
                 let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""

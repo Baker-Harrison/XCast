@@ -178,7 +178,7 @@ struct LauncherScrollBenchmark {
         let x = Int(400 * scale)
         var rows: [Int] = []
         let minY = Int((XCastMetrics.headerHeight + 4) * scale)
-        let maxY = Int((LauncherWindowController.size.height - XCastMetrics.footerHeight - 2) * scale)
+        let maxY = Int((LauncherWindowController.size.height - 2) * scale)
         for y in minY..<maxY {
             guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
             if color.alphaComponent > 0.05 { rows.append(y) }
@@ -208,7 +208,7 @@ struct LauncherScrollBenchmark {
                 Issue.record("no highlighted row at step \(step)")
                 continue
             }
-            #expect(band.lowerBound >= Double(XCastMetrics.headerHeight) && band.upperBound <= Double(LauncherWindowController.size.height - XCastMetrics.footerHeight), "step \(step) band \(band)")
+            #expect(band.lowerBound >= Double(XCastMetrics.headerHeight) && band.upperBound <= Double(LauncherWindowController.size.height), "step \(step) band \(band)")
             #expect(abs((band.upperBound - band.lowerBound) - ListMetrics.standardRowHeight) < 1.5, "step \(step) band \(band)")
         }
         window.orderOut(nil)

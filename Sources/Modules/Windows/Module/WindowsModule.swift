@@ -50,7 +50,6 @@ public final class WindowsModule: XCastModule {
     public func workspace() -> ModuleWorkspace? {
         ModuleWorkspace(id: id, title: "Window Snapping", symbol: symbol, tint: XCastAccent.windows,
                         subtitle: "Click any layout to snap the active window",
-                        footerHints: [HostedEditor.FooterHint(keys: "⌘,", label: "Shortcuts & Grid")],
                         makeView: { [weak self] in guard let self else { return AnyView(EmptyView()) }; return AnyView(WindowsWorkspaceView(module: self)) })
     }
 

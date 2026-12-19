@@ -5,8 +5,7 @@ struct WorkspaceDockItem: Identifiable {
     let id: String
     let title: String
     let symbol: String
-    let color: Color
-    let shortcutNumber: Int
+    let activity: ModuleLivePill?
 }
 
 struct LauncherHomeHeader: View {
@@ -16,83 +15,22 @@ struct LauncherHomeHeader: View {
         HStack(spacing: 0) {
             ForEach(viewModel.dockWorkspaces) { item in
                 QuickControlButton(item: item) { viewModel.openWorkspace(item.id) }
+                    .contextMenu {
+                        if let activity = item.activity {
+                            Button(activity.title) { activity.openAction() }
+                            if let quickAction = activity.quickAction, let title = activity.quickActionHelp {
+                                Button(title) {
+                                    let message = quickAction()
+                                    viewModel.refresh()
+                                    if let message { viewModel.showToast(message) }
+                                }
+                            }
+                        }
+                    }
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
-    }
-}
-
-struct LauncherActivities: View {
-    @ObservedObject var viewModel: LauncherViewModel
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if let first = viewModel.livePills.first {
-                LivePillChip(pill: first, onQuickActionComplete: complete)
-            }
-            if viewModel.livePills.count > 1 {
-                Menu {
-                    ForEach(viewModel.livePills.dropFirst()) { pill in
-                        Button { pill.openAction() } label: {
-                            Label(pill.title, systemImage: pill.symbol)
-                        }
-                        if let action = pill.quickAction, let help = pill.quickActionHelp {
-                            Button(help) { complete(action()) }
-                        }
-                    }
-                } label: {
-                    Text("+\(viewModel.livePills.count - 1)")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .accessibilityLabel("More activities")
-            }
-        }
-    }
-
-    private func complete(_ message: String?) {
-        viewModel.refresh()
-        if let message { viewModel.showToast(message) }
-    }
-}
-
-private struct LivePillChip: View {
-    let pill: ModuleLivePill
-    let onQuickActionComplete: (String?) -> Void
-    @State private var hovering = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Button { pill.openAction() } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: pill.symbol)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(pill.moduleID == "media" ? Color.primary : pill.tint)
-                        .frame(width: 18)
-                    Text(pill.title).font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundStyle(.primary).lineLimit(1)
-                    if let subtitle = pill.subtitle, !subtitle.isEmpty {
-                        Text(subtitle).font(.system(size: 12)).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).help(pill.title)
-
-            if let quickAction = pill.quickAction, let symbol = pill.quickActionSymbol {
-                Button { onQuickActionComplete(quickAction()) } label: {
-                    Image(systemName: symbol).font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(XCastSurface.invertedInk(for: colorScheme))
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(XCastSurface.invertedFill(for: colorScheme)))
-                }
-                .buttonStyle(.plain).help(pill.quickActionHelp ?? "")
-            }
-        }
-        .padding(.horizontal, 7).frame(height: 32)
-        .background(Capsule().fill(hovering ? XCastSurface.hoverFill(for: colorScheme) : Color.clear))
-        .onHover { hovering = $0 }.animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
@@ -108,16 +46,23 @@ private struct QuickControlButton: View {
                 ZStack {
                     Circle().fill(hovering ? XCastSurface.invertedFill(for: colorScheme) : XCastSurface.control(for: colorScheme))
                         .frame(width: 40, height: 40)
-                    Image(systemName: item.symbol).font(.system(size: 17, weight: .medium)).symbolRenderingMode(.monochrome)
+                    Image(systemName: item.activity?.symbol ?? item.symbol).font(.system(size: 17, weight: .medium)).symbolRenderingMode(.monochrome)
                         .foregroundStyle(hovering ? XCastSurface.invertedInk(for: colorScheme) : Color.primary)
                 }
-                .scaleEffect(hovering ? 1.06 : 1.0)
+                .overlay(alignment: .topTrailing) {
+                    if let activity = item.activity, item.id != "media" {
+                        XCastStatusDot(color: activity.tint, size: 8)
+                    }
+                }
+                .scaleEffect(hovering ? 1.05 : 1.0)
                 Text(item.title).font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(hovering ? Color.primary : XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
             }
             .frame(maxWidth: .infinity).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("\(item.title) (⌘\(item.shortcutNumber))")
+        .buttonStyle(.plain)
+        .help(item.activity.map { [$0.title, $0.subtitle].compactMap { $0 }.joined(separator: " · ") } ?? item.title)
+        .accessibilityValue(item.activity?.title ?? "")
         .onHover { hovering = $0 }.animation(.easeOut(duration: 0.12), value: hovering)
     }
 }

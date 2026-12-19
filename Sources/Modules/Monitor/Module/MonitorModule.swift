@@ -70,7 +70,6 @@ public final class MonitorModule: XCastModule {
         return ModuleWorkspace(
             id: id, title: "System Monitor", symbol: symbol, tint: XCastAccent.monitor,
             subtitle: "Live CPU, GPU, memory, disk, network, sensors, battery and weather",
-            footerHints: [HostedEditor.FooterHint(keys: "⌘,", label: "Settings")],
             makeView: { AnyView(MonitorWorkspaceView(services: services)) }
         )
     }

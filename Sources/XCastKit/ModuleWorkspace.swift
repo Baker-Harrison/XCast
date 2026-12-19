@@ -47,7 +47,6 @@ public struct ModuleWorkspace {
     public var symbol: String
     public var tint: Color
     public var subtitle: String?
-    public var footerHints: [HostedEditor.FooterHint]
     public var onAppear: (@MainActor () -> Void)?
     public var onDisappear: (@MainActor () -> Void)?
     public var handleKey: (@MainActor (NSEvent) -> Bool)?
@@ -59,7 +58,6 @@ public struct ModuleWorkspace {
         symbol: String,
         tint: Color,
         subtitle: String? = nil,
-        footerHints: [HostedEditor.FooterHint] = [],
         onAppear: (@MainActor () -> Void)? = nil,
         onDisappear: (@MainActor () -> Void)? = nil,
         handleKey: (@MainActor (NSEvent) -> Bool)? = nil,
@@ -70,7 +68,6 @@ public struct ModuleWorkspace {
         self.symbol = symbol
         self.tint = tint
         self.subtitle = subtitle
-        self.footerHints = footerHints
         self.onAppear = onAppear
         self.onDisappear = onDisappear
         self.handleKey = handleKey
