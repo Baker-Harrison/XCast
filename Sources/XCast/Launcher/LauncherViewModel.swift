@@ -34,7 +34,9 @@ final class SelectionState: ObservableObject {
 final class LauncherViewModel: ObservableObject {
     @Published var query: String = "" {
         didSet {
-            if !suppressQueryReload && query != oldValue { reload(resetSelection: true) }
+            if !suppressQueryReload && query != oldValue {
+                Signpost.measure("launcherQueryResults") { reload(resetSelection: true) }
+            }
         }
     }
     private var suppressQueryReload = false
@@ -305,11 +307,7 @@ final class LauncherViewModel: ObservableObject {
                 self.updateLivePills()
                 return
             }
-            let hasLiveCard = self.items.contains { item in
-                if case .metric = item.style { return true }
-                return item.id.hasPrefix("highlight:")
-            }
-            if hasLiveCard { self.refresh() }
+            if self.isAtRoot { self.refreshLiveResults() }
         }
     }
 

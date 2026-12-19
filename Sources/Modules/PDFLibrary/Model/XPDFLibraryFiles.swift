@@ -6,7 +6,6 @@ struct XPDFLibraryFile: Decodable {
         var id: UUID
         var path: String
         var viewState: ViewState?
-        var lastOpened: Date
     }
     var entries: [Entry] = []
     var recents: [UUID] = []
@@ -22,17 +21,16 @@ struct XPDFSessionFile: Decodable {
     var studySets: [StudySetEntry] = []
 }
 
-struct RecentPDF: Identifiable, Equatable {
+struct RecentPDF: Identifiable, Equatable, Sendable {
     let id: UUID
     let path: String
     let page: Int?
-    let lastOpened: Date
     var name: String { URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent }
     var folder: String { (URL(fileURLWithPath: path).deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
     var subtitle: String { page.map { "Page \($0 + 1) · \(folder)" } ?? folder }
 }
 
-struct StudySet: Identifiable, Equatable {
+struct StudySet: Identifiable, Equatable, Sendable {
     let id: UUID
     let name: String
     let paths: [String]
@@ -40,14 +38,14 @@ struct StudySet: Identifiable, Equatable {
     var subtitle: String { "\(paths.count) PDF\(paths.count == 1 ? "" : "s") · " + documentNames.joined(separator: ", ") }
 }
 
-struct XPDFLibrarySnapshot {
+struct XPDFLibrarySnapshot: Equatable, Sendable {
     let recents: [RecentPDF]
     let studySets: [StudySet]
 
     init(library: XPDFLibraryFile = XPDFLibraryFile(), session: XPDFSessionFile = XPDFSessionFile()) {
         let byID = Dictionary(library.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         recents = library.recents.compactMap { byID[$0] }.map {
-            RecentPDF(id: $0.id, path: $0.path, page: $0.viewState?.pageIndex, lastOpened: $0.lastOpened)
+            RecentPDF(id: $0.id, path: $0.path, page: $0.viewState?.pageIndex)
         }
         studySets = session.studySets.map { set in
             StudySet(id: set.id, name: set.name, paths: set.workspace.files.compactMap { byID[$0]?.path })

@@ -98,6 +98,34 @@ final class ModuleRegistry: ObservableObject {
         }
     }
 
+    func liveItems(for ids: Set<String>, query: String) -> [String: ResultItem] {
+        var updated: [String: ResultItem] = [:]
+        for module in active {
+            let prefix = "module:\(module.id)"
+            let commandIDs = Set(ids.filter { $0.hasPrefix(prefix + ":") })
+            if !commandIDs.isEmpty {
+                for command in module.results(for: query) where commandIDs.contains("\(prefix):\(command.id)") {
+                    let item = ModuleItems.item(command, module: module)
+                    updated[item.id] = item
+                }
+                if !commandIDs.allSatisfy({ updated[$0] != nil }) {
+                    for command in module.commands() where commandIDs.contains("\(prefix):\(command.id)") {
+                        let id = "\(prefix):\(command.id)"
+                        if updated[id] == nil { updated[id] = ModuleItems.item(command, module: module) }
+                    }
+                }
+            }
+            let highlights = "highlight:\(module.id)"
+            if ids.contains(where: { $0.hasPrefix(highlights + ":") }) {
+                for command in module.launcherHighlights() where ids.contains("\(highlights):\(command.id)") {
+                    let item = ModuleItems.item(command, module: module, idPrefix: highlights)
+                    updated[item.id] = item
+                }
+            }
+        }
+        return updated
+    }
+
     func fallbackItems(_ query: String) -> [ResultItem] {
         active.flatMap { m in m.fallbackResults(for: query).map { ModuleItems.item($0, module: m, idPrefix: "fallback:\(m.id)") } }
     }

@@ -61,12 +61,28 @@ struct PDFLibraryTests {
         #expect(module.open(["/x/Notes.pdf"]) == "XPDF isn't installed")
     }
 
-    @Test func mainSearchStaysQuietUntilTheLibraryHasBeenOpened() {
+    @Test func mainSearchStaysQuietUntilTheLibraryHasBeenOpened() async {
         let module = module()
         #expect(module.results(for: "notes").isEmpty)
         module.markAccessed()
+        await module.store.refreshSearch()?.value
         #expect(module.results(for: "notes").map(\.title) == ["Notes"])
         #expect(module.results(for: "no").isEmpty)
+    }
+
+    @Test func searchKeepsTheLastSnapshotWhileRefreshing() async throws {
+        let store = XPDFStore(directory: directory)
+        await store.refreshSearch()?.value
+        #expect(store.searchSnapshot(onChange: {}).recents.map(\.name) == ["Notes", "Textbook"])
+        let library = directory.appending(path: "library.json")
+        try FileManager.default.removeItem(at: library)
+        store.stopRefreshing()
+
+        var didChange = false
+        #expect(store.searchSnapshot(onChange: { didChange = true }).recents.count == 2)
+        await store.refreshSearch()?.value
+        #expect(didChange)
+        #expect(store.searchSnapshot(onChange: {}).recents.isEmpty)
     }
 
     @Test func mainSearchCanBeTurnedOff() {
@@ -76,10 +92,11 @@ struct PDFLibraryTests {
         #expect(module.results(for: "exam").isEmpty)
     }
 
-    @Test func studySetsRankAheadOfSingleDocuments() {
+    @Test func studySetsRankAheadOfSingleDocuments() async {
         let module = module()
         module.markAccessed()
         #expect(module.results(for: "e").isEmpty)
+        await module.store.refreshSearch()?.value
         #expect(module.results(for: "exam").map(\.title) == ["Exam 2"])
     }
 

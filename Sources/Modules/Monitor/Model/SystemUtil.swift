@@ -1,7 +1,6 @@
 import Foundation
 import XCastKit
 import IOKit
-import Synchronization
 
 enum Sysctl: Sendable {
     static func int(_ name: String) -> Int64? {
@@ -56,27 +55,8 @@ enum Shell: Sendable {
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 5) async -> String? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: path)
-                process.arguments = args
-                let pipe = Pipe()
-                process.standardOutput = pipe
-                process.standardError = FileHandle.nullDevice
-                do { try process.run() } catch {
-                    continuation.resume(returning: nil)
-                    return
-                }
-                let timedOut = Mutex(false)
-                let deadline = DispatchWorkItem {
-                    guard process.isRunning else { return }
-                    timedOut.withLock { $0 = true }
-                    process.terminate()
-                }
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: deadline)
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                deadline.cancel()
-                let result = timedOut.withLock { $0 } ? nil : String(data: data, encoding: .utf8)
+                let output = try? Subprocess.capture(path, arguments: args, timeout: timeout)
+                let result = output.flatMap { $0.timedOut ? nil : String(data: $0.data, encoding: .utf8) }
                 continuation.resume(returning: result)
             }
         }

@@ -34,8 +34,12 @@ public final class PDFLibraryModule: XCastModule {
                                   hasAccessed: preferences.bool(forKey: "pdfs.accessed"))
     }
 
-    public func start() {}
-    public func stop() {}
+    public func start() {
+        guard settings.value.showInSearch, settings.value.hasAccessed else { return }
+        store.refreshSearch { [weak self] in self?.context.host.refreshLauncherSearch() }
+    }
+
+    public func stop() { store.stopRefreshing() }
 
     private static let keywords = ["pdf", "xpdf", "read", "study", "textbook", "document"]
 
@@ -47,7 +51,7 @@ public final class PDFLibraryModule: XCastModule {
                           action: .list(title: "Recent PDFs", placeholder: "Search recent PDFs…") { [weak self] in
                               guard let self else { return [] }
                               self.markAccessed()
-                              return self.store.recents().map(self.pdfCommand)
+                              return self.store.recents().map { self.pdfCommand($0) }
                           }),
             ModuleCommand(id: "sets", title: "Open Study Set", subtitle: "XPDF", icon: .symbol("square.grid.2x2.fill", color),
                           keywords: Self.keywords + ["set", "session", "workspace"],
@@ -67,8 +71,9 @@ public final class PDFLibraryModule: XCastModule {
 
     public func results(for query: String) -> [ModuleCommand] {
         guard settings.value.searches(query), app.locate() != nil else { return [] }
-        let matches = store.snapshot().matching(query)
-        return matches.studySets.map(setCommand) + matches.recents.map(pdfCommand)
+        let snapshot = store.searchSnapshot { [weak self] in self?.context.host.refreshLauncherSearch() }
+        let matches = snapshot.matching(query)
+        return matches.studySets.map(setCommand) + matches.recents.map { pdfCommand($0, usesFileIcon: false) }
     }
 
     func markAccessed() {
@@ -79,11 +84,11 @@ public final class PDFLibraryModule: XCastModule {
         app.open(paths: paths)?.rawValue
     }
 
-    private func pdfCommand(_ pdf: RecentPDF) -> ModuleCommand {
+    private func pdfCommand(_ pdf: RecentPDF, usesFileIcon: Bool = true) -> ModuleCommand {
         let path = pdf.path
         return ModuleCommand(
             id: "pdf-\(pdf.id)", title: pdf.name, subtitle: pdf.subtitle,
-            icon: .fileIcon(app.fileExists(path) ? path : nil, fallback: "doc.richtext", color),
+            icon: .fileIcon(usesFileIcon && app.fileExists(path) ? path : nil, fallback: "doc.richtext", color),
             keywords: ["pdf", URL(fileURLWithPath: path).lastPathComponent],
             action: .run { [weak self] in self?.open([path]) })
             .accessory("PDF")

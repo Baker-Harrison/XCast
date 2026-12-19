@@ -108,6 +108,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         memoryPressure = source
     }
 
+    func refreshLauncherSearch() {
+        guard let launcher, launcher.isVisible else { return }
+        let model = launcher.viewModel
+        guard model.isAtRoot, !model.query.isEmpty else { return }
+        model.reload(resetSelection: false)
+    }
+
     private func registerHotKey(_ updated: HotKeyCombo? = nil) {
         hotKey = nil
         let combo = updated ?? environment.settings.launcherHotKey

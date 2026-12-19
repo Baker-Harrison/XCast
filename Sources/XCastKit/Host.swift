@@ -6,6 +6,7 @@ public protocol XCastHosting: AnyObject {
     func openPermissions()
     func showHUD(_ message: String, symbol: String)
     func showLauncher()
+    func refreshLauncherSearch()
     func openWorkspace(_ moduleID: String)
     func presentEditor(_ editor: HostedEditor)
     func dismissEditor(_ editor: HostedEditor)
@@ -14,6 +15,10 @@ public protocol XCastHosting: AnyObject {
     func isMenuBarStatusVisible(_ moduleID: String) -> Bool
     func requestPermission(_ permission: Permission, for moduleName: String)
     func postNotification(title: String, body: String, identifier: String?)
+}
+
+public extension XCastHosting {
+    func refreshLauncherSearch() {}
 }
 
 @MainActor

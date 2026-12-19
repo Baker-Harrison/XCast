@@ -54,14 +54,6 @@ final class UsageRecorder {
         isPersonalized ? history.rankingSignals(query: query, context: currentContext()) : ([:], [:])
     }
 
-    func boosts(query: String) -> [String: Double] {
-        isPersonalized ? history.boosts(query: query, context: currentContext()) : [:]
-    }
-
-    func learnedStrength(query: String) -> [String: Double] {
-        isPersonalized ? history.learnedStrength(query: query, context: currentContext()) : [:]
-    }
-
     func predictions(limit: Int) -> [String] {
         guard isPersonalized else { return frecency.topIDs(limit: limit) }
         return history.predictions(context: currentContext(), frecency: frecency, limit: limit)

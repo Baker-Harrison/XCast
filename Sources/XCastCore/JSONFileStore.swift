@@ -11,19 +11,10 @@ public struct JSONFileStore: Sendable {
         self.writer = BackgroundWriter()
     }
 
-    private init(directory: URL, sharingWritesWith writer: BackgroundWriter) {
-        self.directory = directory
-        self.writer = writer
-    }
-
     public static var applicationSupportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
         return base.appendingPathComponent("XCast", isDirectory: true)
-    }
-
-    public func subdirectory(_ name: String) -> JSONFileStore {
-        JSONFileStore(directory: directory.appendingPathComponent(name, isDirectory: true), sharingWritesWith: writer)
     }
 
     public func url(for name: String) -> URL {
