@@ -53,7 +53,11 @@ final class SMC {
             return Double(be16())
         case "ui32":
             guard size >= 4, bytes.count >= 4 else { return nil }
-            return Double(UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3]))
+            let high = UInt32(bytes[0]) << 24
+            let midHigh = UInt32(bytes[1]) << 16
+            let midLow = UInt32(bytes[2]) << 8
+            let low = UInt32(bytes[3])
+            return Double(high | midHigh | midLow | low)
         case "si8 ":
             guard size >= 1, bytes.count >= 1 else { return nil }
             return Double(Int8(bitPattern: bytes[0]))

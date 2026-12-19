@@ -139,9 +139,9 @@ final class SessionManager: ObservableObject {
         guard !probingDownload else { return }
         probingDownload = true
         let measure = system.fileSize
-        Task.detached(priority: .utility) { [weak self] in
-            let size = measure(path)
-            await MainActor.run { self?.applyDownloadProbe(size, path: path, sessionID: sessionID) }
+        Task { @MainActor [weak self] in
+            let size = await Task.detached(priority: .utility) { measure(path) }.value
+            self?.applyDownloadProbe(size, path: path, sessionID: sessionID)
         }
     }
 
