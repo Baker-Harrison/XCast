@@ -67,6 +67,9 @@ struct ResultRow: View {
             if isSelected {
                 let shape = RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous)
                 shape.fill(XCastSurface.selectionFill(for: colorScheme))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Color.primary).frame(width: 3, height: 22).padding(.leading, 3)
+                    }
                     .overlay(shape.strokeBorder(XCastSurface.hairline(for: colorScheme), lineWidth: 0.5))
             }
         }
@@ -75,10 +78,11 @@ struct ResultRow: View {
     @ViewBuilder
     private func accessoryView(_ accessory: String) -> some View {
         if accessory == "Running" {
-            HStack(spacing: 6) {
-                XCastStatusDot(color: XCastStatus.nominal, size: 6)
-                Text("Running").font(.system(size: 11.5, weight: .medium)).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
-            }
+            XCastStatusDot(color: XCastStatus.nominal, size: 7)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Running")
+                .help("Running")
+                .padding(.horizontal, 5)
         } else {
             Text(accessory).font(.system(size: 12, weight: .medium)).monospacedDigit()
                 .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)

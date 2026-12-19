@@ -58,6 +58,15 @@ struct WorkspaceRedesignTests {
         #expect(vm.items.contains { $0.title == "Focus Action" })
     }
 
+    @Test func homeMetricsShowOnlyAvailableReadings() {
+        var item = ResultItem(id: "memory", title: "Memory Usage", icon: .symbol("memorychip", .gray), actions: [])
+        item.style = .metric(value: "…", caption: "Memory", symbol: "memorychip", color: .gray)
+        #expect(RootScreen.asRow(item).accessory == nil)
+        item.style = .metric(value: "62%", caption: "Memory", symbol: "memorychip", color: .gray)
+        #expect(RootScreen.asRow(item).accessory == "62%")
+        #expect(RootScreen.asRow(item).style == .standard)
+    }
+
     @Test func livePillsSortByPriorityDescending() {
         let low = StubWorkspaceModule(id: "media", name: "Media")
         low.pills = [ModuleLivePill(id: "p1", moduleID: "media", title: "Song", symbol: "music.note", tint: .green, priority: 40, openAction: {})]

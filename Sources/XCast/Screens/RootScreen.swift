@@ -7,7 +7,7 @@ import XCastKit
 @MainActor
 final class RootScreen: LauncherScreen {
     let title = "XCast"
-    let searchPlaceholder = "Search apps, windows, commands, files…"
+    let searchPlaceholder = "Search apps, commands, and files…"
     var onUpdate: (() -> Void)?
 
     private let environment: AppEnvironment
@@ -138,12 +138,12 @@ final class RootScreen: LauncherScreen {
         return items.filter { !suggested.contains($0.id) }
     }
 
-    private static func asRow(_ item: ResultItem) -> ResultItem {
+    static func asRow(_ item: ResultItem) -> ResultItem {
         switch item.style {
-        case let .metric(value, caption, _, _):
+        case let .metric(value, _, _, _):
             var row = item
             row.style = .standard
-            row.accessory = "\(caption) \(value)"
+            row.accessory = value == "…" ? nil : value
             return row
         case .card:
             var row = item
@@ -190,14 +190,14 @@ final class RootScreen: LauncherScreen {
     private func buildAppItems(running: Set<String>) -> [ResultItem] {
         environment.appIndex.apps.map { app in
             let url = URL(fileURLWithPath: app.path)
+            let isRunning = running.contains(app.path)
             var actions = [
-                ItemAction("Open Application", symbol: "arrow.up.forward.app") {
+                ItemAction(isRunning ? "Switch to App" : "Open App", symbol: "arrow.up.forward.app") {
                     $0.close(); NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
                 },
                 CommonActions.revealInFinder(app.path),
                 CommonActions.copyPath(app.path)
             ]
-            let isRunning = running.contains(app.path)
             if isRunning {
                 let matching = { NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.resolvingSymlinksInPath().path == app.path } }
                 actions.append(ItemAction("Quit Application", symbol: "xmark.circle", shortcut: .control("q")) {

@@ -13,7 +13,7 @@ struct SearchField: NSViewRepresentable {
         field.isBezeled = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 17, weight: .medium)
+        field.font = .systemFont(ofSize: 19, weight: .medium)
         field.textColor = .labelColor
         field.isEditable = true
         field.isSelectable = true
@@ -39,8 +39,8 @@ struct SearchField: NSViewRepresentable {
 
     private var attributedPlaceholder: NSAttributedString {
         NSAttributedString(string: placeholder, attributes: [
-            .foregroundColor: NSColor.secondaryLabelColor.withAlphaComponent(0.75),
-            .font: NSFont.systemFont(ofSize: 17, weight: .regular)
+            .foregroundColor: NSColor.secondaryLabelColor,
+            .font: NSFont.systemFont(ofSize: 19, weight: .regular)
         ])
     }
 

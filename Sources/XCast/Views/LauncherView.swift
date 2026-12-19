@@ -2,6 +2,17 @@ import AppKit
 import SwiftUI
 import XCastKit
 
+struct LauncherBackdrop: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let shade = colorScheme == .dark ? 0.06 : 0.97
+        return Color(red: shade, green: shade, blue: shade + 0.01)
+            .opacity(reduceTransparency ? 1 : 0.92)
+    }
+}
+
 struct LauncherView: View {
     @ObservedObject var viewModel: LauncherViewModel
     @Environment(\.colorScheme) private var colorScheme
@@ -89,7 +100,7 @@ struct LauncherView: View {
             }
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15.5, weight: .semibold))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(viewModel.query.isEmpty ? XCastSurface.secondaryInk(for: colorScheme) : Color.primary)
                     .frame(width: 20)
                 SearchField(text: $viewModel.query, placeholder: viewModel.currentScreen.searchPlaceholder)
@@ -101,7 +112,15 @@ struct LauncherView: View {
                     }
                     .buttonStyle(.plain).help("Clear")
                 }
-                if !viewModel.isAtRoot {
+                if viewModel.isAtRoot && viewModel.query.isEmpty {
+                    Button { viewModel.openSettings() } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 16, weight: .medium))
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help("Settings (⌘,)")
+                    .accessibilityLabel("Settings")
+                } else if !viewModel.isAtRoot {
                     Text(viewModel.currentScreen.title)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))

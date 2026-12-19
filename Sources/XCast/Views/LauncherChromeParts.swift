@@ -76,26 +76,31 @@ struct LauncherFooterBar: View {
             HStack(spacing: 12) {
                 if let toast = viewModel.toast {
                     ToastInlineView(toast: toast).transition(.opacity)
+                } else if viewModel.isAtRoot && viewModel.query.isEmpty && !viewModel.livePills.isEmpty {
+                    LauncherActivities(viewModel: viewModel).padding(.leading, -6)
                 } else {
                     breadcrumb
                 }
                 Spacer(minLength: 16)
-                if item?.filePath != nil { FooterKeyHint(label: "Preview", keys: "Space") { viewModel.togglePreview() } }
-                if (item?.actions.count ?? 0) > 1 { FooterKeyHint(label: "Actions", keys: "⌘K") { viewModel.toggleActionPanel() } }
-                if let primaryAction, let item {
-                    Button { viewModel.perform(primaryAction, on: item) } label: {
-                        HStack(spacing: 6) {
-                            Text(primaryAction.title)
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(XCastSurface.invertedInk(for: colorScheme))
-                            XCastKeyCap("↵", compact: true, inverted: true)
+                Group {
+                    if item?.filePath != nil { FooterKeyHint(label: "Preview", keys: "Space") { viewModel.togglePreview() } }
+                    if (item?.actions.count ?? 0) > 1 { FooterKeyHint(label: "Actions", keys: "⌘K") { viewModel.toggleActionPanel() } }
+                    if let primaryAction, let item {
+                        Button { viewModel.perform(primaryAction, on: item) } label: {
+                            HStack(spacing: 6) {
+                                Text(primaryAction.title).lineLimit(1)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(XCastSurface.invertedInk(for: colorScheme))
+                                XCastKeyCap("↵", compact: true, inverted: true)
+                            }
+                            .padding(.horizontal, 11).padding(.vertical, 5)
+                            .background(Capsule().fill(XCastSurface.invertedFill(for: colorScheme)))
+                            .contentShape(Capsule())
                         }
-                        .padding(.horizontal, 11).padding(.vertical, 5)
-                        .background(Capsule().fill(XCastSurface.invertedFill(for: colorScheme)))
-                        .contentShape(Capsule())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .layoutPriority(1)
             }
             .padding(.horizontal, 18)
             .frame(height: XCastMetrics.footerHeight)
