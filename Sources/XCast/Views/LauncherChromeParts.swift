@@ -104,6 +104,12 @@ struct ResultItemInteraction: ViewModifier {
     let item: ResultItem
     let viewModel: LauncherViewModel
 
+    private var canPin: Bool {
+        guard viewModel.isAtRoot || viewModel.currentScreen is ToolDirectory else { return false }
+        if viewModel.sections.first(where: { $0.id == "direct" })?.items.contains(where: { $0.id == item.id }) == true { return false }
+        return ["app:", "cmd:", "tool:", "module:", "script:", "quicklink:"].contains { item.id.hasPrefix($0) }
+    }
+
     func body(content: Content) -> some View {
         let base = content
             .contentShape(Rectangle())
@@ -112,6 +118,13 @@ struct ResultItemInteraction: ViewModifier {
             }
             .onTapGesture { viewModel.click(item) }
             .contextMenu {
+                if canPin {
+                    let pinned = viewModel.homePins.contains(item.id)
+                    Button { viewModel.togglePin(item.id) } label: {
+                        Label(pinned ? "Unpin from Home" : "Pin to Home", systemImage: pinned ? "pin.slash" : "pin")
+                    }
+                    Divider()
+                }
                 if item.filePath != nil {
                     Button {
                         viewModel.select(item)

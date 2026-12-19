@@ -25,6 +25,10 @@ struct GeneralSettingsView: View {
                         combo: Binding(get: { settings.launcherHotKey }, set: { settings.launcherHotKey = $0 ?? .defaultLauncher }),
                         defaultCombo: .defaultLauncher, recordingChanged: { environment.setHotKeyPaused($0) })
                 }
+                if settings.shortcutUnavailable {
+                    Label("This shortcut is unavailable. Choose another combination.", systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.orange)
+                }
                 Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
                 Toggle("Show menu bar icon", isOn: $settings.showMenuBarIcon)

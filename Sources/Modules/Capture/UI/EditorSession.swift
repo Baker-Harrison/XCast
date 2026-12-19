@@ -13,6 +13,7 @@ final class EditorModel: ObservableObject {
     @Published var canRedo = false
     @Published var cropPending = false
     @Published var hasSelection = false
+    @Published var saveFailed = false
     weak var canvas: CanvasView?
 
     static let palette: [NSColor] = [.systemRed, .systemOrange, .systemYellow, .systemGreen, .systemTeal, .systemBlue, .systemPurple, .systemPink, .white, .black]
@@ -51,6 +52,7 @@ final class EditorSession {
     var item: CaptureItem?
     var fileURL: URL?
     private(set) var hosted: HostedEditor!
+    private var saveGeneration = 0
     private var autoSaveTask: Task<Void, Never>?
 
     init(services: CaptureServices, image: CGImage, item: CaptureItem?, fileURL: URL?) {
@@ -84,6 +86,7 @@ final class EditorSession {
             preferredSize: size,
             contentView: container,
             footerHints: [.init(keys: "⌘P", label: "Pin"), .init(keys: "⌘Z", label: "Undo")],
+            showsFooter: false,
             focus: { [weak self] in self?.focusCanvas() },
             handleKey: { [weak self] event in self?.handleKey(event) ?? false },
             handleEscape: { [weak self] in self?.respondToEscape() ?? .exit },
@@ -166,12 +169,22 @@ final class EditorSession {
         autoSaveTask = nil
         guard let img = canvas.renderFinal() else { return }
         services.clipboard.copy(img)
+        saveGeneration += 1
+        let generation = saveGeneration
+        let saved: @MainActor @Sendable (Bool) -> Void = { [weak self, weak services] success in
+            guard self?.saveGeneration == generation || self == nil else { return }
+            self?.model.saveFailed = !success
+            if !success {
+                services?.coordinator.report(CaptureError.failed("Could not save screenshot"))
+            } else if showHUD {
+                services?.showHUD("Saved")
+            }
+        }
         let cfg = services.config
         if let u = fileURL {
             let ext = u.pathExtension.lowercased()
             let fmt = ImageFormat(rawValue: ext) ?? (ext == "jpeg" ? .jpg : .png)
-            services.history.writeImage(img, to: u, format: fmt, quality: cfg.jpgQuality)
-            if showHUD { services.showHUD("Saved \(u.lastPathComponent)") }
+            services.history.writeImage(img, to: u, format: fmt, quality: cfg.jpgQuality, onSaved: saved)
         } else if var it = item {
             let existingURL = it.savedURL
             let saveURL = existingURL ?? (cfg.saveToDisk ? services.coordinator.reserveSaveURL(ext: cfg.imageFormat.ext) : nil)
@@ -179,18 +192,16 @@ final class EditorSession {
             let fmt = saveURL.flatMap { ImageFormat(rawValue: $0.pathExtension.lowercased()) } ?? cfg.imageFormat
             services.history.replaceImage(it, with: img, saveTo: saveURL, format: fmt, quality: cfg.jpgQuality) { [weak services] ok in
                 if reservedNew, let saveURL { services?.coordinator.releaseSaveURL(saveURL) }
-                if !ok, saveURL != nil { services?.coordinator.report(CaptureError.failed("Could not save screenshot")) }
+                saved(ok)
             }
             it = services.history.item(id: it.id) ?? it
             item = it
-            if showHUD { services.showHUD("Saved") }
         } else {
             let saveURL = cfg.saveToDisk ? services.coordinator.reserveSaveURL(ext: cfg.imageFormat.ext) : nil
             item = services.history.add(image: img, scale: canvas.imageScale, format: cfg.imageFormat, quality: cfg.jpgQuality, saveTo: saveURL) { [weak services] ok in
                 if let saveURL { services?.coordinator.releaseSaveURL(saveURL) }
-                if !ok, saveURL != nil { services?.coordinator.report(CaptureError.failed("Could not save screenshot")) }
+                saved(ok)
             }
-            if showHUD { services.showHUD("Saved") }
         }
         canvas.markClean()
     }
@@ -206,8 +217,14 @@ final class EditorSession {
             guard r == .OK, let u = p.url else { return }
             let ext = u.pathExtension.lowercased()
             let fmt = ImageFormat(rawValue: ext) ?? (ext == "jpeg" ? .jpg : .png)
-            try? ImageExport.write(img, to: u, format: fmt, quality: cfg.jpgQuality)
-            self?.canvas.markClean()
+            do {
+                try ImageExport.write(img, to: u, format: fmt, quality: cfg.jpgQuality)
+                self?.model.saveFailed = false
+                self?.canvas.markClean()
+            } catch {
+                self?.model.saveFailed = true
+                self?.services.coordinator.report(error)
+            }
         }
         if let window = canvas.window { p.beginSheetModal(for: window, completionHandler: finish) }
         else { finish(p.runModal()) }

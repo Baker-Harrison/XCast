@@ -47,7 +47,7 @@ enum BuiltInCommands {
             command("open-scripts-folder", "Open Script Commands Folder", symbol: "folder.fill", color: .gray, keywords: ["scripts"],
                     actions: [ItemAction("Open Folder", symbol: "folder") { env.scripts.prepareDirectory(); $0.open(env.scripts.directory) }]),
             command("settings", "XCast Settings", subtitle: "Preferences, modules and hotkeys", symbol: "gearshape.fill", color: .gray,
-                    accessory: "⌘,", keywords: ["xcast", "preferences", "config", "hotkey"],
+                    keywords: ["xcast", "preferences", "config", "hotkey"],
                     actions: [ItemAction("Open Settings", symbol: "gearshape") { $0.openSettings() }]),
             command("quit", "Quit XCast", symbol: "power", color: .red, keywords: ["xcast"],
                     actions: [ItemAction("Quit XCast", symbol: "power") { _ in NSApp.terminate(nil) }])

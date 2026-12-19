@@ -87,6 +87,7 @@ public final class PDFLibraryModule: XCastModule {
             keywords: ["pdf", URL(fileURLWithPath: path).lastPathComponent],
             action: .run { [weak self] in self?.open([path]) })
             .accessory("PDF")
+            .detailView { AnyView(ReadingPreview(document: pdf)) }
             .extraActions([
                 ModuleAction("Reveal in Finder", symbol: "folder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
@@ -109,7 +110,20 @@ public final class PDFLibraryModule: XCastModule {
                       icon: .symbol("square.grid.2x2.fill", color), keywords: ["study set"] + set.documentNames,
                       action: .run { [weak self] in self?.open(set.paths) })
             .accessory("Study Set")
-            .detail(set.documentNames.joined(separator: "\n"))
+            .detailView { [app] in
+                AnyView(ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text(set.name).font(.title2.bold())
+                        ForEach(Array(set.paths.enumerated()), id: \.offset) { _, path in
+                            let present = app.fileExists(path)
+                            Label(URL(fileURLWithPath: path).lastPathComponent,
+                                  systemImage: present ? "doc.richtext" : "exclamationmark.triangle")
+                                .foregroundStyle(present ? Color.primary : .orange)
+                            if !present { Text("Unavailable · Skipped when opening").font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                })
+            }
     }
 
     public func menuItems() -> [NSMenuItem] {

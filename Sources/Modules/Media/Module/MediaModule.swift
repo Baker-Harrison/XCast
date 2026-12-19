@@ -87,7 +87,9 @@ public final class MediaModule: XCastModule {
                 if chars == "m" && flags.isEmpty { _ = controller.toggleMute(); return true }
                 return false
             },
-            makeView: { AnyView(MediaWorkspaceView(controller: controller)) }
+            makeView: { [weak self] in
+                AnyView(MediaWorkspaceView(controller: controller, popOut: { self?.miniPlayer.show() }))
+            }
         )
     }
 

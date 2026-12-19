@@ -15,6 +15,7 @@ struct LauncherBackdrop: View {
 
 struct LauncherView: View {
     @ObservedObject var viewModel: LauncherViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -32,23 +33,19 @@ struct LauncherView: View {
                 workspaceHeader(workspace)
                 XCastHairline()
                 workspaceView
+                    .environment(\.finishWorkspace, FinishWorkspace { viewModel.close() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 searchBar
                     .transition(.opacity)
-                if viewModel.isAtRoot && viewModel.query.isEmpty {
-                    LauncherHomeHeader(viewModel: viewModel)
-                    XCastHairline()
-                        .padding(.horizontal, 16)
-                } else {
-                    XCastHairline()
-                }
+                XCastHairline()
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.opacity)
             }
         }
-        .frame(width: viewModel.contentSize.width, height: viewModel.contentSize.height)
+        .frame(width: viewModel.isEditing ? nil : viewModel.contentSize.width,
+               height: viewModel.isEditing ? nil : viewModel.contentSize.height)
         .overlay(alignment: .bottom) {
             if let toast = viewModel.toast, !viewModel.isEditing {
                 ToastInlineView(toast: toast)
@@ -83,17 +80,13 @@ struct LauncherView: View {
         .animation(.easeOut(duration: 0.12), value: viewModel.isPreviewOpen)
         .animation(.easeOut(duration: LauncherWindowController.resizeDuration), value: viewModel.isEditing)
         .animation(.easeOut(duration: 0.12), value: viewModel.currentScreen.hostedEditor?.isConfirmingDiscard)
+        .transaction { if reduceMotion { $0.disablesAnimations = true } }
     }
 
     private func workspaceHeader(_ workspace: ModuleWorkspace) -> some View {
         HStack(spacing: 14) {
             HeaderCircleButton(symbol: "chevron.left", help: "Back") { viewModel.pop() }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(workspace.title).font(.system(size: 16, weight: .semibold)).tracking(-0.25).foregroundStyle(.primary).lineLimit(1)
-                if let subtitle = workspace.subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.system(size: 12)).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
-                }
-            }
+            Text(workspace.title).font(.system(size: 16, weight: .semibold)).tracking(-0.25).lineLimit(1)
             Spacer(minLength: 12)
             if let moduleID = viewModel.currentScreen.moduleID {
                 HeaderCircleButton(symbol: "gearshape", help: "\(workspace.title) Settings") { viewModel.openSettings(.module(moduleID)) }
@@ -123,6 +116,10 @@ struct LauncherView: View {
                     .buttonStyle(.plain).help("Clear")
                 }
                 if viewModel.isAtRoot && viewModel.query.isEmpty {
+                    ActivityMenu(viewModel: viewModel)
+                    HeaderCircleButton(symbol: "square.grid.2x2", help: "All Tools") {
+                        viewModel.push(ToolDirectory(environment: viewModel.environment))
+                    }
                     Button { viewModel.openSettings() } label: {
                         Image(systemName: "gearshape")
                             .font(.system(size: 16, weight: .medium))
@@ -138,7 +135,7 @@ struct LauncherView: View {
                         .background(Capsule().fill(XCastSurface.control(for: colorScheme)))
                 }
             }
-            .padding(.horizontal, 15).frame(height: 44).xcastElevated(cornerRadius: 13)
+            .padding(.horizontal, 5).frame(height: 44)
         }
         .padding(.horizontal, 16).frame(height: XCastMetrics.headerHeight)
     }
@@ -159,7 +156,7 @@ struct LauncherView: View {
             ResultGridView(viewModel: viewModel, columns: columns)
         } else if viewModel.currentScreen.showsDetailPane {
             HStack(spacing: 0) {
-                ResultListView(viewModel: viewModel).frame(width: 292)
+                ResultListView(viewModel: viewModel).frame(width: 324)
                 XCastHairline(.vertical)
                 SelectedDetailPane(viewModel: viewModel)
             }

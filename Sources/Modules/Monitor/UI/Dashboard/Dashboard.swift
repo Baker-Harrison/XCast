@@ -26,7 +26,12 @@ private struct MonitorGraphFrame: View {
 
     var body: some View {
         AreaGraph(series: series, maxValue: maxValue, capacity: capacity, stacked: stacked, showGrid: true, showLiveDot: true)
-            .frame(height: 116)
+            .frame(height: 98)
+            .overlay {
+                if !series.contains(where: { $0.values.count > 1 }) {
+                    Text("Collecting samples…").font(.callout).foregroundStyle(.secondary)
+                }
+            }
             .padding(.vertical, 6)
             .xcastElevated(cornerRadius: 14)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

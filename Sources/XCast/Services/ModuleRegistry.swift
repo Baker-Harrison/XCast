@@ -13,6 +13,7 @@ import WindowsKit
 
 @MainActor
 final class ModuleRegistry: ObservableObject {
+    let monitorInspector = WorkspaceInspector()
     let modules: [XCastModule]
     @Published private(set) var enabledIDs: Set<String>
     private let context: ModuleContext
@@ -51,6 +52,7 @@ final class ModuleRegistry: ObservableObject {
             enabledIDs.insert(id)
             if !started.contains(id) { module.start(); started.insert(id) }
         } else {
+            if id == "monitor" { monitorInspector.close() }
             enabledIDs.remove(id)
             if started.contains(id) { module.stop(); started.remove(id) }
         }
@@ -68,7 +70,7 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func releaseMemory() { modules.forEach { $0.releaseMemory() } }
-    func stopAll() { modules.filter { started.contains($0.id) }.forEach { $0.stop() }; started.removeAll() }
+    func stopAll() { monitorInspector.close(); modules.filter { started.contains($0.id) }.forEach { $0.stop() }; started.removeAll() }
 
     func missingRequiredPermissions() -> [Permission] {
         var needed: [Permission] = [.accessibility]

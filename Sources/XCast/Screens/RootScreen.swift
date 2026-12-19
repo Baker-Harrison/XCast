@@ -7,7 +7,7 @@ import XCastKit
 @MainActor
 final class RootScreen: LauncherScreen {
     let title = "XCast"
-    let searchPlaceholder = "Search apps, commands, and files…"
+    let searchPlaceholder = "Search or run an action"
     var onUpdate: (() -> Void)?
 
     private let environment: AppEnvironment
@@ -84,7 +84,9 @@ final class RootScreen: LauncherScreen {
             sections.append(ResultSection(id: "direct", title: nil, items: direct))
         }
 
-        let ranked = RootRanking.rank(searchable, query: query, usage: environment.usage)
+        let ranked = RootRanking.rank(searchable, query: query, usage: environment.usage).filter { item in
+            item.id != "tool:media" || !direct.contains(where: { $0.id == "module:media:now-playing" })
+        }
         if !ranked.isEmpty {
             sections.append(ResultSection(id: "results", title: "Results", items: ranked))
         }
@@ -94,48 +96,20 @@ final class RootScreen: LauncherScreen {
     }
 
     private func emptyQuerySections() -> [ResultSection] {
-        let suggestionIDs = environment.usage.predictions(limit: 6)
-        let suggestions: [ResultItem]
-        if suggestionIDs.isEmpty {
-            suggestions = []
-        } else {
-            let needed = Set(suggestionIDs)
-            var byID: [String: ResultItem] = [:]
-            for item in searchableItems() where needed.contains(item.id) && byID[item.id] == nil {
-                byID[item.id] = item
-                if byID.count == needed.count { break }
-            }
-            suggestions = suggestionIDs.compactMap { byID[$0] }.map(Self.asRow)
-        }
-        let suggested = Set(suggestions.map(\.id))
-
+        let pins = environment.pinnedCommandIDs
+        let predictions = environment.usage.predictions(limit: 10)
+        let wanted = Set(pins + predictions)
+        let index = Dictionary(searchableItems().filter { wanted.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let pinned = pins.compactMap { index[$0] }.map(Self.asRow)
+        var seen = Set(pinned.map(\.id))
+        let defaults = ToolDirectory.destinations(environment) + BuiltInCommands.quickActions(environment: environment)
+        let suggested = (predictions.compactMap { index[$0] } + defaults).filter { seen.insert($0.id).inserted }
         var sections: [ResultSection] = []
-        if let setup = setupItem() {
-            sections.append(ResultSection(id: "setup", title: nil, items: [setup]))
-        }
-        if !suggestions.isEmpty {
-            sections.append(ResultSection(id: "suggestions", title: "Frequent", items: suggestions))
-        }
-        let quick = curatedQuickActions(excluding: suggested)
-        if !quick.isEmpty {
-            sections.append(ResultSection(id: "quick-actions", title: "Quick Actions", items: quick))
-        }
+        if let setup = setupItem() { sections.append(ResultSection(id: "setup", title: nil, items: [setup])) }
+        if !pinned.isEmpty { sections.append(ResultSection(id: "pinned", title: nil, items: pinned)) }
+        sections.append(ResultSection(id: "suggestions", title: pinned.isEmpty ? nil : "Suggested",
+                                      items: suggested.prefix(max(4, 6 - pinned.count)).map(Self.asRow)))
         return sections
-    }
-
-    private func curatedQuickActions(excluding suggested: Set<String>) -> [ResultItem] {
-        let env = environment
-        var items = BuiltInCommands.quickActions(environment: env)
-        for (modID, cmdID) in [("switcher", "switch"), ("pdfs", "recent")] {
-            if let mod = env.modules.module(withID: modID),
-               let cmd = mod.commands().first(where: { $0.id == cmdID }) {
-                items.append(ModuleItems.item(cmd, module: mod))
-            }
-        }
-        items.append(BuiltInCommands.command("settings", "XCast Settings", subtitle: "Preferences, modules and hotkeys",
-                                             symbol: "gearshape.fill", color: .gray, accessory: "⌘,",
-                                             actions: [ItemAction("Open Settings", symbol: "gearshape") { $0.openSettings() }]))
-        return items.filter { !suggested.contains($0.id) }
     }
 
     static func asRow(_ item: ResultItem) -> ResultItem {
@@ -168,7 +142,7 @@ final class RootScreen: LauncherScreen {
     }
 
     private func searchableItems() -> [ResultItem] {
-        appItems() + staticItems() + environment.modules.commandItems()
+        appItems() + staticItems() + ToolDirectory.destinations(environment) + environment.modules.commandItems()
     }
 
     private func staticItems() -> [ResultItem] {

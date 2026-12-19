@@ -5,6 +5,7 @@ import XCastKit
 struct CaptureWorkspaceView: View {
     let services: CaptureServices
     @ObservedObject private var history: History
+    @Environment(\.colorScheme) private var scheme
     @State private var filter: Filter = .all
 
     enum Filter: String, CaseIterable {
@@ -33,18 +34,22 @@ struct CaptureWorkspaceView: View {
         VStack(spacing: 0) {
             RecordingBannerView(flow: services.recordingFlow, ui: services.recordingFlow.ui)
             HStack(spacing: 6) {
-                ForEach(Self.triggers, id: \.1) { title, action in
-                    Button { services.performFromLauncher(action) } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: action.symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.pink)
-                            Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                Button { services.performFromLauncher(.captureArea) } label: {
+                    Label("Capture Area", systemImage: "viewfinder")
+                        .font(.system(size: 13, weight: .semibold))
+                        .padding(.horizontal, 15).padding(.vertical, 8)
+                        .foregroundStyle(XCastSurface.invertedInk(for: scheme))
+                        .background(Capsule().fill(XCastSurface.invertedFill(for: scheme)))
+                }.buttonStyle(.plain)
+                Menu {
+                    ForEach(Self.triggers.dropFirst(), id: \.1) { _, action in
+                        Button { services.performFromLauncher(action) } label: {
+                            Label(action.title, systemImage: action.symbol)
                         }
-                        .frame(width: 48, height: 38)
-                        .xcastCard(radius: 8)
                     }
-                    .buttonStyle(.plain)
-                    .help(action.title)
-                }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.system(size: 17))
+                }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Other capture modes")
                 Spacer(minLength: 8)
                 Picker("", selection: $filter) {
                     ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -66,17 +71,22 @@ struct CaptureWorkspaceView: View {
             VStack(spacing: 8) {
                 Image(systemName: "photo.on.rectangle.angled").font(.system(size: 28, weight: .light)).foregroundStyle(.tertiary)
                 Text("No captures yet").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-                Text("Use the quick triggers above or your capture shortcuts.").font(.system(size: 11.5)).foregroundStyle(.tertiary)
+
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                    ForEach(filtered) { item in
-                        CaptureGalleryTile(item: item, services: services)
+                let days = Dictionary(grouping: filtered) { Calendar.current.startOfDay(for: $0.date) }
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                        Text(day.formatted(date: .long, time: .omitted)).font(.headline)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 230), spacing: 12)], spacing: 12) {
+                            ForEach(days[day] ?? []) { item in
+                                CaptureGalleryTile(item: item, services: services)
+                            }
+                        }
                     }
-                }
-                .padding(14)
+                }.padding(18)
             }
         }
     }
@@ -132,7 +142,7 @@ private struct CaptureGalleryTile: View {
                     Image(systemName: CaptureModule.kindSymbol(item.kind)).font(.system(size: 24)).foregroundStyle(.secondary)
                 }
             }
-            .frame(height: 116)
+            .frame(height: 146)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 if item.kind != .image {
@@ -160,7 +170,7 @@ private struct CaptureGalleryTile: View {
             }
 
             HStack {
-                Text(item.date.formatted(date: .abbreviated, time: .shortened))
+                Text(item.date.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
                 Text("\(item.width)×\(item.height)").font(.system(size: 10)).monospacedDigit().foregroundStyle(.tertiary)

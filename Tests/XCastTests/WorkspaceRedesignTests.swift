@@ -58,6 +58,39 @@ struct WorkspaceRedesignTests {
         #expect(vm.items.contains { $0.title == "Focus Action" })
     }
 
+    @Test func pinnedCommandsSurviveReopeningAndNeverDuplicateSuggestions() {
+        let vm = makeViewModel(modules: [StubWorkspaceModule(id: "focus", name: "Focus")])
+        vm.prepareForShow()
+        vm.togglePin("tool:focus")
+        vm.didHide()
+        vm.prepareForShow()
+        #expect(vm.sections.first(where: { $0.id == "pinned" })?.items.map(\.id) == ["cmd:clipboard-history", "tool:focus"])
+        #expect(vm.items.filter { $0.id == "tool:focus" }.count == 1)
+        vm.togglePin("tool:focus")
+        #expect(!vm.homePins.contains("tool:focus"))
+    }
+
+    @Test func directoryRestoresSearchSelectionAndSizeAfterPlayback() {
+        let vm = makeViewModel(modules: [StubWorkspaceModule(id: "media", name: "Media")])
+        vm.prepareForShow()
+        let homeSize = vm.contentSize
+        vm.push(ToolDirectory(environment: vm.environment))
+        vm.query = "Now Playing"
+        let id = "tool:media"
+        #expect(vm.items.contains { $0.id == id })
+        vm.selectedID = id
+        vm.openWorkspace("media")
+        #expect(vm.contentSize.width < homeSize.width)
+        #expect(vm.contentSize.height < homeSize.height)
+        vm.pop()
+        #expect(vm.currentScreen is ToolDirectory)
+        #expect(vm.query == "Now Playing")
+        #expect(vm.selectedID == id)
+        #expect(vm.contentSize == homeSize)
+        vm.pop()
+        #expect(vm.isAtRoot)
+    }
+
     @Test func homeMetricsShowOnlyAvailableReadings() {
         var item = ResultItem(id: "memory", title: "Memory Usage", icon: .symbol("memorychip", .gray), actions: [])
         item.style = .metric(value: "…", caption: "Memory", symbol: "memorychip", color: .gray)

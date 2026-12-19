@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 
 public enum XCastMetrics {
-    public static let launcherSize = CGSize(width: 800, height: 560)
+    public static let launcherSize = CGSize(width: 660, height: 404)
     public static let cornerRadius: CGFloat = 24
     public static let popoverRadius: CGFloat = 22
     public static let cardRadius: CGFloat = 16
     public static let pillRadius: CGFloat = 12
-    public static let headerHeight: CGFloat = 68
+    public static let headerHeight: CGFloat = 62
 }
 
 public enum XCastStatus {
@@ -57,7 +57,7 @@ public enum XCastSurface {
     }
 
     public static func selectionFill(for scheme: ColorScheme) -> Color {
-        pick(scheme, dark: .white.opacity(0.11), light: .black.opacity(0.065))
+        pick(scheme, dark: .white.opacity(0.11), light: .black.opacity(0.075))
     }
 
     public static func hoverFill(for scheme: ColorScheme) -> Color {

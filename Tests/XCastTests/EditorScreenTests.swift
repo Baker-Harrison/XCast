@@ -116,6 +116,7 @@ struct EditorScreenTests {
         let editor = makeEditor()
 
         controller.present(editor)
+        #expect(controller.panel.styleMask.contains(.resizable))
         #expect(controller.viewModel.contentSize == CGSize(width: 1100, height: 700))
 
         controller.viewModel.exitEditor()

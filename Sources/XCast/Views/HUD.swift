@@ -32,16 +32,8 @@ final class HUD {
         }
         panel.alphaValue = 0
         panel.orderFrontRegardless()
-        if let layer = hosting.layer {
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.94
-            scale.toValue = 1.0
-            scale.duration = 0.14
-            scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
-            layer.add(scale, forKey: "hudIn")
-        }
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.14
+            ctx.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.1
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             panel.animator().alphaValue = 1
         }
@@ -51,7 +43,7 @@ final class HUD {
             try? await Task.sleep(for: .milliseconds(1500))
             guard !Task.isCancelled else { return }
             await NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
+                ctx.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.14
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 0
             }

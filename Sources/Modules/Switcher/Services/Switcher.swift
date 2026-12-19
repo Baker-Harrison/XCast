@@ -167,7 +167,7 @@ final class Switcher {
         removeOutsideClickMonitor()
         previewStorage?.hide()
         livePreview.stop()
-        if let panel = panelStorage, prefs.fadeOutAnimation && panel.isVisible {
+        if let panel = panelStorage, prefs.fadeOutAnimation && panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             fadeGeneration += 1
             let gen = fadeGeneration
             NSAnimationContext.runAnimationGroup({ ctx in
@@ -242,7 +242,7 @@ final class Switcher {
             preview.hide(); livePreview.stop(); return
         }
         let w = items[selected]
-        preview.show(w, fadeIn: prefs.previewFadeIn)
+        preview.show(w, fadeIn: prefs.previewFadeIn && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         livePreview.show(w)
     }
 

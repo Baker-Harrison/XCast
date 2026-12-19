@@ -19,12 +19,12 @@ final class QuickAccess {
     func remove(_ card: QACard, animated: Bool = true) {
         guard let i = cards.firstIndex(where: { $0 === card }) else { return }
         cards.remove(at: i); card.cancelTimer()
-        if animated {
+        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let left = services.config.qaPosition == .left
             var f = card.panel.frame
             f.origin.x += left ? -(f.width + margin) : (f.width + margin)
             NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.2; card.panel.animator().setFrame(f, display: true); card.panel.animator().alphaValue = 0
+                ctx.duration = 0.14; card.panel.animator().setFrame(f, display: true); card.panel.animator().alphaValue = 0
             }, completionHandler: { Task { @MainActor in card.panel.orderOut(nil) } })
         } else {
             card.panel.orderOut(nil)
@@ -41,11 +41,14 @@ final class QuickAccess {
         for card in cards {
             let s = card.panel.frame.size
             let target = NSRect(x: left ? vf.minX + margin : vf.maxX - margin - s.width, y: y, width: s.width, height: s.height)
-            if card === newCard {
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                card.panel.setFrame(target, display: true)
+                if card === newCard { card.panel.orderFrontRegardless() }
+            } else if card === newCard {
                 var start = target; start.origin.x += left ? -(s.width + margin) : (s.width + margin)
                 card.panel.setFrame(start, display: false); card.panel.alphaValue = 1; card.panel.orderFrontRegardless()
                 NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.25; ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    ctx.duration = 0.16; ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                     card.panel.animator().setFrame(target, display: true)
                 }
             } else {

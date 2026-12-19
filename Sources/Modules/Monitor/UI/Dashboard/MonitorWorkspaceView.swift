@@ -17,7 +17,7 @@ struct MonitorWorkspaceView: View {
             MonitorHealthStrip(kinds: kinds)
             XCastHairline()
             HStack(spacing: 0) {
-                rail(kinds: kinds, active: activeKind).frame(width: 210)
+                rail(kinds: kinds, active: activeKind).frame(width: 254)
                 XCastHairline(.vertical)
                 MonitorDetail(kind: activeKind).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -94,6 +94,9 @@ private struct MonitorHealthStrip: View {
                 Text("All systems normal").font(.system(size: 12.5, weight: .medium)).foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))
             }
             Spacer()
+            Button { services.openSettings() } label: {
+                Image(systemName: "gearshape").frame(width: 28, height: 28)
+            }.buttonStyle(.plain).accessibilityLabel("Monitor settings")
             Button { services.openActivityMonitor() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "waveform.path.ecg").font(.system(size: 11.5, weight: .semibold))
@@ -132,7 +135,9 @@ private struct MonitorRailValue: View {
     }
 
     private func valueText(_ text: String) -> some View {
-        Text(text).font(.system(size: 12.5, weight: isSelected ? .semibold : .medium)).monospacedDigit()
-            .foregroundStyle(isSelected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
+        Text(text.replacingOccurrences(of: "  ↑", with: "\n↑"))
+            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium)).monospacedDigit()
+            .multilineTextAlignment(.trailing).minimumScaleFactor(0.82)
+            .foregroundStyle(isSelected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme)).lineLimit(2)
     }
 }

@@ -26,79 +26,77 @@ struct FocusWorkspaceView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
 
-            if model.selectedTab == .timer { timerContent(summary) } else { statsContent(summary) }
+            if model.selectedTab == .timer { timerContent } else { statsContent(summary) }
         }
     }
 
-    private func timerContent(_ summary: FocusStatsSummary) -> some View {
-        HStack(spacing: 20) {
-            VStack(spacing: 16) {
+    @Environment(\.finishWorkspace) private var finish
+    @Environment(\.colorScheme) private var scheme
+    @State private var selectedPreset = "Focus"
+    @State private var customMinutes: Int?
+    @State private var activity = Activity.tomato
+
+    private var timerContent: some View {
+        let minutes = customMinutes ?? model.tomatoMinutes
+        return VStack(spacing: 16) {
+            Spacer(minLength: 0)
+            if let prompt = model.pendingPrompt {
+                promptCard(prompt)
+            } else if model.phase != nil {
                 FocusClockRingView(model: model)
-                if let prompt = model.pendingPrompt {
-                    promptCard(prompt)
-                } else {
-                    HStack(spacing: 8) {
-                        if model.phase == nil {
-                            primaryButton("Start Focus", symbol: "play.fill", tint: XCastAccent.focus) { model.startTomato() }
-                            secondaryButton("Break", symbol: "cup.and.saucer.fill") { model.startShortBreak() }
-                        } else {
-                            primaryButton(model.isPaused ? "Resume" : "Pause",
-                                          symbol: model.isPaused ? "play.fill" : "pause.fill",
-                                          tint: accent) { model.togglePause() }
-                            secondaryButton("+5m", symbol: "plus") { model.snoozeFive() }
-                            secondaryButton("Stop", symbol: "stop.fill") { model.stop() }
-                        }
-                    }
-                    .disabled(!model.controlsEnabled)
-                    .opacity(model.controlsEnabled ? 1 : 0.45)
+                HStack(spacing: 12) {
+                    primaryButton(model.isPaused ? "Resume" : "Pause", symbol: model.isPaused ? "play.fill" : "pause.fill",
+                                  tint: accent) { model.togglePause() }
+                    secondaryButton("+5m", symbol: "plus") { model.snoozeFive() }
+                    secondaryButton("Stop", symbol: "stop.fill") { model.stop() }
+                }.disabled(!model.controlsEnabled)
+            } else {
+                Text("\(minutes):00").font(.system(size: 62, weight: .semibold)).monospacedDigit().tracking(-2)
+                HStack(spacing: 8) {
+                    duration("Focus", .tomato, model.tomatoMinutes)
+                    duration("Deep", .tomato, 50)
+                    duration("Break", .shortBreak, model.shortBreakMinutes)
+                    duration("Long", .longBreak, model.longBreakMinutes)
                 }
-                if let problem = model.blockingProblem {
-                    Text(problem).font(.system(size: 11)).foregroundStyle(XCastAccent.focus).multilineTextAlignment(.center)
-                }
-            }
-            .frame(width: 280)
-            .frame(maxHeight: .infinity)
-
-            VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 6) {
-                    XCastSectionHeader("Current Goal")
-                    TextField("What are you focusing on?", text: $model.goal)
-                        .textFieldStyle(.plain).font(.system(size: 13))
-                        .padding(.horizontal, 12).padding(.vertical, 9).xcastCard(radius: 9)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    XCastSectionHeader("Quick Start")
-                    HStack(spacing: 6) {
-                        presetChip("Focus", "\(model.tomatoMinutes)m", tint: XCastAccent.focus) { model.start(.tomato, minutes: model.tomatoMinutes) }
-                        presetChip("Deep", "50m", tint: XCastAccent.focus) { model.start(.tomato, minutes: 50) }
-                        presetChip("Break", "\(model.shortBreakMinutes)m", tint: XCastAccent.breakTint) { model.start(.shortBreak, minutes: model.shortBreakMinutes) }
-                        presetChip("Long", "\(model.longBreakMinutes)m", tint: XCastAccent.breakTint) { model.start(.longBreak, minutes: model.longBreakMinutes) }
-                    }
-                    .disabled(!model.controlsEnabled)
-                    .opacity(model.controlsEnabled ? 1 : 0.45)
-                }
-                HStack(spacing: 10) {
-                    XCastIconBadge(symbol: "hand.raised.fill", color: model.blockingEnabled ? XCastAccent.focus : .gray, size: 28, monochrome: !model.blockingEnabled)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Distraction Blocking").font(.system(size: 12.5, weight: .semibold))
-                        Text("\(model.blockedSites.count) websites · \(model.blockedApps.count) apps").font(.system(size: 11)).foregroundStyle(.secondary)
-                    }
+                TextField("Optional goal", text: $model.goal)
+                    .textFieldStyle(.plain).font(.system(size: 14))
+                    .padding(12).xcastCard(radius: 10)
+                HStack {
+                    Toggle("Block distractions", isOn: $model.blockingEnabled).toggleStyle(.switch).controlSize(.small)
                     Spacer()
-                    Toggle("", isOn: $model.blockingEnabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    Button {
+                        model.start(activity, minutes: minutes)
+                        finish()
+                    } label: {
+                        Text("Start " + activity.title).font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(XCastSurface.invertedInk(for: scheme))
+                            .padding(.horizontal, 19).padding(.vertical, 10)
+                            .background(Capsule().fill(XCastSurface.invertedFill(for: scheme)))
+                    }.buttonStyle(.plain).disabled(!model.controlsEnabled)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .xcastCard(selected: model.blockingEnabled, tint: model.blockingEnabled ? XCastAccent.focus : nil, radius: 10)
-
-                HStack(spacing: 10) {
-                    statTile("Today", "\(summary.todayCount)", "sessions")
-                    statTile("Focus Time", formatMinutes(summary.todayMinutes), "today")
-                    statTile("This Week", formatMinutes(summary.currentWeekMinutes), "total")
-                }
-                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .padding(.horizontal, 18).padding(.bottom, 14)
+            if let problem = model.blockingProblem {
+                Text(problem).font(.caption).foregroundStyle(.red)
+            }
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 24).padding(.bottom, 12)
+    }
+
+    private func duration(_ title: String, _ phase: Activity, _ minutes: Int) -> some View {
+        let selected = selectedPreset == title
+        return Button {
+            selectedPreset = title
+            customMinutes = minutes
+            activity = phase
+        } label: {
+            VStack(spacing: 2) {
+                Text("\(minutes)m").font(.system(size: 14, weight: .semibold))
+                Text(title).font(.system(size: 12))
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 8)
+            .foregroundStyle(selected ? XCastSurface.invertedInk(for: scheme) : Color.primary)
+            .background(RoundedRectangle(cornerRadius: 11).fill(selected ? XCastSurface.invertedFill(for: scheme) : XCastSurface.control(for: scheme)))
+        }.buttonStyle(.plain)
     }
 
     private func promptCard(_ prompt: Prompt) -> some View {
@@ -144,7 +142,7 @@ struct FocusWorkspaceView: View {
                                     .frame(height: max(day.minutes > 0 ? 8 : 3, geo.size.height * fraction))
                             }
                         }
-                        .frame(height: 165)
+                        .frame(height: 128)
                         Text(Self.dayFormatter.string(from: day.date))
                             .font(.system(size: 11.5, weight: day.isToday ? .semibold : .regular))
                             .foregroundStyle(day.isToday ? .primary : .secondary)
@@ -182,17 +180,6 @@ struct FocusWorkspaceView: View {
                 Text(title).font(.system(size: 12, weight: .medium))
             }
             .foregroundStyle(.primary).padding(.horizontal, 11).padding(.vertical, 8).xcastCard(radius: 16)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func presetChip(_ title: String, _ duration: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Text(duration).font(.system(size: 13.5, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(.primary)
-                Text(title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 8).xcastCard(tint: tint, radius: 9)
         }
         .buttonStyle(.plain)
     }

@@ -7,6 +7,7 @@ import XCastKit
 final class AppSettings: ObservableObject {
     private let defaults: PreferenceStore
 
+    @Published var shortcutUnavailable = false
     @Published var launcherHotKey: HotKeyCombo { didSet { defaults.encode(launcherHotKey, forKey: "launcherHotKey") } }
     @Published var clipboardHistoryEnabled: Bool { didSet { defaults.set(clipboardHistoryEnabled, forKey: "clipboardHistoryEnabled") } }
     @Published var clipboardHistoryLimit: Int { didSet { defaults.set(clipboardHistoryLimit, forKey: "clipboardHistoryLimit") } }

@@ -20,7 +20,7 @@ struct QuickLookOverlay: View {
                     Text(item.title).font(.system(size: 13, weight: .semibold))
                     if let subtitle = item.subtitle { Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary) }
                     Spacer()
-                    HStack(spacing: 5) { XCastKeyCap("← →", compact: true); XCastKeyCap("Space", compact: true) }
+
                 }
                 .foregroundStyle(.white)
             }
@@ -43,17 +43,12 @@ struct DetailPaneView: View {
                     FilePreviewView(path: path, size: 320, cornerRadius: 8)
                         .frame(maxWidth: .infinity, maxHeight: 210).padding([.horizontal, .top], 14)
                 }
-                ScrollView {
-                    Text(detail.text)
-                        .font(detail.isMonospaced ? Font.system(size: 12.5, design: .monospaced) : Font.system(size: 13))
-                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .topLeading).padding(14)
-                }
                 if !detail.metadata.isEmpty {
                     Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 1)
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(Array(detail.metadata.enumerated()), id: \.offset) { _, entry in
                             HStack(spacing: 8) {
-                                Text(entry.label).foregroundStyle(.tertiary)
+                                Text(entry.label).foregroundStyle(.secondary)
                                 Spacer()
                                 Text(entry.value).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                             }
@@ -61,6 +56,11 @@ struct DetailPaneView: View {
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
+                }
+                ScrollView {
+                    Text(detail.text)
+                        .font(detail.isMonospaced ? Font.system(size: 12.5, design: .monospaced) : Font.system(size: 13))
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .topLeading).padding(14)
                 }
             }
         } else {
@@ -82,24 +82,33 @@ struct ActionPanelView: View {
                 .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
                 .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
             XCastHairline().padding(.horizontal, 8).padding(.bottom, 4)
-            ForEach(Array(item.actions.enumerated()), id: \.element.id) { index, action in
-                let selected = index == selectedIndex
-                HStack(spacing: 11) {
-                    Image(systemName: action.symbol).font(.system(size: 13, weight: .medium)).symbolRenderingMode(.hierarchical)
-                        .frame(width: 18)
-                        .foregroundStyle(action.isDestructive ? XCastStatus.critical : (selected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme)))
-                    Text(action.title).font(.system(size: 13, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(action.isDestructive ? XCastStatus.critical : Color.primary).lineLimit(1)
-                    Spacer(minLength: 12)
-                    if let shortcut = index == 0 ? "↵" : (index == 1 ? "⌘↵" : action.shortcut?.display) {
-                        XCastKeyCap(shortcut, compact: true)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(Array(item.actions.enumerated()), id: \.element.id) { index, action in
+                            let selected = index == selectedIndex
+                            HStack(spacing: 11) {
+                                Image(systemName: action.symbol).font(.system(size: 13, weight: .medium)).symbolRenderingMode(.hierarchical)
+                                    .frame(width: 18)
+                                    .foregroundStyle(action.isDestructive ? XCastStatus.critical : (selected ? Color.primary : XCastSurface.secondaryInk(for: colorScheme)))
+                                Text(action.title).font(.system(size: 13, weight: selected ? .semibold : .medium))
+                                    .foregroundStyle(action.isDestructive ? XCastStatus.critical : Color.primary).lineLimit(1)
+                                Spacer(minLength: 12)
+                                if let shortcut = index == 0 ? "↵" : (index == 1 ? "⌘↵" : action.shortcut?.display) {
+                                    XCastKeyCap(shortcut, compact: true)
+                                }
+                            }
+                            .padding(.horizontal, 12).frame(height: 36)
+                            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? XCastSurface.selectionFill(for: colorScheme) : Color.clear))
+                            .contentShape(Rectangle())
+                            .onContinuousHover { if case .active = $0 { onHover(index) } }
+                            .id(index)
+                            .onTapGesture { onSelect(index) }
+                        }
                     }
                 }
-                .padding(.horizontal, 12).frame(height: 36)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? XCastSurface.selectionFill(for: colorScheme) : Color.clear))
-                .contentShape(Rectangle())
-                .onContinuousHover { if case .active = $0 { onHover(index) } }
-                .onTapGesture { onSelect(index) }
+                .frame(height: CGFloat(min(8, item.actions.count)) * 38)
+                .onChange(of: selectedIndex) { _, index in proxy.scrollTo(index) }
             }
         }
         .padding(7).frame(width: 292)

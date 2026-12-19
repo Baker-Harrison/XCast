@@ -67,7 +67,16 @@ final class Monitor {
         timer = MainThread.repeating(every: i, tolerance: SamplerTiming.tolerance(i)) { [weak self] in self?.tick() }
     }
 
-    func setLauncherViewing(_ open: Bool) { updateViewers { $0.launcherOpen = open; if !open { $0.launcherFocus = nil } } }
+    private var launcherViewCount = 0
+
+    func setLauncherViewing(_ open: Bool) {
+        launcherViewCount = max(0, launcherViewCount + (open ? 1 : -1))
+        let visible = launcherViewCount > 0
+        updateViewers {
+            $0.launcherOpen = visible
+            if !visible { $0.launcherFocus = nil }
+        }
+    }
     func setLauncherFocus(_ kind: ModuleKind?) { updateViewers { $0.launcherFocus = kind } }
 
     private func updateViewers(_ change: (inout MonitorViewers) -> Void) {

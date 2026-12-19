@@ -52,7 +52,12 @@ final class OverlayController {
     private let store: Store
     private var windows: [NSScreen: (OverlayWindow, SnapOverlayView)] = [:]
 
-    init(store: Store) { self.store = store }
+    private let level: NSWindow.Level
+
+    init(store: Store, level: NSWindow.Level = .statusBar) {
+        self.store = store
+        self.level = level
+    }
 
     func show(activation: [NSScreen: [(CGRect, Bool)]], target: (NSScreen, CGRect)?) {
         var activeScreens = Set<NSScreen>()
@@ -70,6 +75,7 @@ final class OverlayController {
 
     private func make(_ s: NSScreen) -> (OverlayWindow, SnapOverlayView) {
         let w = OverlayWindow(frame: s.frame), v = SnapOverlayView(frame: CGRect(origin: .zero, size: s.frame.size))
+        w.level = level
         v.store = store; w.contentView = v; windows[s] = (w, v); return (w, v)
     }
 

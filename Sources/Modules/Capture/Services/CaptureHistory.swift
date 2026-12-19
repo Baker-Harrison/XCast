@@ -118,10 +118,12 @@ final class History: ObservableObject {
         }
     }
 
-    func writeImage(_ image: CGImage, to url: URL, format: ImageFormat, quality: Double = 0.9) {
+    func writeImage(_ image: CGImage, to url: URL, format: ImageFormat, quality: Double = 0.9,
+                    onSaved: (@MainActor @Sendable (Bool) -> Void)? = nil) {
         io.async {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? ImageExport.write(image, to: url, format: format, quality: quality)
+            let success = (try? ImageExport.write(image, to: url, format: format, quality: quality)) != nil
+            Task { @MainActor in onSaved?(success) }
         }
     }
 

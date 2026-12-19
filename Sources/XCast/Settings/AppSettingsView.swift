@@ -190,28 +190,44 @@ final class SettingsWindowController {
 }
 
 struct SettingsSidebarView: View {
+    @State private var query = ""
+
+    private func matches(_ title: String) -> Bool {
+        query.isEmpty || title.localizedCaseInsensitiveContains(query)
+    }
+
     @ObservedObject var registry: ModuleRegistry
     @ObservedObject var state: SettingsState
 
     var body: some View {
-        List(selection: Binding(get: { state.tab }, set: { if let v = $0 { state.tab = v } })) {
-            Section {
-                ForEach(SettingsTab.builtIn, id: \.self) { tab in
-                    SidebarLabel(title: tab.title, symbol: tab.symbol, color: tab.color).tag(tab)
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Find settings", text: $query).textFieldStyle(.plain)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).accessibilityLabel("Clear")
+                }
+            }.padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 9)).padding(10)
+            List(selection: Binding(get: { state.tab }, set: { if let v = $0 { state.tab = v } })) {
+                Section {
+                    ForEach(SettingsTab.builtIn.filter { matches($0 == .general ? "General launcher hotkey search clipboard history login menu bar" : $0.title) }, id: \.self) { tab in
+                        SidebarLabel(title: tab.title, symbol: tab.symbol, color: tab.color).tag(tab)
+                    }
+                }
+                Section("Tools") {
+                    ForEach(registry.modules.filter { matches($0.name + " " + $0.summary) }, id: \.id) { m in
+                        SidebarLabel(title: m.name, symbol: m.symbol, color: m.color, dimmed: !registry.enabledIDs.contains(m.id))
+                            .tag(SettingsTab.module(m.id))
+                    }
+                }
+                Section {
+                    if matches("Permissions privacy accessibility") { SidebarLabel(title: "Permissions", symbol: SettingsTab.permissions.symbol, color: .blue).tag(SettingsTab.permissions) }
+                    if matches("About") { SidebarLabel(title: "About", symbol: SettingsTab.about.symbol, color: .gray).tag(SettingsTab.about) }
                 }
             }
-            Section("Modules") {
-                ForEach(registry.modules, id: \.id) { m in
-                    SidebarLabel(title: m.name, symbol: m.symbol, color: m.color, dimmed: !registry.enabledIDs.contains(m.id))
-                        .tag(SettingsTab.module(m.id))
-                }
-            }
-            Section {
-                SidebarLabel(title: "Permissions", symbol: SettingsTab.permissions.symbol, color: .blue).tag(SettingsTab.permissions)
-                SidebarLabel(title: "About", symbol: SettingsTab.about.symbol, color: .gray).tag(SettingsTab.about)
-            }
+            .listStyle(.sidebar)
         }
-        .listStyle(.sidebar)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

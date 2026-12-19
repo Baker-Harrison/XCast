@@ -76,17 +76,12 @@ final class LauncherWindowController: NSObject {
     }
 
     func openWorkspace(_ id: String) {
-        if !isVisible { show() }
+        if !isVisible && id != "monitor" { show() }
         viewModel.openWorkspace(id)
     }
 
     private func animateIn() {
-        if let layer = panel.contentView?.layer {
-            let scale = CABasicAnimation(keyPath: "transform.scale")
-            scale.fromValue = 0.985; scale.toValue = 1.0; scale.duration = 0.11
-            scale.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
-            layer.add(scale, forKey: "launcherShowScale")
-        }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.alphaValue = 1; return }
         NSAnimationContext.runAnimationGroup {
             $0.duration = 0.11; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             panel.animator().alphaValue = 1
@@ -127,8 +122,17 @@ final class LauncherWindowController: NSObject {
         let origin = NSPoint(x: min(max(old.midX - width / 2, visible.minX), visible.maxX - width),
                              y: min(max(old.maxY - height, visible.minY), visible.maxY - height)).rounded()
         let frame = NSRect(origin: origin, size: NSSize(width: width, height: height))
-        panel.lockSize(frame.size)
-        guard panel.isVisible, frame != old else { panel.setFrame(frame, display: true); return }
+        if viewModel.isEditing {
+            panel.styleMask.insert(.resizable)
+            panel.minSize = NSSize(width: min(960, width), height: min(480, height))
+            panel.maxSize = NSSize(width: 10000, height: 10000)
+            panel.contentMinSize = panel.minSize
+            panel.contentMaxSize = panel.maxSize
+        } else {
+            panel.styleMask.remove(.resizable)
+            panel.lockSize(frame.size)
+        }
+        guard panel.isVisible, frame != old, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.setFrame(frame, display: true); return }
         NSAnimationContext.runAnimationGroup {
             $0.duration = Self.resizeDuration; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             panel.animator().setFrame(frame, display: true)

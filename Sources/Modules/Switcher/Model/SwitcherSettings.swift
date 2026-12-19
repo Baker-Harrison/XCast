@@ -136,7 +136,7 @@ struct SwitcherSettings: Codable, Equatable, Sendable {
     var titleTruncation: TitleTruncation = .end
     var appIconsShowTitles = true, hideStatusIcons = false, hideSpaceLabels = false, hideColoredCircles = false, hideAppBadges = false
     var showOnScreen: ShowOnScreen = .activeScreen
-    var previewSelectedWindow = false, fadeOutAnimation = false, previewFadeIn = true, showSearchHint = true, captureInBackground = false
+    var previewSelectedWindow = false, fadeOutAnimation = false, previewFadeIn = true, showSearchHint = false, captureInBackground = false
     var apparitionDelayMs: Double = 0, maxWidthPercent: Double = 80, maxHeightPercent: Double = 80
     var exceptions: [ExceptionRule] = ExceptionRule.defaults
 

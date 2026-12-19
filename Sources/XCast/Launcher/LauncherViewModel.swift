@@ -96,8 +96,13 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func openWorkspace(_ id: String) {
+        if id == "monitor", controller != nil, let workspace = environment.modules.workspace(for: id) {
+            close()
+            environment.modules.monitorInspector.present(workspace) { [weak self] in self?.openSettings(.module(id)) }
+            return
+        }
         if currentScreen.moduleID == id && !isAtRoot { return }
-        if !isAtRoot { popToRoot() }
+        if !isAtRoot && !(currentScreen is ToolDirectory) { popToRoot() }
         switch id {
         case "clipboard":
             push(ClipboardScreen(environment: environment))
@@ -213,7 +218,7 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func syncContentSize() {
-        let size = currentScreen.hostedEditor?.preferredSize ?? LauncherWindowController.size
+        let size = presentationSize
         guard size != contentSize || controller?.panel.frame.size != size else { return }
         contentSize = size
         controller?.resize(to: size)

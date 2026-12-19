@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         watchMemoryPressure()
 
         environment.settings.$launcherHotKey.dropFirst()
-            .sink { [weak self] _ in self?.registerHotKey() }
+            .sink { [weak self] combo in self?.registerHotKey(combo) }
             .store(in: &cancellables)
         environment.settings.$showMenuBarIcon.removeDuplicates()
             .sink { [weak self] show in self?.menuBar.setUserWantsIcon(show) }
@@ -42,8 +42,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
             PreferenceStore.standard.set(true, forKey: "hasLaunchedBefore")
             MainThread.after(0.4) { [weak self] in
                 self?.launcher.show()
-                HUD.show("XCast is running – press \(self?.environment.settings.launcherHotKey.displayString ?? "⌥Space")",
-                         symbol: "command")
             }
         }
     }
@@ -110,10 +108,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         memoryPressure = source
     }
 
-    private func registerHotKey() {
+    private func registerHotKey(_ updated: HotKeyCombo? = nil) {
         hotKey = nil
-        let combo = environment.settings.launcherHotKey
+        let combo = updated ?? environment.settings.launcherHotKey
         hotKey = HotKey(combo: combo) { [weak self] in self?.launcher.toggle() }
+        environment.settings.shortcutUnavailable = hotKey == nil
         if hotKey == nil {
             NSLog("XCast: could not register hotkey \(combo.displayString); it may be in use by another app.")
         }
@@ -126,13 +125,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
         open.toolTip = environment.settings.launcherHotKey.displayString
         menu.addItem(open)
         menu.addItem(.separator())
+        let tools = NSMenu()
         for ws in WorkspaceDescriptor.all where ws.id == "clipboard" || environment.modules.module(withID: ws.id) != nil {
             let item = NSMenuItem(title: ws.menuTitle, action: #selector(openWorkspaceFromMenu(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = ws.id
             item.image = NSImage(systemSymbolName: ws.menuSymbol, accessibilityDescription: nil)
-            menu.addItem(item)
+            tools.addItem(item)
         }
+        let directory = NSMenuItem(title: "Tools", action: nil, keyEquivalent: "")
+        directory.submenu = tools
+        directory.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
+        menu.addItem(directory)
         let moduleItems = environment.modules.menuItems()
         if !moduleItems.isEmpty {
             menu.addItem(.separator())

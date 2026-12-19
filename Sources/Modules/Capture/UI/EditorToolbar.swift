@@ -12,6 +12,7 @@ struct CaptureHoverButtonStyle: ButtonStyle {
     }
 
     private struct BodyView: View {
+        @Environment(\.colorScheme) private var scheme
         let label: ButtonStyleConfiguration.Label
         let pressed: Bool
         let radius: CGFloat
@@ -21,10 +22,9 @@ struct CaptureHoverButtonStyle: ButtonStyle {
 
         var body: some View {
             label
-                .foregroundStyle(selected || prominent ? Color.white : Color.primary)
+                .foregroundStyle(selected || prominent ? XCastSurface.invertedInk(for: scheme) : Color.primary)
                 .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill))
                 .overlay(prominent ? RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.white.opacity(0.18), lineWidth: 1) : nil)
-                .shadow(color: prominent ? Color.accentColor.opacity(hovering ? 0.45 : 0.25) : .clear, radius: 5, y: 1)
                 .scaleEffect(prominent && pressed ? 0.97 : 1)
                 .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .onHover { hovering = $0 }
@@ -32,8 +32,7 @@ struct CaptureHoverButtonStyle: ButtonStyle {
         }
 
         private var fill: Color {
-            if prominent { return Color.accentColor.opacity(pressed ? 0.8 : hovering ? 1 : 0.92) }
-            if selected { return Color.accentColor }
+            if prominent || selected { return XCastSurface.invertedFill(for: scheme).opacity(pressed ? 0.8 : 1) }
             return Color.primary.opacity(pressed ? 0.16 : hovering ? 0.09 : 0.0001)
         }
     }
@@ -86,10 +85,20 @@ struct EditorToolbar: View {
 
             HStack(spacing: 2) {
                 Button { model.canvas?.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 30, height: 30) }
-                    .buttonStyle(CaptureHoverButtonStyle()).disabled(!model.canUndo).help("Undo ⌘Z")
+                    .buttonStyle(CaptureHoverButtonStyle()).disabled(!model.canUndo).help("Undo")
                 Button { model.canvas?.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(width: 30, height: 30) }
-                    .buttonStyle(CaptureHoverButtonStyle()).disabled(!model.canRedo).help("Redo ⇧⌘Z")
+                    .buttonStyle(CaptureHoverButtonStyle()).disabled(!model.canRedo).help("Redo")
             }
+
+            if model.saveFailed {
+                Button("Retry Save") { session.save() }.foregroundStyle(.red)
+            }
+            Menu {
+                Button("Pin to Screen") { session.pin() }
+                Button("Save As…") { session.saveAs() }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 16))
+            }.menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Image actions")
 
             Button { session.done() } label: {
                 HStack(spacing: 6) {
@@ -99,7 +108,7 @@ struct EditorToolbar: View {
                 .padding(.horizontal, 14).frame(height: 30)
             }
             .buttonStyle(CaptureHoverButtonStyle(prominent: true))
-            .help("Done Esc")
+            .help("Done")
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)
