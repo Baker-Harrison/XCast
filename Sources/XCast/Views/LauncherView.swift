@@ -119,10 +119,6 @@ struct LauncherView: View {
                 }
                 if viewModel.idleSearch {
                     ActivityMenu(viewModel: viewModel)
-                    HeaderCircleButton(symbol: "square.grid.2x2", help: "All Tools") {
-                        viewModel.push(ToolDirectory(environment: viewModel.environment))
-                    }
-                    .accessibilityLabel("All Tools")
                 } else if !viewModel.isAtRoot {
                     Text(viewModel.currentScreen.title)
                         .font(.system(size: 11.5, weight: .semibold))

@@ -80,6 +80,18 @@ struct WorkspaceRedesignTests {
         #expect(RootRanking.rank([item], query: "left", usage: usage).count == 1)
     }
 
+    @Test func directoryOpensFromAnExplicitSearch() throws {
+        let vm = makeViewModel(modules: [])
+        vm.prepareForShow()
+        vm.query = "to"
+        #expect(!vm.items.contains { $0.id == "cmd:all-tools" })
+        vm.query = "Tools"
+        let tools = try #require(vm.items.first)
+        #expect(tools.id == "cmd:all-tools")
+        vm.run(tools)
+        #expect(vm.currentScreen is ToolDirectory)
+    }
+
     @Test func pinnedCommandsSurviveReopeningAndNeverDuplicateSuggestions() {
         let vm = makeViewModel(modules: [StubWorkspaceModule(id: "focus", name: "Focus")])
         vm.prepareForShow()

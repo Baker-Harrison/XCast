@@ -59,6 +59,12 @@ final class RootScreen: LauncherScreen {
         }
 
         var direct: [ResultItem] = []
+        if ["tools", "all tools"].contains(query.lowercased()) {
+            direct.append(BuiltInCommands.command("all-tools", "All Tools", symbol: "square.grid.2x2", color: .primary,
+                actions: [ItemAction("Open", symbol: "arrow.right") { [environment] in
+                    $0.push(ToolDirectory(environment: environment))
+                }]))
+        }
         for link in environment.quickLinks.links where link.needsQuery {
             if let argument = link.argument(fromInput: query), let url = link.url(for: argument) {
                 direct.append(ResultItem(id: "quicklink-direct:\(link.id)", title: "\(link.name): \(argument)",
