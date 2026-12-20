@@ -53,7 +53,7 @@ public final class WindowsModule: XCastModule {
                         makeView: { [weak self] in guard let self else { return AnyView(EmptyView()) }; return AnyView(WindowsWorkspaceView(module: self)) })
     }
 
-    public func menuItems() -> [NSMenuItem] { menu.map { [$0.makeMenuItem()] } ?? [] }
+    public func menuItems() -> [NSMenuItem] { menu.map { [submenu(delegate: $0)] } ?? [] }
     public func settingsView() -> AnyView? { AnyView(WindowsSettingsView(store: store, sync: cloudSync, hotKeys: hotKeys)) }
     public var permissions: [ModulePermission] {
         [ModulePermission(.accessibility, reason: "Move and resize windows, snap the ones you drag to screen edges, and show the green button menu.")]

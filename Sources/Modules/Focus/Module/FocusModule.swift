@@ -179,11 +179,6 @@ public final class FocusModule: XCastModule {
         return "\(done.count) focus session\(done.count == 1 ? "" : "s") this week · \(hours)"
     }
 
-    private func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String,
-                         keywords: [String] = [], run: @escaping @MainActor () -> String?) -> ModuleCommand {
-        ModuleCommand(id: id, title: title, subtitle: subtitle, icon: .symbol(symbol, color), keywords: keywords, action: .run(run))
-    }
-
     public func livePills() -> [ModuleLivePill] {
         guard let phase = model.phase else { return [] }
         model.now = Date()
@@ -216,6 +211,6 @@ public final class FocusModule: XCastModule {
         )
     }
 
-    public func menuItems() -> [NSMenuItem] { controller.map { [$0.makeEmbeddedMenuItem()] } ?? [] }
+    public func menuItems() -> [NSMenuItem] { controller.map { [submenu(delegate: $0)] } ?? [] }
     public func settingsView() -> AnyView? { AnyView(FocusSettingsView(model: model)) }
 }

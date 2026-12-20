@@ -25,6 +25,23 @@ public protocol XCastModule: AnyObject {
 }
 
 public extension XCastModule {
+    func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String,
+                 keywords: [String] = [], run: @escaping @MainActor () -> String?) -> ModuleCommand {
+        ModuleCommand(id: id, title: title, subtitle: subtitle, icon: .symbol(symbol, color), keywords: keywords, action: .run(run))
+    }
+
+    func submenu(delegate: NSMenuDelegate, icon: String? = nil, autoenablesItems: Bool = false,
+                 configure: (NSMenu) -> Void = { _ in }) -> NSMenuItem {
+        let menu = NSMenu()
+        menu.delegate = delegate
+        menu.autoenablesItems = autoenablesItems
+        let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: icon ?? symbol, accessibilityDescription: nil)
+        item.submenu = menu
+        configure(menu)
+        return item
+    }
+
     func results(for query: String) -> [ModuleCommand] { [] }
     func launcherHighlights() -> [ModuleCommand] { [] }
     func livePills() -> [ModuleLivePill] { [] }

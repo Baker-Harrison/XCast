@@ -136,9 +136,4 @@ extension WindowsModule {
     }
 
     static func symbol(for c: Command) -> String { c.key.flatMap { symbols[$0] } ?? "rectangle.dashed" }
-
-    private func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String,
-                         keywords: [String] = [], run: @escaping @MainActor () -> String?) -> ModuleCommand {
-        ModuleCommand(id: id, title: title, subtitle: subtitle, icon: .symbol(symbol, color), keywords: keywords, action: .run(run))
-    }
 }

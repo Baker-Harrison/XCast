@@ -164,12 +164,7 @@ public final class MonitorModule: XCastModule {
     var unit: TempUnit { settings.value.tempUnit }
     var bits: Bool { settings.value.network.useBits }
 
-    func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String,
-                 keywords: [String] = [], run: @escaping @MainActor () -> String?) -> ModuleCommand {
-        ModuleCommand(id: id, title: title, subtitle: subtitle, icon: .symbol(symbol, color), keywords: keywords, action: .run(run))
-    }
-
-    public func menuItems() -> [NSMenuItem] { started ? [menuController.makeItem(title: name, symbol: symbol)] : [] }
+    public func menuItems() -> [NSMenuItem] { started ? [submenu(delegate: menuController, configure: menuController.menuNeedsUpdate)] : [] }
     public func settingsView() -> AnyView? { AnyView(MonitorSettingsView().monitorEnvironment(services)) }
 
     public var permissions: [ModulePermission] {

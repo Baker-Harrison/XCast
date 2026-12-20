@@ -153,6 +153,19 @@ struct WorkspaceRedesignTests {
         #expect(vm.dockWorkspaces.map { $0.activity?.id } == [nil, "p2", "p1"])
     }
 
+    @Test func moduleSubmenuPreservesDelegateAndInitialContents() throws {
+        final class Delegate: NSObject, NSMenuDelegate {}
+        let delegate = Delegate()
+        let module = StubWorkspaceModule(id: "focus", name: "Focus")
+        let item = module.submenu(delegate: delegate) { $0.addItem(withTitle: "Start", action: nil, keyEquivalent: "") }
+        let menu = try #require(item.submenu)
+        #expect(item.title == module.name)
+        #expect(menu.delegate === delegate)
+        #expect(!menu.autoenablesItems)
+        #expect(menu.items.map(\.title) == ["Start"])
+        #expect(module.submenu(delegate: delegate, autoenablesItems: true).submenu?.autoenablesItems == true)
+    }
+
     @Test func openWorkspacePushesAndPopDismissesWithLifecycle() {
         let mod = StubWorkspaceModule(id: "focus", name: "Focus")
         let vm = makeViewModel(modules: [mod])
@@ -166,5 +179,14 @@ struct WorkspaceRedesignTests {
         vm.pop()
         #expect(vm.isAtRoot)
         #expect(mod.disappeared == 1)
+
+        vm.query = "Focus"
+        vm.openWorkspace("focus")
+        vm.didHide()
+        vm.prepareForShow()
+        #expect(vm.isAtRoot)
+        #expect(vm.query.isEmpty)
+        #expect(mod.disappeared == 2)
+        vm.didHide()
     }
 }

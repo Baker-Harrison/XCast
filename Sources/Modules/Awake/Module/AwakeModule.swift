@@ -124,7 +124,7 @@ public final class AwakeModule: XCastModule {
         )
     }
 
-    public func menuItems() -> [NSMenuItem] { statusMenu.map { [$0.makeEmbeddedMenuItem()] } ?? [] }
+    public func menuItems() -> [NSMenuItem] { statusMenu.map { [submenu(delegate: $0, icon: settings.value.iconStyle.activeSymbol)] } ?? [] }
     public func settingsView() -> AnyView? { AnyView(AwakeSettingsView(awake: self)) }
 
     public var permissions: [ModulePermission] {

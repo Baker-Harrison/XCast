@@ -7,14 +7,7 @@ enum ImageExport {
     static func data(_ img: CGImage, format: ImageFormat, quality: Double = 0.9) -> Data? {
         let data = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(data, format.utType.identifier as CFString, 1, nil) else { return nil }
-        var props: [CFString: Any] = [:]
-        var image = img
-        if format == .jpg || format == .heic {
-            props[kCGImageDestinationLossyCompressionQuality] = quality
-            if format == .jpg { image = img.flattened() }
-        }
-        CGImageDestinationAddImage(dest, image, props as CFDictionary)
-        guard CGImageDestinationFinalize(dest) else { return nil }
+        guard encode(img, to: dest, format: format, quality: quality) else { return nil }
         return data as Data
     }
 
@@ -23,6 +16,14 @@ enum ImageExport {
         guard let dest = CGImageDestinationCreateWithURL(tmp as CFURL, format.utType.identifier as CFString, 1, nil) else {
             throw CaptureError.failed("Could not encode image")
         }
+        guard encode(img, to: dest, format: format, quality: quality) else {
+            try? FileManager.default.removeItem(at: tmp)
+            throw CaptureError.failed("Could not encode image")
+        }
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+    }
+
+    private static func encode(_ img: CGImage, to dest: CGImageDestination, format: ImageFormat, quality: Double) -> Bool {
         var props: [CFString: Any] = [:]
         var image = img
         if format == .jpg || format == .heic {
@@ -30,11 +31,7 @@ enum ImageExport {
             if format == .jpg { image = img.flattened() }
         }
         CGImageDestinationAddImage(dest, image, props as CFDictionary)
-        guard CGImageDestinationFinalize(dest) else {
-            try? FileManager.default.removeItem(at: tmp)
-            throw CaptureError.failed("Could not encode image")
-        }
-        _ = try FileManager.default.replaceItemAt(url, withItemAt: tmp)
+        return CGImageDestinationFinalize(dest)
     }
 
     static func load(_ url: URL) -> CGImage? {

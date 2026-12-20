@@ -11,14 +11,8 @@ let package = Package(
         .library(name: "XCastCore", targets: ["XCastCore"])
     ],
     targets: [
-        .target(
-            name: "XCastCore",
-            path: "Sources/XCastCore"
-        ),
-        .target(
-            name: "XCastKit",
-            path: "Sources/XCastKit"
-        ),
+        .target(name: "XCastCore"),
+        .target(name: "XCastKit"),
         .target(
             name: "AwakeKit",
             dependencies: ["XCastKit"],
@@ -100,68 +94,20 @@ let package = Package(
             dependencies: [
                 "XCastCore", "XCastKit",
                 "CaptureKit", "WindowsKit", "SwitcherKit", "MonitorKit", "FocusKit", "AwakeKit", "PDFLibraryKit", "MediaKit"
-            ],
-            path: "Sources/XCast"
+            ]
         ),
-        .testTarget(
-            name: "ArchitectureTests",
-            path: "Tests/ArchitectureTests"
-        ),
-        .testTarget(
-            name: "XCastTests",
-            dependencies: ["XCast"],
-            path: "Tests/XCastTests"
-        ),
-        .testTarget(
-            name: "XCastKitTests",
-            dependencies: ["XCastKit"],
-            path: "Tests/XCastKitTests"
-        ),
-        .testTarget(
-            name: "XCastCoreTests",
-            dependencies: ["XCastCore"],
-            path: "Tests/XCastCoreTests"
-        ),
-        .testTarget(
-            name: "AwakeKitTests",
-            dependencies: ["AwakeKit"],
-            path: "Tests/AwakeKitTests"
-        ),
-        .testTarget(
-            name: "PDFLibraryKitTests",
-            dependencies: ["PDFLibraryKit"],
-            path: "Tests/PDFLibraryKitTests"
-        ),
-        .testTarget(
-            name: "CaptureKitTests",
-            dependencies: ["CaptureKit", "XCastKit"],
-            path: "Tests/CaptureKitTests"
-        ),
-        .testTarget(
-            name: "WindowsKitTests",
-            dependencies: ["WindowsKit", "XCastKit"],
-            path: "Tests/WindowsKitTests"
-        ),
-        .testTarget(
-            name: "SwitcherKitTests",
-            dependencies: ["SwitcherKit"],
-            path: "Tests/SwitcherKitTests"
-        ),
-        .testTarget(
-            name: "MonitorKitTests",
-            dependencies: ["MonitorKit"],
-            path: "Tests/MonitorKitTests"
-        ),
-        .testTarget(
-            name: "FocusKitTests",
-            dependencies: ["FocusKit", "XCastKit"],
-            path: "Tests/FocusKitTests"
-        ),
-        .testTarget(
-            name: "MediaKitTests",
-            dependencies: ["MediaKit", "XCastKit"],
-            path: "Tests/MediaKitTests"
-        )
+        .testTarget(name: "ArchitectureTests"),
+        .testTarget(name: "XCastTests", dependencies: ["XCast"]),
+        .testTarget(name: "XCastKitTests", dependencies: ["XCastKit"]),
+        .testTarget(name: "XCastCoreTests", dependencies: ["XCastCore"]),
+        .testTarget(name: "AwakeKitTests", dependencies: ["AwakeKit"]),
+        .testTarget(name: "PDFLibraryKitTests", dependencies: ["PDFLibraryKit"]),
+        .testTarget(name: "CaptureKitTests", dependencies: ["CaptureKit", "XCastKit"]),
+        .testTarget(name: "WindowsKitTests", dependencies: ["WindowsKit", "XCastKit"]),
+        .testTarget(name: "SwitcherKitTests", dependencies: ["SwitcherKit"]),
+        .testTarget(name: "MonitorKitTests", dependencies: ["MonitorKit"]),
+        .testTarget(name: "FocusKitTests", dependencies: ["FocusKit", "XCastKit"]),
+        .testTarget(name: "MediaKitTests", dependencies: ["MediaKit", "XCastKit"])
     ],
     swiftLanguageModes: [.v6]
 )

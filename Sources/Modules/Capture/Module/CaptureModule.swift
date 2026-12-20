@@ -234,7 +234,9 @@ public final class CaptureModule: XCastModule {
             stop.image = NSImage(systemSymbolName: "stop.circle.fill", accessibilityDescription: nil)
             items.append(stop)
         }
-        items.append(menu.makeEmbeddedMenuItem())
+        items.append(submenu(delegate: menu, autoenablesItems: true) {
+            $0.addItem(NSMenuItem(title: name, action: nil, keyEquivalent: ""))
+        })
         return items
     }
 

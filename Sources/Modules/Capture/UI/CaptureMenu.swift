@@ -7,16 +7,6 @@ final class CaptureMenu: NSObject, NSMenuDelegate {
 
     init(services: CaptureServices) { self.services = services }
 
-    func makeEmbeddedMenuItem() -> NSMenuItem {
-        let sub = NSMenu()
-        sub.delegate = self
-        sub.addItem(NSMenuItem(title: "Capture", action: nil, keyEquivalent: ""))
-        let item = NSMenuItem(title: "Capture", action: nil, keyEquivalent: "")
-        item.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: nil)
-        item.submenu = sub
-        return item
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let flow = services.recordingFlow

@@ -10,21 +10,13 @@ final class MenuController: NSObject, NSMenuDelegate {
         self.store = store; self.engine = engine; self.context = context; self.moduleID = moduleID
     }
 
-    func makeMenuItem() -> NSMenuItem {
-        let sub = NSMenu(); sub.delegate = self; sub.autoenablesItems = false
-        let item = NSMenuItem(title: "Window Snapping", action: nil, keyEquivalent: "")
-        item.image = NSImage(systemSymbolName: "rectangle.split.2x2.fill", accessibilityDescription: nil)
-        item.submenu = sub
-        return item
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         targetApp = NSWorkspace.shared.frontmostApplication
         targetWindow = engine.focusedWindow(of: targetApp)
         menu.removeAllItems(); menu.autoenablesItems = false
         if !context.isGranted(.accessibility) {
             let h = NSMenuItem(title: "Not Allowed to Control Your Windows", action: nil, keyEquivalent: ""); h.isEnabled = false
-            menu.addItem(h); add(menu, "Grant Accessibility Access…", "accessibility", #selector(openPermissions)); menu.addItem(.separator())
+            menu.addItem(h); addMenuItem(menu, "Grant Accessibility Access…", #selector(openPermissions), symbol: "accessibility"); menu.addItem(.separator())
         }
         let axis = targetWindow?.frame.map { WindowEngine.axis(of: engine.screen(containing: $0)) } ?? .horizontal
         let hasWindow = targetWindow != nil && context.isGranted(.accessibility)
@@ -50,13 +42,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             item.target = self; item.representedObject = id; item.state = store.ignoredApps.contains(id) ? .on : .off
             menu.addItem(item); menu.addItem(.separator())
         }
-        add(menu, "Window Snapping Settings…", "gearshape", #selector(openSettings))
-    }
-
-    private func add(_ menu: NSMenu, _ title: String, _ symbol: String, _ sel: Selector) {
-        let it = NSMenuItem(title: title, action: sel, keyEquivalent: "")
-        it.target = self; it.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        menu.addItem(it)
+        addMenuItem(menu, "Window Snapping Settings…", #selector(openSettings), symbol: "gearshape")
     }
 
     @objc private func runCommand(_ sender: NSMenuItem) {

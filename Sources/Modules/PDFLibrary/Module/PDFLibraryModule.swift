@@ -133,12 +133,7 @@ public final class PDFLibraryModule: XCastModule {
 
     public func menuItems() -> [NSMenuItem] {
         guard app.locate() != nil else { return [] }
-        let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
-        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        let submenu = NSMenu()
-        submenu.delegate = menu
-        item.submenu = submenu
-        return [item]
+        return [submenu(delegate: menu, autoenablesItems: true)]
     }
 
     public func settingsView() -> AnyView? {

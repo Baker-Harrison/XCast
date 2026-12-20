@@ -153,15 +153,7 @@ final class LauncherViewModel: ObservableObject {
         closePreview()
         liveTimer?.invalidate()
         liveTimer = nil
-        closeActionPanel()
-        while stack.count > 1 {
-            let top = stack.removeLast()
-            top.didDisappear()
-            top.onUpdate = nil
-        }
-        savedQueries.removeAll()
-        savedSelections.removeAll()
-        setQuerySilently("")
+        resetNavigation()
         syncContentSize()
         sections = []
         livePills = []
@@ -203,13 +195,17 @@ final class LauncherViewModel: ObservableObject {
         controller?.focusContent()
     }
 
+    private func removeTopScreen() {
+        let top = stack.removeLast()
+        top.didDisappear()
+        top.onUpdate = nil
+    }
+
     func pop() {
         closePreview()
         guard stack.count > 1 else { return }
         closeActionPanel()
-        let top = stack.removeLast()
-        top.didDisappear()
-        top.onUpdate = nil
+        removeTopScreen()
         setQuerySilently(savedQueries.popLast() ?? "")
         let restoredSelection = savedSelections.popLast() ?? nil
         livePills = environment.modules.livePills()
@@ -253,18 +249,18 @@ final class LauncherViewModel: ObservableObject {
         if currentScreen.closesLauncherOnExit { close() } else { pop() }
     }
 
-    func popToRoot() {
-        guard stack.count > 1 else { return }
-        closePreview()
+    private func resetNavigation() {
         closeActionPanel()
-        while stack.count > 1 {
-            let top = stack.removeLast()
-            top.didDisappear()
-            top.onUpdate = nil
-        }
+        while stack.count > 1 { removeTopScreen() }
         savedQueries.removeAll()
         savedSelections.removeAll()
         setQuerySilently("")
+    }
+
+    func popToRoot() {
+        guard stack.count > 1 else { return }
+        closePreview()
+        resetNavigation()
         updateLivePills()
         reload(resetSelection: true)
         syncContentSize()

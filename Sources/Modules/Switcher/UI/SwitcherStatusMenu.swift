@@ -9,19 +9,9 @@ final class SwitcherStatusMenu: NSObject, NSMenuDelegate {
         self.module = module
     }
 
-    func makeEmbeddedMenuItem() -> NSMenuItem {
-        let sub = NSMenu()
-        sub.delegate = self
-        sub.autoenablesItems = false
-        let item = NSMenuItem(title: "Window Switcher", action: nil, keyEquivalent: "")
-        item.image = NSImage(systemSymbolName: "macwindow.on.rectangle", accessibilityDescription: nil)
-        item.submenu = sub
-        return item
-    }
-
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let show = add(menu, "Show Window Switcher", #selector(showSwitcher), symbol: "macwindow.on.rectangle")
+        let show = addMenuItem(menu, "Show Window Switcher", #selector(showSwitcher), symbol: "macwindow.on.rectangle")
         show.isEnabled = module.context.isGranted(.accessibility)
         if let first = module.prefs.value.firstActiveShortcut {
             let hint = NSMenuItem(title: "Hold \(KeyCombo.modifierSymbols(first.holdFlags)) and press \(first.nextKey.display)", action: nil, keyEquivalent: "")
@@ -30,18 +20,9 @@ final class SwitcherStatusMenu: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         if !module.context.isGranted(.accessibility) {
-            add(menu, "Allow Accessibility Access…", #selector(openPermissions), symbol: "exclamationmark.triangle")
+            addMenuItem(menu, "Allow Accessibility Access…", #selector(openPermissions), symbol: "exclamationmark.triangle")
         }
-        add(menu, "Window Switcher Settings…", #selector(openSettings), symbol: "gearshape")
-    }
-
-    @discardableResult
-    private func add(_ menu: NSMenu, _ title: String, _ action: Selector, key: String = "", symbol: String? = nil) -> NSMenuItem {
-        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
-        i.target = self
-        if let symbol { i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-        menu.addItem(i)
-        return i
+        addMenuItem(menu, "Window Switcher Settings…", #selector(openSettings), symbol: "gearshape")
     }
 
     @objc private func showSwitcher() { module.showSwitcherSoon(after: 0.1) }

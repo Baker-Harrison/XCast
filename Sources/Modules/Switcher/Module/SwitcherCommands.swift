@@ -101,10 +101,4 @@ extension SwitcherModule {
                 },
             ])
     }
-
-    private func command(_ id: String, _ title: String, subtitle: String? = nil, symbol: String,
-                         keywords: [String] = [], run: @escaping @MainActor () -> String?) -> ModuleCommand {
-        ModuleCommand(id: id, title: title, subtitle: subtitle, icon: .symbol(symbol, color), keywords: keywords, action: .run(run))
-    }
-
 }

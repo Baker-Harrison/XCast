@@ -26,7 +26,6 @@ final class HotKeyCenter: ObservableObject {
         }
     }
 
-    var registeredCount: Int { keys.count }
     func stop() { keys.removeAll(); unavailable = [] }
 
     private func fire(_ shortcut: Shortcut) {

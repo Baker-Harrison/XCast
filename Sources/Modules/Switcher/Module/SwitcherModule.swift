@@ -126,7 +126,7 @@ public final class SwitcherModule: XCastModule {
 
     public func menuItems() -> [NSMenuItem] {
         guard let status else { return [] }
-        return [status.makeEmbeddedMenuItem()]
+        return [submenu(delegate: status)]
     }
 
     public func settingsView() -> AnyView? {

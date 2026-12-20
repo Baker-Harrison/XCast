@@ -53,6 +53,12 @@ public final class MediaModule: XCastModule {
         return [item]
     }
 
+    private func togglePlayback() -> String {
+        let wasPlaying = controller.snapshot?.isPlaying == true
+        controller.playPause()
+        return wasPlaying ? "Paused" : "Playing"
+    }
+
     public func livePills() -> [ModuleLivePill] {
         guard let snapshot = controller.snapshot, snapshot.hasTrack else { return [] }
         return [ModuleLivePill(
@@ -60,12 +66,7 @@ public final class MediaModule: XCastModule {
             subtitle: snapshot.artist.isEmpty ? "Spotify" : snapshot.artist,
             symbol: snapshot.isPlaying ? "waveform" : "music.note", tint: XCastAccent.media, priority: 40,
             openAction: { [weak self] in guard let self else { return }; self.context.host.openWorkspace(self.id) },
-            quickAction: { [weak self] in
-                guard let self else { return nil }
-                let wasPlaying = self.controller.snapshot?.isPlaying == true
-                self.controller.playPause()
-                return wasPlaying ? "Paused" : "Playing"
-            },
+            quickAction: { [weak self] in self?.togglePlayback() },
             quickActionSymbol: snapshot.isPlaying ? "pause.fill" : "play.fill",
             quickActionHelp: snapshot.isPlaying ? "Pause" : "Play"
         )]
@@ -106,12 +107,7 @@ public final class MediaModule: XCastModule {
         let hasTrack = snapshot?.hasTrack == true
         let extras: [ModuleAction] = [
             ModuleAction(isPlaying ? "Pause" : "Play", symbol: isPlaying ? "pause.fill" : "play.fill",
-                         keepsLauncherOpen: true, shortcut: .command("p")) { [weak self] in
-                guard let self else { return nil }
-                let wasPlaying = self.controller.snapshot?.isPlaying == true
-                self.controller.playPause()
-                return wasPlaying ? "Paused" : "Playing"
-            },
+                         keepsLauncherOpen: true, shortcut: .command("p")) { [weak self] in self?.togglePlayback() },
             ModuleAction("Next Track", symbol: "forward.fill", keepsLauncherOpen: true, shortcut: .command("]")) { [weak self] in
                 self?.controller.nextTrack(); return "Next track"
             },
