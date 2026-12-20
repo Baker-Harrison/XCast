@@ -18,9 +18,43 @@ public enum FuzzyMatcher {
 
     public static func match(_ query: String, in candidate: String) -> FuzzyMatch? { match(Query(query), in: candidate) }
     public static func bestScore(_ query: String, candidates: [String]) -> Double? { bestScore(Query(query), candidates: candidates) }
-    public static func bestScore(_ query: Query, title: String, keywords: [String]) -> Double? { bestScore(query, candidates: [title] + keywords) }
+    public static func bestScore(_ query: Query, title: String, keywords: [String]) -> Double? {
+        bestScore(query, title: title, alternatives: keywords)
+    }
+
     public static func bestScore(_ query: Query, candidates: [String]) -> Double? {
-        candidates.enumerated().compactMap { i, c in match(query, in: c).map { i == 0 ? $0.score : $0.score * 0.92 } }.max()
+        guard let title = candidates.first else { return nil }
+        return bestScore(query, title: title, alternatives: candidates.dropFirst())
+    }
+
+    private static func bestScore(_ query: Query, title: String, alternatives: some Sequence<String>) -> Double? {
+        let keywordWeight = 0.92
+        var best = match(query, in: title)?.score
+        for candidate in alternatives {
+            if let best, best >= keywordWeight { break }
+            if let score = match(query, in: candidate)?.score {
+                best = max(best ?? 0, score * keywordWeight)
+            }
+        }
+        return best
+    }
+
+    public struct WordQuery {
+        private let whole: Query
+        private let words: [Query]?
+
+        public init(_ input: String) {
+            whole = Query(input)
+            words = input.contains(" ") ? input.split(separator: " ").map { Query(String($0)) } : nil
+        }
+
+        public func score(candidates: [String]) -> Double? {
+            guard let words else { return bestScore(whole, candidates: candidates) }
+            for word in words {
+                guard candidates.contains(where: { match(word, in: $0) != nil }) else { return nil }
+            }
+            return bestScore(whole, candidates: candidates) ?? 0
+        }
     }
 
     public static func match(_ query: Query, in candidate: String) -> FuzzyMatch? {

@@ -193,11 +193,11 @@ final class ModuleListScreen: LauncherScreen {
         let allItems = commands.map { ModuleItems.item($0, module: module, idPrefix: prefix) }
         var items = allItems
         if !query.isEmpty {
-            let words = query.split(separator: " ").map { FuzzyMatcher.Query(String($0)) }, whole = FuzzyMatcher.Query(query)
+            let prepared = FuzzyMatcher.WordQuery(query)
             items = items.enumerated().compactMap { idx, item -> (ResultItem, Double, Int)? in
                 let cands = [item.title] + item.keywords + [item.section ?? "", item.badge ?? ""]
-                guard words.allSatisfy({ FuzzyMatcher.bestScore($0, candidates: cands) != nil }) else { return nil }
-                return (item, FuzzyMatcher.bestScore(whole, candidates: cands) ?? 0, idx)
+                guard let score = prepared.score(candidates: cands) else { return nil }
+                return (item, score, idx)
             }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.2 < $1.2 }.map(\.0)
             if items.contains(where: { $0.section != nil }) {
                 let kept = Set(items.map(\.id)); items = allItems.filter { kept.contains($0.id) }
