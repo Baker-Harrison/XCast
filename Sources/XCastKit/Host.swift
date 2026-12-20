@@ -22,6 +22,44 @@ public extension XCastHosting {
 }
 
 @MainActor
+public struct ModuleContext {
+    public let host: XCastHosting
+    public let permissions: PermissionChecking
+    public let preferences: PreferenceStore
+    public let supportDirectory: URL
+
+    public init(host: XCastHosting, permissions: PermissionChecking, preferences: PreferenceStore, supportDirectory: URL) {
+        self.host = host; self.permissions = permissions; self.preferences = preferences; self.supportDirectory = supportDirectory
+    }
+
+    public func isGranted(_ permission: Permission) -> Bool { permissions.status(of: permission) == .granted }
+
+    @discardableResult
+    public func ensure(_ permission: Permission, for moduleName: String) -> Bool {
+        if isGranted(permission) { return true }
+        host.requestPermission(permission, for: moduleName)
+        return false
+    }
+
+    public func supportDirectory(named name: String) -> URL {
+        supportDirectory.appendingPathComponent(name, isDirectory: true)
+    }
+
+    public static func detached(preferences: PreferenceStore, supportDirectory: URL,
+                                permissions: PermissionChecking = FixedPermissions()) -> ModuleContext {
+        ModuleContext(host: DetachedHost(), permissions: permissions, preferences: preferences, supportDirectory: supportDirectory)
+    }
+
+    public static func sandboxed(_ name: String, granting granted: Set<Permission> = []) -> ModuleContext {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("xcast-\(name)-\(UUID().uuidString)", isDirectory: true)
+        return detached(preferences: .isolated(named: "xcast.sandbox.\(name).\(UUID().uuidString)"), supportDirectory: dir,
+                        permissions: FixedPermissions(granted: granted))
+    }
+
+    public var detachedHost: DetachedHost? { host as? DetachedHost }
+}
+
+@MainActor
 public final class DetachedHost: XCastHosting {
     public private(set) var messages: [String] = []
     public private(set) var openedSettings: [String?] = []
@@ -33,7 +71,6 @@ public final class DetachedHost: XCastHosting {
     public private(set) var dismissedEditors: [HostedEditor] = []
 
     public init() {}
-
     public func openSettings(_ moduleID: String?) { openedSettings.append(moduleID) }
     public func openPermissions() { openedSettings.append(nil) }
     public func showHUD(_ message: String, symbol: String) { messages.append(message) }
@@ -52,24 +89,7 @@ public final class DetachedHost: XCastHosting {
 public final class FixedPermissions: PermissionChecking {
     public var granted: Set<Permission>
     public private(set) var requested: [Permission] = []
-
     public init(granted: Set<Permission> = []) { self.granted = granted }
-
     public func status(of permission: Permission) -> Permission.Status { granted.contains(permission) ? .granted : .notDetermined }
     public func request(_ permission: Permission) { requested.append(permission) }
-}
-
-public extension ModuleContext {
-    static func detached(preferences: PreferenceStore, supportDirectory: URL,
-                         permissions: PermissionChecking = FixedPermissions()) -> ModuleContext {
-        ModuleContext(host: DetachedHost(), permissions: permissions, preferences: preferences, supportDirectory: supportDirectory)
-    }
-
-    static func sandboxed(_ name: String, granting granted: Set<Permission> = []) -> ModuleContext {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("xcast-\(name)-\(UUID().uuidString)", isDirectory: true)
-        return detached(preferences: .isolated(named: "xcast.sandbox.\(name).\(UUID().uuidString)"), supportDirectory: directory,
-                        permissions: FixedPermissions(granted: granted))
-    }
-
-    var detachedHost: DetachedHost? { host as? DetachedHost }
 }

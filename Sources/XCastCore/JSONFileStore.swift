@@ -2,58 +2,51 @@ import Foundation
 import os
 import Synchronization
 
+private let storageLog = Logger(subsystem: "app.xcast", category: "storage")
+
+public enum CorruptFileQuarantine {
+    @discardableResult
+    public static func quarantine(_ url: URL, reason: Error, date: Date = Date()) -> URL? {
+        let dest = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).corrupt-\(Int(date.timeIntervalSince1970))")
+        do {
+            try? FileManager.default.removeItem(at: dest); try FileManager.default.moveItem(at: url, to: dest)
+            storageLog.error("Quarantined unreadable \(url.lastPathComponent, privacy: .public): \(reason.localizedDescription, privacy: .public)")
+            return dest
+        } catch {
+            storageLog.error("Could not quarantine \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+}
+
 public struct JSONFileStore: Sendable {
     public let directory: URL
-    private let writer: BackgroundWriter
-
-    public init(directory: URL) {
-        self.directory = directory
-        self.writer = BackgroundWriter()
-    }
+    private let writer = BackgroundWriter()
+    public init(directory: URL) { self.directory = directory }
+    public func url(for name: String) -> URL { directory.appendingPathComponent(name) }
+    public func flushPendingWrites() { writer.flush() }
+    public func saveInBackground<T: Encodable & Sendable>(_ value: T, to name: String) { writer.enqueue(url(for: name)) { self.save(value, to: name) } }
 
     public static var applicationSupportDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("XCast", isDirectory: true)
-    }
-
-    public func url(for name: String) -> URL {
-        directory.appendingPathComponent(name)
+        (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")).appendingPathComponent("XCast", isDirectory: true)
     }
 
     public func load<T: Decodable>(_ type: T.Type, from name: String) -> T? {
         guard let data = try? Data(contentsOf: url(for: name)) else { return nil }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        do { return try decoder.decode(type, from: data) }
-        catch { quarantineCorruptFile(named: name, reason: error); return nil }
+        let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+        do { return try dec.decode(type, from: data) }
+        catch { CorruptFileQuarantine.quarantine(url(for: name), reason: error); return nil }
     }
-
-    @discardableResult
-    func quarantineCorruptFile(named name: String, reason: Error, date: Date = Date()) -> URL? {
-        CorruptFileQuarantine.quarantine(url(for: name), reason: reason, date: date)
-    }
-
-    private static let log = Logger(subsystem: "app.xcast", category: "storage")
-
-    public func saveInBackground<T: Encodable & Sendable>(_ value: T, to name: String) {
-        writer.enqueue(url(for: name)) { self.save(value, to: name) }
-    }
-
-    public func flushPendingWrites() { writer.flush() }
 
     @discardableResult
     public func save<T: Encodable>(_ value: T, to name: String) -> Bool {
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.sortedKeys]
-            try encoder.encode(value).write(to: url(for: name), options: .atomic)
-            return true
+            let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601; enc.outputFormatting = [.sortedKeys]
+            try enc.encode(value).write(to: url(for: name), options: .atomic); return true
         } catch {
-            Self.log.error("Failed to save \(name, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            return false
+            storageLog.error("Failed to save \(name, privacy: .public): \(error.localizedDescription, privacy: .public)"); return false
         }
     }
 }
@@ -61,26 +54,14 @@ public struct JSONFileStore: Sendable {
 private final class BackgroundWriter: Sendable {
     private let queue = DispatchQueue(label: "xcast.json-writes", qos: .utility)
     private let pending = Mutex<[URL: @Sendable () -> Void]>([:])
-    private static let delay: TimeInterval = 0.3
 
     func enqueue(_ url: URL, _ write: @escaping @Sendable () -> Void) {
-        let isFirst = pending.withLock { pending in
-            let first = pending[url] == nil
-            pending[url] = write
-            return first
-        }
-        guard isFirst else { return }
-        queue.asyncAfter(deadline: .now() + Self.delay) { [self] in
-            pending.withLock { $0.removeValue(forKey: url) }?()
-        }
+        guard pending.withLock({ let first = $0[url] == nil; $0[url] = write; return first }) else { return }
+        queue.asyncAfter(deadline: .now() + 0.3) { [self] in pending.withLock { $0.removeValue(forKey: url) }?() }
     }
 
     func flush() {
-        let all = pending.withLock { pending in
-            let writes = Array(pending.values)
-            pending.removeAll()
-            return writes
-        }
+        let all = pending.withLock { let w = Array($0.values); $0.removeAll(); return w }
         queue.sync { all.forEach { $0() } }
     }
 }

@@ -12,26 +12,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let menu = NSMenu()
     var populate: (NSMenu) -> Void = { _ in }
 
-    override init() {
-        super.init()
-        menu.delegate = self
-        menu.autoenablesItems = false
-    }
-
-    func setUserWantsIcon(_ visible: Bool) {
-        userWantsIcon = visible
-        render(force: true)
-    }
-
-    func set(_ status: MenuBarStatus?, for moduleID: String) {
-        if statuses[moduleID] == status { return }
-        statuses[moduleID] = status
-        render(force: false)
-    }
-
-    private var topStatus: MenuBarStatus? {
-        statuses.values.max { $0.importance < $1.importance }
-    }
+    override init() { super.init(); menu.delegate = self; menu.autoenablesItems = false }
+    func setUserWantsIcon(_ visible: Bool) { userWantsIcon = visible; render(force: true) }
+    func set(_ status: MenuBarStatus?, for moduleID: String) { if statuses[moduleID] != status { statuses[moduleID] = status; render(force: false) } }
+    func menuNeedsUpdate(_ menu: NSMenu) { menu.removeAllItems(); populate(menu) }
 
     private func updateVisibleStatus() {
         let onScreen = item.map { $0.button?.window?.occlusionState.contains(.visible) ?? true } ?? false
@@ -43,15 +27,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     private func render(force: Bool) {
         defer { updateVisibleStatus() }
-        let top = topStatus
-        let visible = userWantsIcon || (top.map { $0.importance >= .timer } ?? false)
-        guard visible else {
+        let top = statuses.values.max { $0.importance < $1.importance }
+        guard userWantsIcon || (top.map { $0.importance >= .timer } ?? false) else {
             if let item { NSStatusBar.system.removeStatusItem(item) }
-            item = nil
             if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
-            occlusionObserver = nil
-            shown = nil
-            return
+            item = nil; occlusionObserver = nil; shown = nil; return
         }
         let item = ensureItem()
         if !force, top == shown { return }
@@ -60,21 +40,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if let custom = top?.image {
             button.image = custom
         } else {
-            setSymbol(top, on: button)
+            let img = NSImage(systemSymbolName: top?.symbol ?? "command.square", accessibilityDescription: "XCast")
+            img?.isTemplate = top?.importance != .recording
+            if top?.importance == .recording, let tinted = img?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
+                tinted.isTemplate = false; button.image = tinted
+            } else { button.image = img }
         }
         let title = top?.text.map { " " + $0 } ?? ""
         if button.title != title { button.title = title }
         item.length = title.isEmpty && top?.image == nil ? NSStatusItem.squareLength : NSStatusItem.variableLength
-    }
-
-    private func setSymbol(_ top: MenuBarStatus?, on button: NSStatusBarButton) {
-        let image = NSImage(systemSymbolName: top?.symbol ?? "command.square", accessibilityDescription: "XCast")
-        image?.isTemplate = top?.importance != .recording
-        if top?.importance == .recording, let tinted = image?.withSymbolConfiguration(.init(paletteColors: [.systemRed])) {
-            tinted.isTemplate = false; button.image = tinted
-        } else {
-            button.image = image
-        }
     }
 
     private func ensureItem() -> NSStatusItem {
@@ -84,15 +58,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         item.button?.imagePosition = .imageLeading
         item.button?.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         item.button?.setAccessibilityLabel("XCast")
-        item.menu = menu
-        self.item = item; shown = nil
+        item.menu = menu; self.item = item; shown = nil
         if let window = item.button?.window {
-            occlusionObserver = MainThread.observe(NSWindow.didChangeOcclusionStateNotification, object: window) { [weak self] in
-                self?.updateVisibleStatus()
-            }
+            occlusionObserver = MainThread.observe(NSWindow.didChangeOcclusionStateNotification, object: window) { [weak self] in self?.updateVisibleStatus() }
         }
         return item
     }
-
-    func menuNeedsUpdate(_ menu: NSMenu) { menu.removeAllItems(); populate(menu) }
 }

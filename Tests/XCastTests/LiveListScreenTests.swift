@@ -50,7 +50,10 @@ struct LiveListScreenTests {
         screen.onUpdate = { updates += 1 }
 
         screen.didAppear()
-        try await Task.sleep(for: .milliseconds(300))
+        let deadline = ContinuousClock.now + .seconds(3)
+        while updates < 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
         screen.didDisappear()
         let afterClose = updates
         try await Task.sleep(for: .milliseconds(200))

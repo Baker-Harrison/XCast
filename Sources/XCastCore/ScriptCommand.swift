@@ -1,151 +1,67 @@
 import Foundation
 
 public struct ScriptCommand: Equatable, Identifiable, Hashable, Sendable {
-    public enum Mode: String, Equatable, Hashable, Sendable {
-        case fullOutput
-        case compact
-        case silent
-        case inline
-    }
-
+    public enum Mode: String, Equatable, Hashable, Sendable { case fullOutput, compact, silent, inline }
     public struct Argument: Equatable, Hashable, Sendable {
-        public var placeholder: String
-        public var isOptional: Bool
-        public var isSecure: Bool
-
-        public init(placeholder: String, isOptional: Bool = false, isSecure: Bool = false) {
-            self.placeholder = placeholder
-            self.isOptional = isOptional
-            self.isSecure = isSecure
-        }
+        public var placeholder: String, isOptional: Bool, isSecure: Bool
+        public init(placeholder: String, isOptional: Bool = false, isSecure: Bool = false) { self.placeholder = placeholder; self.isOptional = isOptional; self.isSecure = isSecure }
     }
 
-    public var path: String
-    public var title: String
-    public var mode: Mode
-    public var icon: String?
-    public var packageName: String?
-    public var description: String?
-    public var arguments: [Argument]
-    public var needsConfirmation: Bool
-    public var currentDirectoryPath: String?
-    public var interpreter: [String]?
-
+    public var path: String, title: String, mode: Mode, icon: String?, packageName: String?, description: String?
+    public var arguments: [Argument], needsConfirmation: Bool, currentDirectoryPath: String?, interpreter: [String]?
     public var id: String { path }
 
-    public init(path: String, title: String, mode: Mode = .compact, icon: String? = nil,
-                packageName: String? = nil, description: String? = nil, arguments: [Argument] = [],
-                needsConfirmation: Bool = false, currentDirectoryPath: String? = nil, interpreter: [String]? = nil) {
-        self.path = path
-        self.title = title
-        self.mode = mode
-        self.icon = icon
-        self.packageName = packageName
-        self.description = description
-        self.arguments = arguments
-        self.needsConfirmation = needsConfirmation
-        self.currentDirectoryPath = currentDirectoryPath
-        self.interpreter = interpreter
+    public init(path: String, title: String, mode: Mode = .compact, icon: String? = nil, packageName: String? = nil, description: String? = nil,
+                arguments: [Argument] = [], needsConfirmation: Bool = false, currentDirectoryPath: String? = nil, interpreter: [String]? = nil) {
+        self.path = path; self.title = title; self.mode = mode; self.icon = icon; self.packageName = packageName
+        self.description = description; self.arguments = arguments; self.needsConfirmation = needsConfirmation
+        self.currentDirectoryPath = currentDirectoryPath; self.interpreter = interpreter
     }
 }
 
 public enum ScriptCommandParser: Sendable {
-
     public static func parse(contents: String, path: String) -> ScriptCommand? {
-        var fields: [String: String] = [:]
-        var argumentFields: [(Int, String)] = []
-        var interpreter: [String]?
-
-        for (lineNumber, rawLine) in contents.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            if lineNumber > 200 { break }
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if lineNumber == 0 && line.hasPrefix("#!") {
-                let parts = line.dropFirst(2).split(separator: " ").map(String.init)
-                if !parts.isEmpty { interpreter = parts }
-                continue
-            }
-            guard let range = line.range(of: "@xcast.") ?? line.range(of: "@raycast.") else { continue }
-            let before = line[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
-            guard ["#", "//", "--", ";", "%", "'"].contains(where: { before.hasPrefix($0) }) else { continue }
-
-            let rest = line[range.upperBound...]
-            let key: String
-            let value: String
-            if let space = rest.firstIndex(where: { $0 == " " || $0 == "\t" }) {
-                key = String(rest[..<space])
-                value = rest[space...].trimmingCharacters(in: .whitespaces)
-            } else {
-                key = String(rest)
-                value = ""
-            }
-            if key.hasPrefix("argument"), let n = Int(key.dropFirst("argument".count)) {
-                argumentFields.append((n, value))
-            } else {
-                fields[key] = value
-            }
+        var fields: [String: String] = [:], argFields: [(Int, String)] = [], interpreter: [String]?
+        for (i, raw) in contents.split(separator: "\n", omittingEmptySubsequences: false).prefix(201).enumerated() {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if i == 0 && line.hasPrefix("#!") { let p = line.dropFirst(2).split(separator: " ").map(String.init); if !p.isEmpty { interpreter = p }; continue }
+            guard let range = line.range(of: "@xcast.") ?? line.range(of: "@raycast."),
+                  ["#", "//", "--", ";", "%", "'"].contains(where: line[..<range.lowerBound].trimmingCharacters(in: .whitespaces).hasPrefix) else { continue }
+            let rest = line[range.upperBound...], sp = rest.firstIndex { $0 == " " || $0 == "\t" }
+            let key = String(sp.map { rest[..<$0] } ?? rest), val = sp.map { rest[$0...].trimmingCharacters(in: .whitespaces) } ?? ""
+            if key.hasPrefix("argument"), let n = Int(key.dropFirst(8)) { argFields.append((n, val)) } else { fields[key] = val }
         }
-
         guard let title = fields["title"], !title.isEmpty else { return nil }
-        let nonEmpty: (String) -> String? = { fields[$0].flatMap { $0.isEmpty ? nil : $0 } }
-
+        let opt: (String) -> String? = { fields[$0].flatMap { $0.isEmpty ? nil : $0 } }
         return ScriptCommand(
-            path: path,
-            title: title,
-            mode: Mode(rawValue: fields["mode"] ?? "") ?? .compact,
-            icon: nonEmpty("icon"),
-            packageName: nonEmpty("packageName"),
-            description: nonEmpty("description"),
-            arguments: argumentFields.sorted { $0.0 < $1.0 }.prefix(3).map { parseArgument($0.1) },
-            needsConfirmation: fields["needsConfirmation"] == "true",
-            currentDirectoryPath: nonEmpty("currentDirectoryPath"),
-            interpreter: interpreter
+            path: path, title: title, mode: ScriptCommand.Mode(rawValue: fields["mode"] ?? "") ?? .compact,
+            icon: opt("icon"), packageName: opt("packageName"), description: opt("description"),
+            arguments: argFields.sorted { $0.0 < $1.0 }.prefix(3).map { parseArg($0.1) },
+            needsConfirmation: fields["needsConfirmation"] == "true", currentDirectoryPath: opt("currentDirectoryPath"), interpreter: interpreter
         )
     }
 
-    private typealias Mode = ScriptCommand.Mode
-
-    static func parseArgument(_ value: String) -> ScriptCommand.Argument {
-        if value.hasPrefix("{"), let data = value.data(using: .utf8),
-           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            return ScriptCommand.Argument(
-                placeholder: json["placeholder"] as? String ?? "Argument",
-                isOptional: json["optional"] as? Bool ?? false,
-                isSecure: (json["type"] as? String) == "password" || (json["secure"] as? Bool ?? false)
-            )
+    private static func parseArg(_ value: String) -> ScriptCommand.Argument {
+        if value.hasPrefix("{"), let data = value.data(using: .utf8), let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+            return ScriptCommand.Argument(placeholder: j["placeholder"] as? String ?? "Argument", isOptional: j["optional"] as? Bool ?? false,
+                                          isSecure: (j["type"] as? String) == "password" || (j["secure"] as? Bool ?? false))
         }
         return ScriptCommand.Argument(placeholder: value.isEmpty ? "Argument" : value)
     }
 
     public static func commandLine(for command: ScriptCommand, isExecutable: Bool, arguments: [String]) -> [String] {
-        if isExecutable { return [command.path] + arguments }
-        let runner = (command.interpreter?.isEmpty == false ? command.interpreter : nil) ?? ["/bin/bash"]
-        return runner + [command.path] + arguments
+        (isExecutable ? [] : ((command.interpreter?.isEmpty == false ? command.interpreter : nil) ?? ["/bin/bash"])) + [command.path] + arguments
     }
 
     public static func lastLine(of output: String) -> String? {
         output.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
     }
 
-    public static let sampleScript = """
-    #!/bin/bash
-
-    # Required parameters:
-    # @xcast.schemaVersion 1
-    # @xcast.title Say Hello
-    # @xcast.mode fullOutput
-
-    # Optional parameters:
-    # @xcast.icon 👋
-    # @xcast.packageName Examples
-    # @xcast.description A sample XCast script command
-    # @xcast.argument1 { "type": "text", "placeholder": "Your name", "optional": true }
-
-    NAME="${1:-World}"
-    echo "Hello, $NAME!"
-    echo ""
-    echo "This output comes from a script command in:"
-    echo "$(dirname "$0")"
-    echo ""
-    echo "Edit or add scripts there, then run 'Reload Script Commands'."
-    """
+    public static let sampleScript = [
+        "#!/bin/bash", "", "# @xcast.schemaVersion 1", "# @xcast.title Say Hello", "# @xcast.mode fullOutput",
+        "# @xcast.icon 👋", "# @xcast.packageName Examples", "# @xcast.description A sample XCast script command",
+        "# @xcast.argument1 { \"type\": \"text\", \"placeholder\": \"Your name\", \"optional\": true }", "",
+        "NAME=\"${1:-World}\"", "echo \"Hello, $NAME!\"", "echo \"\"", "echo \"This output comes from a script command in:\"",
+        "echo \"$(dirname \"$0\")\"", "echo \"\"", "echo \"Edit or add scripts there, then run 'Reload Script Commands'.\""
+    ].joined(separator: "\n")
 }

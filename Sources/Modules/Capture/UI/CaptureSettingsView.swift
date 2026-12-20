@@ -4,25 +4,21 @@ import XCastKit
 
 struct CaptureSettingsView: View {
     @ObservedObject var settings: SettingsStore<CaptureSettings>
-    let hotkeys: HotkeyManager
+    @ObservedObject var hotkeys: HotkeyManager
     let history: History
 
     var body: some View {
+        let _ = hotkeys.revision
         SettingsTabs([
-            SettingsPane("General") { GeneralSettings(settings: settings, history: history) },
-            SettingsPane("Screenshots") { ScreenshotSettings(settings: settings) },
-            SettingsPane("Recording") { RecordingSettings(settings: settings) },
-            SettingsPane("Shortcuts") { ShortcutSettings(settings: settings, hotkeys: hotkeys) },
-            SettingsPane("Quick Access") { QuickAccessSettings(settings: settings) },
+            SettingsPane("General") { generalPane },
+            SettingsPane("Screenshots") { screenshotPane },
+            SettingsPane("Recording") { recordingPane },
+            SettingsPane("Shortcuts") { shortcutPane },
+            SettingsPane("Quick Access") { quickAccessPane },
         ])
     }
-}
 
-struct GeneralSettings: View {
-    @ObservedObject var settings: SettingsStore<CaptureSettings>
-    let history: History
-
-    var body: some View {
+    private var generalPane: some View {
         Form {
             Section("After capture") {
                 Toggle("Show Quick Access Overlay", isOn: $settings.value.showQuickAccess)
@@ -35,11 +31,7 @@ struct GeneralSettings: View {
                     HStack(spacing: 8) {
                         Text(settings.value.saveDirectoryURL.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                             .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        Button("Choose…") {
-                            let p = NSOpenPanel()
-                            p.canChooseDirectories = true; p.canChooseFiles = false; p.canCreateDirectories = true
-                            if p.runModal() == .OK, let u = p.url { settings.value.saveDirectory = u.path }
-                        }
+                        Button("Choose…") { if let u = FileDialogs.chooseFolder(initial: settings.value.saveDirectoryURL) { settings.value.saveDirectory = u.path } }
                     }
                 }
                 TextField("File name prefix", text: $settings.value.filePrefix)
@@ -53,30 +45,17 @@ struct GeneralSettings: View {
                     .onChange(of: settings.value.keepHistory) { _, keep in if !keep { history.clear() } }
                 Picker("Delete history after", selection: $settings.value.historyDays) {
                     Text("1 day").tag(1); Text("1 week").tag(7); Text("1 month").tag(30); Text("1 year").tag(365); Text("Never").tag(0)
-                }
-                .disabled(!settings.value.keepHistory)
-                .onChange(of: settings.value.historyDays) { _, _ in history.prune() }
+                }.disabled(!settings.value.keepHistory).onChange(of: settings.value.historyDays) { _, _ in history.prune() }
             }
-        }
-        .formStyle(.grouped)
+        }.formStyle(.grouped)
     }
-}
 
-struct ScreenshotSettings: View {
-    @ObservedObject var settings: SettingsStore<CaptureSettings>
-
-    var body: some View {
+    private var screenshotPane: some View {
         Form {
             Section("Format") {
-                Picker("File format", selection: $settings.value.imageFormat) {
-                    ForEach(ImageFormat.allCases) { Text($0.title).tag($0) }
-                }
+                Picker("File format", selection: $settings.value.imageFormat) { ForEach(ImageFormat.allCases) { Text($0.title).tag($0) } }
                 if settings.value.imageFormat == .jpg || settings.value.imageFormat == .heic {
-                    HStack {
-                        Text("Quality")
-                        Slider(value: $settings.value.jpgQuality, in: 0.3...1)
-                        Text("\(Int(settings.value.jpgQuality * 100))%").monospacedDigit()
-                    }
+                    HStack { Text("Quality"); Slider(value: $settings.value.jpgQuality, in: 0.3...1); Text("\(Int(settings.value.jpgQuality * 100))%").monospacedDigit() }
                 }
                 Toggle("Downscale Retina screenshots to 1x", isOn: $settings.value.downscaleRetina)
             }
@@ -91,21 +70,14 @@ struct ScreenshotSettings: View {
                 Toggle("Add background automatically", isOn: $settings.value.windowBackground)
             }
             Section("Self-timer & OCR") {
-                Picker("Self-timer delay", selection: $settings.value.timerSeconds) {
-                    Text("3 seconds").tag(3); Text("5 seconds").tag(5); Text("10 seconds").tag(10)
-                }
+                Picker("Self-timer delay", selection: $settings.value.timerSeconds) { Text("3 seconds").tag(3); Text("5 seconds").tag(5); Text("10 seconds").tag(10) }
                 Toggle("Keep line breaks in recognized text", isOn: $settings.value.ocrKeepLineBreaks)
                 Toggle("Detect QR codes & barcodes", isOn: $settings.value.ocrDetectQR)
             }
-        }
-        .formStyle(.grouped)
+        }.formStyle(.grouped)
     }
-}
 
-struct RecordingSettings: View {
-    @ObservedObject var settings: SettingsStore<CaptureSettings>
-
-    var body: some View {
+    private var recordingPane: some View {
         Form {
             Section("Video") {
                 Picker("Frame rate", selection: $settings.value.recFPS) { Text("24 fps").tag(24); Text("30 fps").tag(30); Text("60 fps").tag(60) }
@@ -125,59 +97,36 @@ struct RecordingSettings: View {
                 Picker("Frame rate", selection: $settings.value.gifFPS) { Text("10 fps").tag(10); Text("15 fps").tag(15); Text("20 fps").tag(20); Text("30 fps").tag(30) }
                 Picker("Max width", selection: $settings.value.gifMaxWidth) { Text("480 px").tag(480); Text("640 px").tag(640); Text("960 px").tag(960); Text("1280 px").tag(1280); Text("1920 px").tag(1920) }
             }
-        }
-        .formStyle(.grouped)
+        }.formStyle(.grouped)
     }
-}
 
-struct QuickAccessSettings: View {
-    @ObservedObject var settings: SettingsStore<CaptureSettings>
-
-    var body: some View {
+    private var quickAccessPane: some View {
         Form {
             Section("Overlay") {
-                Picker("Position", selection: $settings.value.qaPosition) {
-                    Text("Bottom left").tag(QAPosition.left); Text("Bottom right").tag(QAPosition.right)
-                }
+                Picker("Position", selection: $settings.value.qaPosition) { Text("Bottom left").tag(QAPosition.left); Text("Bottom right").tag(QAPosition.right) }
                 Toggle("Close automatically", isOn: $settings.value.qaAutoClose)
                 if settings.value.qaAutoClose {
-                    Picker("After", selection: $settings.value.qaAutoCloseSeconds) {
-                        Text("5 seconds").tag(5); Text("10 seconds").tag(10); Text("30 seconds").tag(30); Text("1 minute").tag(60)
-                    }
+                    Picker("After", selection: $settings.value.qaAutoCloseSeconds) { Text("5 seconds").tag(5); Text("10 seconds").tag(10); Text("30 seconds").tag(30); Text("1 minute").tag(60) }
                 }
             }
-        }
-        .formStyle(.grouped)
+        }.formStyle(.grouped)
     }
-}
 
-struct ShortcutSettings: View {
-    @ObservedObject var settings: SettingsStore<CaptureSettings>
-    @ObservedObject var hotkeys: HotkeyManager
-
-    var body: some View {
-        let _ = hotkeys.revision
+    private var shortcutPane: some View {
         Form {
             Section {
                 Toggle("Replace macOS shortcuts (⌘⇧3, ⌘⇧4, ⌘⇧5)", isOn: $settings.value.useSystemShortcuts)
-                    .onChange(of: settings.value.useSystemShortcuts) { _, on in
-                        SystemShortcuts.apply(takeOver: on); hotkeys.notifyDefaultsChanged()
-                    }
+                    .onChange(of: settings.value.useSystemShortcuts) { _, on in SystemShortcuts.apply(takeOver: on); hotkeys.notifyDefaultsChanged() }
             }
             Section("Global shortcuts") {
                 ForEach(HotkeyAction.allCases) { a in
                     LabeledContent(a.title) {
-                        HotKeyRecorderField(
-                            combo: Binding(get: { hotkeys.hotkey(for: a) }, set: { hotkeys.set($0, for: a) }),
-                            isClearable: true,
-                            recordingChanged: { $0 ? hotkeys.unregisterAll() : hotkeys.reload() })
+                        HotKeyRecorderField(combo: Binding(get: { hotkeys.hotkey(for: a) }, set: { hotkeys.set($0, for: a) }),
+                                            isClearable: true, recordingChanged: { $0 ? hotkeys.unregisterAll() : hotkeys.reload() })
                     }
                 }
             }
-            Section {
-                Button("Restore Defaults") { HotkeyAction.allCases.forEach { hotkeys.reset($0) } }
-            }
-        }
-        .formStyle(.grouped)
+            Section { Button("Restore Defaults") { HotkeyAction.allCases.forEach { hotkeys.reset($0) } } }
+        }.formStyle(.grouped)
     }
 }

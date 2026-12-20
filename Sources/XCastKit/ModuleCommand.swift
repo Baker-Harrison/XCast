@@ -1,30 +1,40 @@
 import AppKit
 import SwiftUI
 
-public struct ModuleShortcut: Sendable {
+public struct ModuleShortcut: Equatable, Sendable {
     public var key: String
     public var modifiers: NSEvent.ModifierFlags
     public init(_ key: String, _ modifiers: NSEvent.ModifierFlags) { self.key = key; self.modifiers = modifiers }
     public static func command(_ key: String) -> ModuleShortcut { ModuleShortcut(key, .command) }
     public static let commandDelete = ModuleShortcut("\u{7F}", .command)
+
+    public func matches(_ event: NSEvent) -> Bool {
+        let relevant: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+        let actual = event.modifierFlags.intersection(relevant)
+        guard actual == modifiers.intersection(relevant) else { return false }
+        if key == "\u{7F}" { return event.keyCode == 51 || event.keyCode == 117 }
+        return event.charactersIgnoringModifiers?.lowercased() == key.lowercased()
+    }
+
+    public var display: String {
+        modifiers.symbols() + (key == "\u{7F}" ? "⌫" : key.uppercased())
+    }
 }
 
 public struct ModuleAction {
-    public enum Dismissal: Sendable { case closesLauncher, keepsLauncherOpen }
     public var title: String
     public var symbol: String
     public var isDestructive: Bool
-    public var dismissal: Dismissal
+    public var keepsLauncherOpen: Bool
     public var shortcut: ModuleShortcut?
     public var showsOnHover: Bool
     public var run: @MainActor () -> String?
-    public var keepsLauncherOpen: Bool { dismissal == .keepsLauncherOpen }
 
     public init(_ title: String, symbol: String, isDestructive: Bool = false, keepsLauncherOpen: Bool = false,
                 shortcut: ModuleShortcut? = nil, showsOnHover: Bool = false, run: @escaping @MainActor () -> String?) {
         self.title = title; self.symbol = symbol; self.isDestructive = isDestructive
-        self.dismissal = keepsLauncherOpen ? .keepsLauncherOpen : .closesLauncher
-        self.shortcut = shortcut; self.showsOnHover = showsOnHover; self.run = run
+        self.keepsLauncherOpen = keepsLauncherOpen; self.shortcut = shortcut
+        self.showsOnHover = showsOnHover; self.run = run
     }
 }
 
@@ -41,7 +51,7 @@ public struct ModuleLiveList {
     }
 }
 
-public struct CommandIcon {
+public struct CommandIcon: Equatable {
     public enum Artwork: Equatable, Sendable { case fileIcon(path: String), preview(path: String) }
     public var symbol: String
     public var color: Color
@@ -115,4 +125,56 @@ public struct ModuleCommand {
     private func with(_ change: (inout ModuleCommand) -> Void) -> ModuleCommand {
         var copy = self; change(&copy); return copy
     }
+}
+
+public struct ModuleLivePill: Identifiable {
+    public var id: String
+    public var moduleID: String
+    public var title: String
+    public var subtitle: String?
+    public var symbol: String
+    public var tint: Color
+    public var priority: Int
+    public var openAction: @MainActor () -> Void
+    public var quickAction: (@MainActor () -> String?)?
+    public var quickActionSymbol: String?
+    public var quickActionHelp: String?
+
+    public init(id: String, moduleID: String, title: String, subtitle: String? = nil, symbol: String, tint: Color,
+                priority: Int = 50, openAction: @escaping @MainActor () -> Void,
+                quickAction: (@MainActor () -> String?)? = nil, quickActionSymbol: String? = nil, quickActionHelp: String? = nil) {
+        self.id = id; self.moduleID = moduleID; self.title = title; self.subtitle = subtitle
+        self.symbol = symbol; self.tint = tint; self.priority = priority
+        self.openAction = openAction; self.quickAction = quickAction
+        self.quickActionSymbol = quickActionSymbol; self.quickActionHelp = quickActionHelp
+    }
+}
+
+public struct ModuleWorkspace {
+    public var id: String
+    public var title: String
+    public var symbol: String
+    public var tint: Color
+    public var subtitle: String?
+    public var onAppear: (@MainActor () -> Void)?
+    public var onDisappear: (@MainActor () -> Void)?
+    public var handleKey: (@MainActor (NSEvent) -> Bool)?
+    public var makeView: @MainActor () -> AnyView
+
+    public init(id: String, title: String, symbol: String, tint: Color, subtitle: String? = nil,
+                onAppear: (@MainActor () -> Void)? = nil, onDisappear: (@MainActor () -> Void)? = nil,
+                handleKey: (@MainActor (NSEvent) -> Bool)? = nil, makeView: @escaping @MainActor () -> AnyView) {
+        self.id = id; self.title = title; self.symbol = symbol; self.tint = tint; self.subtitle = subtitle
+        self.onAppear = onAppear; self.onDisappear = onDisappear; self.handleKey = handleKey; self.makeView = makeView
+    }
+}
+
+public struct FinishWorkspace: Sendable {
+    private let action: @MainActor @Sendable () -> Void
+    public init(_ action: @escaping @MainActor @Sendable () -> Void) { self.action = action }
+    @MainActor public func callAsFunction() { action() }
+}
+
+public extension EnvironmentValues {
+    @Entry var finishWorkspace = FinishWorkspace {}
 }

@@ -11,6 +11,12 @@ struct AwakeTriggerTests {
         Trigger(name: name, conditions: [TriggerCondition(type: .powerAdapter)])
     }
 
+    @Test func repeatedPowerProbesReleaseTheirSnapshotsSafely() {
+        for _ in 0..<3 {
+            autoreleasepool { _ = SystemProbe.power() }
+        }
+    }
+
     @Test func conditionsReadTheirReadings() {
         let readings = FakeReadings()
         readings.runningBundleIDs = ["com.apple.Safari"]

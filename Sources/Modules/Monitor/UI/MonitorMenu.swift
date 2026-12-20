@@ -1,6 +1,4 @@
 import AppKit
-import Combine
-import SwiftUI
 import XCastKit
 
 @MainActor
@@ -9,31 +7,14 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        guard let module else {
-            let off = NSMenuItem(title: "Turned off", action: nil, keyEquivalent: "")
-            off.isEnabled = false
-            menu.addItem(off)
-            return
+        guard let module else { menu.addLabel("Turned off"); return }
+        if let summary = module.menuSummary() { menu.addLabel(summary); menu.addItem(.separator()) }
+        menu.addAction("Show Dashboard", symbol: "gauge.with.dots.needle.67percent") { [weak module] in module?.showDashboard() }
+        menu.addAction("Show Stats in Menu Bar", state: module.isStatusItemVisible) { [weak module] in
+            if let module { module.setStatusItemVisible(!module.isStatusItemVisible) }
         }
-        if let summary = module.menuSummary() {
-            let info = NSMenuItem(title: summary, action: nil, keyEquivalent: "")
-            info.isEnabled = false
-            menu.addItem(info)
-            menu.addItem(.separator())
-        }
-        addMenuItem(menu, "Show Dashboard", #selector(showDashboard), symbol: "gauge.with.dots.needle.67percent")
-        let toggle = addMenuItem(menu, "Show Stats in Menu Bar", #selector(toggleStatusItem))
-        toggle.state = module.isStatusItemVisible ? .on : .off
-        addMenuItem(menu, "Open Activity Monitor", #selector(openActivityMonitor), symbol: "waveform.path.ecg")
+        menu.addAction("Open Activity Monitor", symbol: "waveform.path.ecg") { [weak module] in module?.services.openActivityMonitor() }
         menu.addItem(.separator())
-        addMenuItem(menu, "System Monitor Settings…", #selector(openSettings))
+        menu.addAction("System Monitor Settings…") { [weak module] in module?.services.openSettings() }
     }
-
-    @objc private func showDashboard() { module?.showDashboard() }
-    @objc private func toggleStatusItem() {
-        guard let module else { return }
-        module.setStatusItemVisible(!module.isStatusItemVisible)
-    }
-    @objc private func openActivityMonitor() { module?.services.openActivityMonitor() }
-    @objc private func openSettings() { module?.services.openSettings() }
 }

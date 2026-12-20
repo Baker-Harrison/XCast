@@ -5,6 +5,53 @@ import CoreLocation
 import EventKit
 import UserNotifications
 
+public enum Permission: String, CaseIterable, Identifiable, Sendable {
+    case accessibility, screenRecording, microphone, camera, location, calendar, notifications
+    public enum Status: Sendable { case granted, denied, notDetermined }
+
+    public var id: String { rawValue }
+    public var title: String { meta.title }
+    public var symbol: String { meta.symbol }
+    var privacyService: String? { meta.service }
+    public var canReset: Bool { privacyService != nil }
+    public var needsRelaunchAfterGranting: Bool { self == .screenRecording }
+
+    private var meta: (title: String, symbol: String, service: String?, url: String) {
+        let p = "x-apple.systempreferences:com.apple.preference.security?"
+        switch self {
+        case .accessibility: return ("Accessibility", "accessibility", "Accessibility", p + "Privacy_Accessibility")
+        case .screenRecording: return ("Screen Recording", "rectangle.dashed.badge.record", "ScreenCapture", p + "Privacy_ScreenCapture")
+        case .microphone: return ("Microphone", "mic.fill", "Microphone", p + "Privacy_Microphone")
+        case .camera: return ("Camera", "camera.fill", "Camera", p + "Privacy_Camera")
+        case .location: return ("Location", "location.fill", nil, p + "Privacy_LocationServices")
+        case .calendar: return ("Calendars", "calendar", "Calendar", p + "Privacy_Calendars")
+        case .notifications: return ("Notifications", "bell.badge.fill", nil, "x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        }
+    }
+
+    public func openSystemSettings() {
+        if let url = URL(string: meta.url) { NSWorkspace.shared.open(url) }
+    }
+
+    @MainActor
+    public static func relaunch() {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+}
+
+public struct ModulePermission: Sendable {
+    public var permission: Permission
+    public var reason: String
+    public var required: Bool
+    public init(_ permission: Permission, reason: String, required: Bool = true) {
+        self.permission = permission; self.reason = reason; self.required = required
+    }
+}
+
 @MainActor
 public protocol PermissionChecking: AnyObject {
     func status(of permission: Permission) -> Permission.Status
@@ -48,29 +95,25 @@ public final class PermissionCenter: NSObject, PermissionChecking, CLLocationMan
     public func request(_ permission: Permission) {
         switch permission {
         case .accessibility:
-            promptOrOpen(permission, granted: AXIsProcessTrusted()) {
-                _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-            }
+            promptOrOpen(permission, granted: AXIsProcessTrusted()) { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
         case .screenRecording:
-            promptOrOpen(permission, granted: CGPreflightScreenCaptureAccess()) {
-                _ = CGRequestScreenCaptureAccess()
-            }
+            promptOrOpen(permission, granted: CGPreflightScreenCaptureAccess()) { _ = CGRequestScreenCaptureAccess() }
         case .microphone, .camera:
             let type: AVMediaType = permission == .microphone ? .audio : .video
             if AVCaptureDevice.authorizationStatus(for: type) == .notDetermined { AVCaptureDevice.requestAccess(for: type) { _ in } }
             else { permission.openSystemSettings() }
-        case .location:
+        case .location, .calendar, .notifications:
             guard status(of: permission) == .notDetermined else { permission.openSystemSettings(); return }
-            let manager = locationManager ?? CLLocationManager()
-            manager.delegate = self; locationManager = manager
-            manager.requestWhenInUseAuthorization()
-        case .calendar:
-            guard status(of: permission) == .notDetermined else { permission.openSystemSettings(); return }
-            EKEventStore().requestFullAccessToEvents { _, _ in }
-        case .notifications:
-            guard status(of: permission) == .notDetermined else { permission.openSystemSettings(); return }
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
-                Task { @MainActor in self?.refreshNotificationStatus() }
+            if permission == .location {
+                let manager = locationManager ?? CLLocationManager()
+                manager.delegate = self; locationManager = manager
+                manager.requestWhenInUseAuthorization()
+            } else if permission == .calendar {
+                EKEventStore().requestFullAccessToEvents { _, _ in }
+            } else {
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+                    Task { @MainActor in self?.refreshNotificationStatus() }
+                }
             }
         }
     }
@@ -78,49 +121,40 @@ public final class PermissionCenter: NSObject, PermissionChecking, CLLocationMan
     private func promptOrOpen(_ permission: Permission, granted: Bool, prompt: () -> Void) {
         if granted { return }
         if asked(permission) { permission.openSystemSettings(); return }
-        markAsked(permission, true)
-        prompt()
+        markAsked(permission, true); prompt()
     }
 
     public func reset(_ permission: Permission) {
         guard let service = permission.privacyService, let id = Bundle.main.bundleIdentifier else { return }
         Task {
             await Task.detached(priority: .userInitiated) {
-                let task = Process()
-                task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-                task.arguments = ["reset", service, id]
-                try? task.run()
-                task.waitUntilExit()
+                _ = try? Subprocess.capture("/usr/bin/tccutil", arguments: ["reset", service, id], timeout: 5)
             }.value
-            markAsked(permission, false)
-            request(permission)
+            markAsked(permission, false); request(permission)
         }
     }
 
     public func refreshNotificationStatus() {
         guard Bundle.main.bundleIdentifier != nil else { return }
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
-            let value: Permission.Status
-            switch settings.authorizationStatus {
-            case .authorized, .provisional, .ephemeral: value = .granted
-            case .denied: value = .denied
-            default: value = .notDetermined
+            let value: Permission.Status = switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral: .granted
+            case .denied: .denied
+            default: .notDetermined
             }
             Task { @MainActor in self?.notificationStatus = value }
         }
     }
 
     public nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {}
-
-    private func askedKey(_ permission: Permission) -> String { "permissions.asked.\(permission.rawValue)" }
-    private func asked(_ permission: Permission) -> Bool { preferences.bool(forKey: askedKey(permission)) }
-    private func markAsked(_ permission: Permission, _ value: Bool) { preferences.set(value, forKey: askedKey(permission)) }
+    private func asked(_ p: Permission) -> Bool { preferences.bool(forKey: "permissions.asked.\(p.rawValue)") }
+    private func markAsked(_ p: Permission, _ v: Bool) { preferences.set(v, forKey: "permissions.asked.\(p.rawValue)") }
 
     private static func captureStatus(_ type: AVMediaType) -> Permission.Status {
         switch AVCaptureDevice.authorizationStatus(for: type) {
-        case .authorized: return .granted
-        case .denied, .restricted: return .denied
-        default: return .notDetermined
+        case .authorized: .granted
+        case .denied, .restricted: .denied
+        default: .notDetermined
         }
     }
 }

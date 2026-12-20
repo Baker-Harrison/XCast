@@ -1,5 +1,23 @@
 import Foundation
+import os
 import Synchronization
+
+public extension String {
+    init(nulTerminated chars: [CChar]) {
+        self.init(decoding: chars.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+}
+
+public enum Signpost {
+    private static let signposter = OSSignposter(subsystem: "app.xcast", category: "performance")
+
+    @discardableResult
+    public static func measure<T>(_ name: StaticString, _ body: () throws -> T) rethrows -> T {
+        let state = signposter.beginInterval(name)
+        defer { signposter.endInterval(name, state) }
+        return try body()
+    }
+}
 
 @MainActor
 public enum MainThread {

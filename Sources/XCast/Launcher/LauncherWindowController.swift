@@ -4,6 +4,51 @@ import QuartzCore
 import SwiftUI
 import XCastKit
 
+final class LauncherPanel: NSPanel {
+    var keyDownHandler: ((NSEvent) -> Bool)?
+    var onResignKey: (() -> Void)?
+
+    init(contentRect: NSRect) {
+        super.init(contentRect: contentRect, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: true)
+        isFloatingPanel = true; level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        isMovableByWindowBackground = true; isReleasedWhenClosed = false; hidesOnDeactivate = false
+        backgroundColor = .clear; isOpaque = false; hasShadow = true; animationBehavior = .none
+        lockSize(contentRect.size)
+    }
+
+    func lockSize(_ size: NSSize) { minSize = size; maxSize = size; contentMinSize = size; contentMaxSize = size }
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func resignKey() { super.resignKey(); onResignKey?() }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown {
+            if keyDownHandler?(event) == true { return }
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if flags == .command || flags == [.command, .shift] {
+                let sel: Selector? = switch event.charactersIgnoringModifiers?.lowercased() ?? "" {
+                case "x": #selector(NSText.cut(_:))
+                case "c": #selector(NSText.copy(_:))
+                case "v": #selector(NSText.paste(_:))
+                case "a": #selector(NSText.selectAll(_:))
+                case "z": flags.contains(.shift) ? Selector(("redo:")) : Selector(("undo:"))
+                default: nil
+                }
+                if let sel, NSApp.sendAction(sel, to: nil, from: self) { return }
+            }
+        }
+        super.sendEvent(event)
+    }
+}
+
+extension NSView {
+    func firstDescendant<T: NSView>(ofType type: T.Type) -> T? {
+        for s in subviews { if let m = s as? T ?? s.firstDescendant(ofType: type) { return m } }
+        return nil
+    }
+}
+
 final class LauncherHostingView<Content: View>: NSHostingView<Content> {
     override var mouseDownCanMoveWindow: Bool { false }
 }
@@ -22,18 +67,12 @@ final class LauncherWindowController: NSObject {
     private var hasInstalledContent = false
 
     init(environment: AppEnvironment) {
-        panel = LauncherPanel(contentRect: NSRect(origin: .zero, size: LauncherWindowController.searchSize))
+        panel = LauncherPanel(contentRect: NSRect(origin: .zero, size: Self.searchSize))
         viewModel = LauncherViewModel(environment: environment)
         super.init()
         viewModel.controller = self
-
-        panel.keyDownHandler = { [weak self] event in
-            self?.viewModel.handleKeyDown(event) ?? false
-        }
-        panel.onResignKey = { [weak self] in
-            guard let self, !self.viewModel.isEditing else { return }
-            self.hide()
-        }
+        panel.keyDownHandler = { [weak self] in self?.viewModel.handleKeyDown($0) ?? false }
+        panel.onResignKey = { [weak self] in if let self, !self.viewModel.isEditing { self.hide() } }
     }
 
     private func ensureContent() {
@@ -41,61 +80,35 @@ final class LauncherWindowController: NSObject {
         hasInstalledContent = true
         let chrome = XCastSurfaceView(frame: NSRect(origin: .zero, size: panel.frame.size))
         chrome.autoresizingMask = [.width, .height]
-
         let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
-        hosting.sizingOptions = []
-        hosting.frame = chrome.bounds
-        hosting.autoresizingMask = [.width, .height]
-        chrome.addSubview(hosting)
-        panel.contentView = chrome
+        hosting.sizingOptions = []; hosting.frame = chrome.bounds; hosting.autoresizingMask = [.width, .height]
+        chrome.addSubview(hosting); panel.contentView = chrome
     }
 
     var isVisible: Bool { panel.isVisible }
-
-    func toggle() {
-        isVisible ? hide() : show()
-    }
+    func toggle() { isVisible ? hide() : show() }
 
     func show() {
-        teardownTask?.cancel()
-        teardownTask = nil
-        ensureContent()
+        teardownTask?.cancel(); teardownTask = nil; ensureContent()
         let wasVisible = panel.isVisible
         if !wasVisible {
             viewModel.environment.clipboard.poll()
             let front = NSWorkspace.shared.frontmostApplication
             previousApp = front == NSRunningApplication.current ? previousApp : front
-            viewModel.prepareForShow()
-            position()
-            panel.alphaValue = 0
+            viewModel.prepareForShow(); position(); panel.alphaValue = 0
         }
         panel.makeKeyAndOrderFront(nil)
         if !wasVisible {
-            animateIn()
+            NSAnimationContext.animate(duration: 0.11) { panel.animator().alphaValue = 1 }
         }
         focusContent()
     }
 
-    func openWorkspace(_ id: String) {
-        if !isVisible && id != "monitor" { show() }
-        viewModel.openWorkspace(id)
-    }
-
-    private func animateIn() {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.alphaValue = 1; return }
-        NSAnimationContext.runAnimationGroup {
-            $0.duration = 0.11; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
-            panel.animator().alphaValue = 1
-        }
-    }
+    func openWorkspace(_ id: String) { if !isVisible && id != "monitor" { show() }; viewModel.openWorkspace(id) }
 
     func hide() {
         guard panel.isVisible else { return }
-        panel.orderOut(nil); panel.alphaValue = 1
-        viewModel.didHide(); scheduleTeardown()
-    }
-
-    private func scheduleTeardown() {
+        panel.orderOut(nil); panel.alphaValue = 1; viewModel.didHide()
         teardownTask?.cancel()
         teardownTask = MainThread.after(Self.teardownDelay) { [weak self] in
             guard let self, !self.panel.isVisible else { return }
@@ -110,8 +123,7 @@ final class LauncherWindowController: NSObject {
     }
 
     func present(_ editor: HostedEditor) {
-        let wasOpen = isVisible
-        if !wasOpen { show() }
+        let wasOpen = isVisible; if !wasOpen { show() }
         viewModel.push(EditorScreen(editor: editor, closesLauncherOnExit: !wasOpen))
     }
 
@@ -119,38 +131,32 @@ final class LauncherWindowController: NSObject {
 
     func resize(to size: NSSize) {
         let old = panel.frame, visible = (panel.screen ?? NSScreen.main)?.visibleFrame ?? old
-        let width = min(size.width, visible.width), height = min(size.height, visible.height)
-        let origin = NSPoint(x: min(max(old.midX - width / 2, visible.minX), visible.maxX - width),
-                             y: min(max(old.maxY - height, visible.minY), visible.maxY - height)).rounded()
-        let frame = NSRect(origin: origin, size: NSSize(width: width, height: height))
+        let w = min(size.width, visible.width), h = min(size.height, visible.height)
+        let origin = NSPoint(x: min(max(old.midX - w / 2, visible.minX), visible.maxX - w).rounded(),
+                             y: min(max(old.maxY - h, visible.minY), visible.maxY - h).rounded())
+        let frame = NSRect(origin: origin, size: NSSize(width: w, height: h))
         if viewModel.isEditing {
             panel.styleMask.insert(.resizable)
-            panel.minSize = NSSize(width: min(960, width), height: min(480, height))
-            panel.maxSize = NSSize(width: 10000, height: 10000)
-            panel.contentMinSize = panel.minSize
-            panel.contentMaxSize = panel.maxSize
+            panel.minSize = NSSize(width: min(960, w), height: min(480, h)); panel.maxSize = NSSize(width: 10000, height: 10000)
+            panel.contentMinSize = panel.minSize; panel.contentMaxSize = panel.maxSize
         } else {
-            panel.styleMask.remove(.resizable)
-            panel.lockSize(frame.size)
+            panel.styleMask.remove(.resizable); panel.lockSize(frame.size)
         }
-        guard !viewModel.isAtRoot, panel.isVisible, frame != old, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.setFrame(frame, display: true); return }
-        NSAnimationContext.runAnimationGroup {
-            $0.duration = Self.resizeDuration; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
-            panel.animator().setFrame(frame, display: true)
-        }
+        guard !viewModel.isAtRoot, panel.isVisible, frame != old else { panel.setFrame(frame, display: true); return }
+        NSAnimationContext.animate(duration: Self.resizeDuration) { panel.animator().setFrame(frame, display: true) }
     }
 
     func focusContent() {
-        if let editor = viewModel.currentScreen.hostedEditor { focus(editor, remainingAttempts: 8) }
+        if let editor = viewModel.currentScreen.hostedEditor { focus(editor, attempts: 8) }
         else if viewModel.currentScreen.moduleWorkspace != nil { panel.makeFirstResponder(nil) }
         else { focusSearchField() }
     }
 
-    private func focus(_ editor: HostedEditor, remainingAttempts: Int) {
+    private func focus(_ editor: HostedEditor, attempts: Int) {
         if editor.isAttachedToWindow { editor.focus(); return }
-        guard remainingAttempts > 0 else { return }
+        guard attempts > 0 else { return }
         MainThread.next { [weak self] in
-            if let self, self.viewModel.currentScreen.hostedEditor === editor { self.focus(editor, remainingAttempts: remainingAttempts - 1) }
+            if let self, self.viewModel.currentScreen.hostedEditor === editor { self.focus(editor, attempts: attempts - 1) }
         }
     }
 
@@ -163,16 +169,35 @@ final class LauncherWindowController: NSObject {
     }
 
     private func position() {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { panel.center(); return }
+        guard let visible = NSScreen.underCursor?.visibleFrame else { panel.center(); return }
         let size = panel.frame.size
-        let x = visible.midX - size.width / 2
-        let y = min(visible.maxY - size.height - 20, visible.minY + visible.height * 0.62 + Self.size.height / 2 - size.height)
-        panel.setFrameOrigin(NSPoint(x: x.rounded(), y: max(visible.minY, y).rounded()))
+        let x = (visible.midX - size.width / 2).rounded()
+        let y = max(visible.minY, min(visible.maxY - size.height - 20, visible.minY + visible.height * 0.62 + Self.size.height / 2 - size.height)).rounded()
+        panel.setFrameOrigin(NSPoint(x: x, y: y))
     }
 }
 
-private extension NSPoint {
-    func rounded() -> NSPoint { NSPoint(x: x.rounded(), y: y.rounded()) }
+@MainActor
+final class WorkspaceInspector: NSObject, NSWindowDelegate {
+    private var window: NSWindow?
+    private var workspace: ModuleWorkspace?
+
+    func present(_ workspace: ModuleWorkspace, settings: @escaping @MainActor () -> Void) {
+        if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 944, height: 632),
+                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window = win; self.workspace = workspace
+        win.isReleasedWhenClosed = false; win.delegate = self; win.title = workspace.title
+        win.contentMinSize = CGSize(width: 780, height: 480)
+        let host = NSHostingView(rootView: workspace.makeView().frame(maxWidth: .infinity, maxHeight: .infinity).background(LauncherBackdrop())
+            .background { Button("Settings", action: settings).keyboardShortcut(",", modifiers: .command).hidden() })
+        host.sizingOptions = []; win.contentView = host; win.center()
+        win.setFrameAutosaveName("XCast.Inspector." + workspace.id)
+        workspace.onAppear?(); win.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func close() { window?.close() }
+    func windowWillClose(_ notification: Notification) {
+        workspace?.onDisappear?(); window?.contentView = nil; window?.delegate = nil; workspace = nil; window = nil
+    }
 }

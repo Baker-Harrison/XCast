@@ -91,7 +91,7 @@ final class LauncherMonitorRenderingTests: XCTestCase {
     func testEveryDetailPaneLaysOutInsideTheLauncherDetailArea() {
         let services = MonitorServices(context: .sandboxed("monitor-detail"), moduleID: "monitor")
         for kind in ModuleKind.allCases {
-            let host = NSHostingView(rootView: MonitorDetail(kind: kind).monitorEnvironment(services).frame(width: 450, height: 420))
+            let host = NSHostingView(rootView: MonitorDetail(kind: kind).environment(services).frame(width: 450, height: 420))
             host.frame = NSRect(x: 0, y: 0, width: 450, height: 420)
             host.layoutSubtreeIfNeeded()
             XCTAssertEqual(host.fittingSize.width, 450, "\(kind)")

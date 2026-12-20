@@ -5,16 +5,20 @@ public struct HotKeyRecorderField: View {
     @Binding private var combo: HotKeyCombo?
     private let defaultCombo: HotKeyCombo?
     private let isClearable: Bool
+    private let validate: ((HotKeyCombo) -> String?)?
     private let recordingChanged: (Bool) -> Void
     @State private var isRecording = false
     @State private var hovering = false
     @State private var monitor: Any?
+    @State private var errorMessage: String?
 
     public init(combo: Binding<HotKeyCombo?>, defaultCombo: HotKeyCombo? = nil, isClearable: Bool = false,
+                validate: ((HotKeyCombo) -> String?)? = nil,
                 recordingChanged: @escaping (Bool) -> Void = { _ in }) {
         _combo = combo
         self.defaultCombo = defaultCombo
         self.isClearable = isClearable
+        self.validate = validate
         self.recordingChanged = recordingChanged
     }
 
@@ -23,9 +27,9 @@ public struct HotKeyRecorderField: View {
             Button { isRecording ? stop() : start() } label: {
                 HStack(spacing: 5) {
                     if isRecording { Circle().fill(Color.accentColor).frame(width: 6, height: 6) }
-                    Text(isRecording ? "Press keys…" : (combo?.displayString ?? "Set Shortcut"))
+                    Text(errorMessage ?? (isRecording ? "Press keys…" : (combo?.displayString ?? "Set Shortcut")))
                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(isRecording ? Color.accentColor : (combo == nil ? .secondary : .primary))
+                        .foregroundStyle(errorMessage != nil ? Color.red : (isRecording ? Color.accentColor : (combo == nil ? .secondary : .primary)))
                 }
                 .padding(.horizontal, 10)
                 .frame(minWidth: 108, minHeight: 24)
@@ -51,6 +55,7 @@ public struct HotKeyRecorderField: View {
     }
 
     private func start() {
+        errorMessage = nil
         isRecording = true; recordingChanged(true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 { stop(); return nil }
@@ -58,13 +63,16 @@ public struct HotKeyRecorderField: View {
                 combo = nil; stop(); return nil
             }
             guard let recorded = HotKeyCombo(event: event) else { NSSound.beep(); return nil }
+            if let message = validate?(recorded) {
+                errorMessage = message; NSSound.beep(); return nil
+            }
             combo = recorded; stop(); return nil
         }
     }
 
     private func stop() {
         guard isRecording else { return }
-        isRecording = false
+        isRecording = false; errorMessage = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil; recordingChanged(false)
     }

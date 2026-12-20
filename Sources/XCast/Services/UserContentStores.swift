@@ -1,59 +1,75 @@
 import AppKit
 import Combine
 import XCastCore
+import XCastKit
 
 @MainActor
 final class SnippetStore: ObservableObject {
     @Published var snippets: [Snippet] {
-        didSet {
-            keywords = Self.extractKeywords(from: snippets)
-            store.saveInBackground(snippets, to: SnippetStore.fileName)
-        }
+        didSet { keywords = snippets.map(\.keyword).filter { !$0.isEmpty }; store.saveInBackground(snippets, to: "snippets.json") }
     }
     private(set) var keywords: [String]
     private let store: JSONFileStore
-    private static let fileName = "snippets.json"
 
     init(store: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory)) {
         self.store = store
-        let loaded = store.load([Snippet].self, from: SnippetStore.fileName) ?? Snippet.examples
-        snippets = loaded
-        keywords = Self.extractKeywords(from: loaded)
+        let loaded = store.load([Snippet].self, from: "snippets.json") ?? Snippet.examples
+        snippets = loaded; keywords = loaded.map(\.keyword).filter { !$0.isEmpty }
     }
 
-    private static func extractKeywords(from snippets: [Snippet]) -> [String] {
-        snippets.map(\.keyword).filter { !$0.isEmpty }
-    }
-
-    func snippet(forKeyword keyword: String) -> Snippet? {
-        snippets.first { $0.keyword == keyword }
-    }
-
-    @discardableResult
-    func add() -> Snippet {
-        let snippet = Snippet(name: "New Snippet", keyword: "", text: "")
-        snippets.append(snippet); return snippet
-    }
+    func snippet(forKeyword keyword: String) -> Snippet? { snippets.first { $0.keyword == keyword } }
+    @discardableResult func add() -> Snippet { let s = Snippet(name: "New Snippet", keyword: "", text: ""); snippets.append(s); return s }
     func delete(id: UUID) { snippets.removeAll { $0.id == id } }
 }
 
 @MainActor
 final class QuickLinkStore: ObservableObject {
-    @Published var links: [QuickLink] { didSet { store.saveInBackground(links, to: Self.fileName) } }
+    @Published var links: [QuickLink] { didSet { store.saveInBackground(links, to: "quicklinks.json") } }
     private let store: JSONFileStore
-    private static let fileName = "quicklinks.json"
 
     init(store: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory)) {
-        self.store = store
-        links = store.load([QuickLink].self, from: Self.fileName) ?? QuickLink.defaults
+        self.store = store; links = store.load([QuickLink].self, from: "quicklinks.json") ?? QuickLink.defaults
     }
 
-    @discardableResult
-    func add() -> QuickLink {
-        let link = QuickLink(name: "New Quick Link", keyword: "", urlTemplate: "https://example.com/search?q={query}")
-        links.append(link); return link
+    @discardableResult func add() -> QuickLink {
+        let l = QuickLink(name: "New Quick Link", keyword: "", urlTemplate: "https://example.com/search?q={query}"); links.append(l); return l
     }
     func delete(id: UUID) { links.removeAll { $0.id == id } }
     var searchLinks: [QuickLink] { links.filter(\.needsQuery) }
 }
 
+@MainActor
+final class UsageRecorder {
+    private(set) var frecency: FrecencyStore
+    private(set) var history: UsageHistory
+    private let settings: AppSettings
+    private let files: JSONFileStore
+    private let previousApp: @MainActor () -> NSRunningApplication?
+
+    init(settings: AppSettings, files: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory),
+         previousApp: @escaping @MainActor () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }) {
+        self.settings = settings; self.files = files; self.previousApp = previousApp
+        frecency = files.load(FrecencyStore.self, from: "frecency.json") ?? FrecencyStore()
+        history = files.load(UsageHistory.self, from: "usage.json") ?? UsageHistory()
+    }
+
+    var isPersonalized: Bool { settings.personalizedRankingEnabled }
+    func currentContext() -> UsageContext { UsageContext(frontApp: previousApp()?.bundleIdentifier) }
+    func score(for id: String) -> Double { frecency.score(for: id) }
+    func clearLearnedData() { history.clear(); files.saveInBackground(history, to: "usage.json") }
+
+    func record(_ id: String, query: String) {
+        frecency.record(id); files.saveInBackground(frecency, to: "frecency.json")
+        guard isPersonalized else { return }
+        history.record(id, query: query, context: currentContext()); files.saveInBackground(history, to: "usage.json")
+    }
+
+    func remove(_ id: String) {
+        frecency.remove(id); history.remove(id)
+        files.saveInBackground(frecency, to: "frecency.json"); files.saveInBackground(history, to: "usage.json")
+    }
+
+    func rankingSignals(query: String) -> (boosts: [String: Double], learned: [String: Double]) {
+        isPersonalized ? history.rankingSignals(query: query, context: currentContext()) : ([:], [:])
+    }
+}

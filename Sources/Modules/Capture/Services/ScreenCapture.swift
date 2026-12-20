@@ -2,140 +2,75 @@ import AppKit
 import ScreenCaptureKit
 import XCastKit
 
-struct WindowInfo: Sendable {
-    let id: CGWindowID
-    let frame: CGRect
-    let owner: String
-    let title: String
-}
+struct WindowInfo: Sendable { let id: CGWindowID, frame: CGRect, owner: String, title: String }
 
 @MainActor
 final class ScreenCapture {
     unowned let services: CaptureServices
-    private var prefetchStarted: Date?
-    private var prefetchTask: Task<Void, Never>?
-    private var prefetchedContent: SCShareableContent?
-
+    private var prefetchTask: Task<Void, Never>?, prefetchDate: Date?, prefetched: SCShareableContent?
     init(services: CaptureServices) { self.services = services }
 
-    func shareable() async throws -> SCShareableContent {
-        try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-    }
-
-    func prefetchShareable() {
-        clearPrefetch()
-        prefetchStarted = Date()
-        prefetchTask = Task { [weak self] in
-            guard let self else { return }
-            self.prefetchedContent = try? await self.shareable()
-        }
-    }
-
-    func clearPrefetch() {
-        prefetchTask?.cancel()
-        prefetchTask = nil
-        prefetchStarted = nil
-        prefetchedContent = nil
-    }
+    func shareable() async throws -> SCShareableContent { try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
+    func prefetchShareable() { clearPrefetch(); prefetchDate = Date(); prefetchTask = Task { [weak self] in self?.prefetched = try? await self?.shareable() } }
+    func clearPrefetch() { prefetchTask?.cancel(); prefetchTask = nil; prefetchDate = nil; prefetched = nil }
 
     private func shareableForScreenshot() async throws -> SCShareableContent {
-        if let started = prefetchStarted, let task = prefetchTask {
-            prefetchStarted = nil
-            prefetchTask = nil
-            await task.value
-            if Date().timeIntervalSince(started) < 30, let content = prefetchedContent {
-                prefetchedContent = nil
-                return content
-            }
+        if let d = prefetchDate, let t = prefetchTask {
+            prefetchDate = nil; prefetchTask = nil; await t.value
+            if Date().timeIntervalSince(d) < 30, let c = prefetched { prefetched = nil; return c }
         }
         return try await shareable()
     }
 
-    func displayFilter(_ displayID: CGDirectDisplayID, content c: SCShareableContent, extraVisible: Set<CGWindowID> = []) throws -> (SCContentFilter, SCDisplay) {
+    func displayFilter(_ displayID: CGDirectDisplayID, content c: SCShareableContent) throws -> (SCContentFilter, SCDisplay) {
         guard let display = c.displays.first(where: { $0.displayID == displayID }) ?? c.displays.first else { throw CaptureError.noDisplay }
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let ownApps = c.applications.filter { $0.processID == pid }
-        let chrome = CaptureChrome.windowNumbers()
-        let forced = services.visibleWindowIDs.union(extraVisible)
-        let visibleOwn = c.windows.filter { $0.owningApplication?.processID == pid && (forced.contains($0.windowID) || !chrome.contains($0.windowID)) }
-        return (SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: visibleOwn), display)
+        let pid = ProcessInfo.processInfo.processIdentifier, chrome = CaptureChrome.windowNumbers()
+        let own = c.applications.filter { $0.processID == pid }
+        let vis = c.windows.filter { $0.owningApplication?.processID == pid && (services.visibleWindowIDs.contains($0.windowID) || !chrome.contains($0.windowID)) }
+        return (SCContentFilter(display: display, excludingApplications: own, exceptingWindows: vis), display)
     }
 
     private static func displayConfig(display: SCDisplay, sourceRect: CGRect?, scale: CGFloat, showCursor: Bool) -> SCStreamConfiguration {
-        let full = CGRect(x: 0, y: 0, width: display.width, height: display.height)
-        let rect = (sourceRect ?? full).intersection(full)
-        let config = SCStreamConfiguration()
-        if sourceRect != nil { config.sourceRect = rect }
-        config.width = max(1, Int((rect.width * scale).rounded()))
-        config.height = max(1, Int((rect.height * scale).rounded()))
-        config.showsCursor = showCursor
-        config.captureResolution = .best
-        config.colorSpaceName = CGColorSpace.sRGB
-        return config
+        let full = CGRect(x: 0, y: 0, width: display.width, height: display.height), rect = (sourceRect ?? full).intersection(full)
+        let cfg = SCStreamConfiguration()
+        if sourceRect != nil { cfg.sourceRect = rect }
+        cfg.width = max(1, Int((rect.width * scale).rounded())); cfg.height = max(1, Int((rect.height * scale).rounded()))
+        cfg.showsCursor = showCursor; cfg.captureResolution = .best; cfg.colorSpaceName = CGColorSpace.sRGB
+        return cfg
     }
 
     func captureDisplay(_ displayID: CGDirectDisplayID, sourceRect: CGRect? = nil, showCursor: Bool? = nil) async throws -> CGImage {
-        let c = try await shareableForScreenshot()
-        let (filter, display) = try displayFilter(displayID, content: c)
-        let config = Self.displayConfig(display: display, sourceRect: sourceRect, scale: CGFloat(filter.pointPixelScale),
-                                        showCursor: showCursor ?? services.config.captureCursor)
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let (filter, display) = try displayFilter(displayID, content: try await shareableForScreenshot())
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: Self.displayConfig(display: display, sourceRect: sourceRect, scale: CGFloat(filter.pointPixelScale), showCursor: showCursor ?? services.config.captureCursor))
     }
 
-    @MainActor
-    final class RegionCapturer {
-        let filter: SCContentFilter
-        let config: SCStreamConfiguration
-        init(screenCapture: ScreenCapture, displayID: CGDirectDisplayID, rect: CGRect) async throws {
-            let c = try await screenCapture.shareable()
-            let (f, display) = try screenCapture.displayFilter(displayID, content: c)
-            filter = f
-            config = ScreenCapture.displayConfig(display: display, sourceRect: rect, scale: CGFloat(f.pointPixelScale), showCursor: false)
-        }
-        func capture() async throws -> CGImage {
-            try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        }
+    func makeRegionCapturer(displayID: CGDirectDisplayID, rect: CGRect) async throws -> @MainActor () async throws -> CGImage {
+        let (filter, display) = try displayFilter(displayID, content: try await shareable())
+        let cfg = Self.displayConfig(display: display, sourceRect: rect, scale: CGFloat(filter.pointPixelScale), showCursor: false)
+        return { try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg) }
     }
 
     func captureWindow(_ id: CGWindowID, shadow: Bool? = nil) async throws -> CGImage {
         let c = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         guard let w = c.windows.first(where: { $0.windowID == id }) else { throw CaptureError.noWindow }
-        let filter = SCContentFilter(desktopIndependentWindow: w)
-        let scale = CGFloat(filter.pointPixelScale)
-        let config = SCStreamConfiguration()
-        config.width = Int(filter.contentRect.width * scale)
-        config.height = Int(filter.contentRect.height * scale)
-        config.showsCursor = false
-        config.captureResolution = .best
-        config.ignoreShadowsSingleWindow = !(shadow ?? services.config.windowShadow)
-        config.shouldBeOpaque = false
-        config.colorSpaceName = CGColorSpace.sRGB
-        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let filter = SCContentFilter(desktopIndependentWindow: w), scale = CGFloat(filter.pointPixelScale), cfg = SCStreamConfiguration()
+        cfg.width = Int(filter.contentRect.width * scale); cfg.height = Int(filter.contentRect.height * scale)
+        cfg.showsCursor = false; cfg.captureResolution = .best; cfg.shouldBeOpaque = false
+        cfg.ignoreShadowsSingleWindow = !(shadow ?? services.config.windowShadow); cfg.colorSpaceName = CGColorSpace.sRGB
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
     }
 
     func onScreenWindows() -> [WindowInfo] {
-        let pid = ProcessInfo.processInfo.processIdentifier
-        let chrome = CaptureChrome.windowNumbers()
+        let pid = ProcessInfo.processInfo.processIdentifier, chrome = CaptureChrome.windowNumbers(), topLevel = Int(CGWindowLevelForKey(.dockWindow))
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
-        let topLevel = Int(CGWindowLevelForKey(.dockWindow))
-        var out: [WindowInfo] = []
-        for d in list {
+        return list.compactMap { d in
             guard let layer = d[kCGWindowLayer as String] as? Int, layer >= 0, layer < topLevel,
-                  let ownerPID = d[kCGWindowOwnerPID as String] as? Int32,
-                  let num = d[kCGWindowNumber as String] as? UInt32,
+                  let ownerPID = d[kCGWindowOwnerPID as String] as? Int32, let num = d[kCGWindowNumber as String] as? UInt32,
                   ownerPID != pid || !chrome.contains(num),
-                  let bd = d[kCGWindowBounds as String] as? NSDictionary,
-                  let frame = CGRect(dictionaryRepresentation: bd), frame.width > 40, frame.height > 30 else { continue }
-            if let alpha = d[kCGWindowAlpha as String] as? Double, alpha < 0.05 { continue }
-            if let sharing = d[kCGWindowSharingState as String] as? Int, sharing == 0 { continue }
-            if layer != 0, NSScreen.screens.contains(where: { s in
-                let g = s.cgGlobalRect(fromLocal: CGRect(origin: .zero, size: s.frame.size))
-                return frame.intersection(g).width >= g.width * 0.95 && frame.intersection(g).height >= g.height * 0.95
-            }) { continue }
-            out.append(WindowInfo(id: num, frame: frame,
-                                  owner: d[kCGWindowOwnerName as String] as? String ?? "",
-                                  title: d[kCGWindowName as String] as? String ?? ""))
+                  let bd = d[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bd),
+                  frame.width > 40, frame.height > 30, (d[kCGWindowAlpha as String] as? Double ?? 1) >= 0.05, (d[kCGWindowSharingState as String] as? Int ?? 1) != 0 else { return nil }
+            if layer != 0, NSScreen.screens.contains(where: { let g = $0.cgGlobalRect(fromLocal: CGRect(origin: .zero, size: $0.frame.size)), h = frame.intersection(g); return h.width >= g.width * 0.95 && h.height >= g.height * 0.95 }) { return nil }
+            return WindowInfo(id: num, frame: frame, owner: d[kCGWindowOwnerName as String] as? String ?? "", title: d[kCGWindowName as String] as? String ?? "")
         }
-        return out
     }
 }

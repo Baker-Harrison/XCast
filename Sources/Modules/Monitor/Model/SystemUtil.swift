@@ -1,21 +1,11 @@
 import Foundation
-import XCastKit
 import IOKit
+import XCastKit
 
 enum Sysctl: Sendable {
     static func int(_ name: String) -> Int64? {
-        var v: Int64 = 0
-        var size = MemoryLayout<Int64>.size
-        guard sysctlbyname(name, &v, &size, nil, 0) == 0 else { return nil }
-        return size == 4 ? Int64(Int32(truncatingIfNeeded: v)) : v
-    }
-
-    static func string(_ name: String) -> String? {
-        var size = 0
-        guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
-        var buf = [CChar](repeating: 0, count: size)
-        guard sysctlbyname(name, &buf, &size, nil, 0) == 0 else { return nil }
-        return String(nulTerminated: buf)
+        var v: Int64 = 0, size = MemoryLayout<Int64>.size
+        return sysctlbyname(name, &v, &size, nil, 0) == 0 ? (size == 4 ? Int64(Int32(truncatingIfNeeded: v)) : v) : nil
     }
 }
 
@@ -25,40 +15,26 @@ enum IOKitUtil: Sendable {
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(name), &iter) == KERN_SUCCESS else { return }
         defer { IOObjectRelease(iter) }
         var s = IOIteratorNext(iter)
-        while s != 0 {
-            body(s)
-            IOObjectRelease(s)
-            s = IOIteratorNext(iter)
-        }
+        while s != 0 { body(s); IOObjectRelease(s); s = IOIteratorNext(iter) }
     }
-
-    static func property(_ entry: io_object_t, _ key: String) -> Any? {
-        IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
-    }
-
+    static func property(_ entry: io_object_t, _ key: String) -> Any? { IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() }
     static func properties(_ entry: io_object_t) -> [String: Any]? {
         var props: Unmanaged<CFMutableDictionary>?
-        guard IORegistryEntryCreateCFProperties(entry, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
-            let dict = props?.takeRetainedValue() as? [String: Any] else { return nil }
-        return dict
+        return IORegistryEntryCreateCFProperties(entry, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS ? props?.takeRetainedValue() as? [String: Any] : nil
     }
 }
 
 extension Dictionary where Key == String, Value == Any {
-    func num(_ key: String) -> NSNumber? { self[key] as? NSNumber }
-    func double(_ key: String) -> Double? { num(key)?.doubleValue }
-    func int(_ key: String) -> Int? { num(key)?.intValue }
-    func uint64(_ key: String) -> UInt64? { num(key)?.uint64Value }
+    func double(_ key: String) -> Double? { (self[key] as? NSNumber)?.doubleValue }
+    func int(_ key: String) -> Int? { (self[key] as? NSNumber)?.intValue }
+    func uint64(_ key: String) -> UInt64? { (self[key] as? NSNumber)?.uint64Value }
 }
 
 enum Shell: Sendable {
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 5) async -> String? {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                let output = try? Subprocess.capture(path, arguments: args, timeout: timeout)
-                let result = output.flatMap { $0.timedOut ? nil : String(data: $0.data, encoding: .utf8) }
-                continuation.resume(returning: result)
-            }
-        }
+        await Task.detached(priority: .utility) {
+            guard let out = try? Subprocess.capture(path, arguments: args, timeout: timeout), !out.timedOut else { return nil }
+            return String(data: out.data, encoding: .utf8)
+        }.value
     }
 }

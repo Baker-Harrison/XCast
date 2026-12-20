@@ -4,82 +4,51 @@ import CoreGraphics
 #endif
 
 public enum WindowPosition: String, CaseIterable, Codable {
-    case leftHalf, rightHalf, topHalf, bottomHalf
-    case topLeftQuarter, topRightQuarter, bottomLeftQuarter, bottomRightQuarter
-    case firstThird, centerThird, lastThird, firstTwoThirds, lastTwoThirds
-    case maximize, almostMaximize, maximizeHeight, center, reasonableSize
+    case leftHalf, rightHalf, topHalf, bottomHalf, topLeftQuarter, topRightQuarter, bottomLeftQuarter, bottomRightQuarter
+    case firstThird, centerThird, lastThird, firstTwoThirds, lastTwoThirds, maximize, almostMaximize, maximizeHeight, center, reasonableSize
 
-    public var title: String { info.title }
-    public var symbolName: String { info.symbol }
+    public var title: String {
+        var out = ""
+        for ch in rawValue { out += (ch.isUppercase ? " " : "") + (out.isEmpty ? ch.uppercased() : String(ch)) }
+        return out
+    }
 
-    private var info: (title: String, symbol: String) {
+    public var symbolName: String {
         switch self {
-        case .leftHalf: return ("Left Half", "rectangle.lefthalf.filled")
-        case .rightHalf: return ("Right Half", "rectangle.righthalf.filled")
-        case .topHalf: return ("Top Half", "rectangle.tophalf.filled")
-        case .bottomHalf: return ("Bottom Half", "rectangle.bottomhalf.filled")
-        case .topLeftQuarter: return ("Top Left Quarter", "rectangle.inset.topleft.filled")
-        case .topRightQuarter: return ("Top Right Quarter", "rectangle.inset.topright.filled")
-        case .bottomLeftQuarter: return ("Bottom Left Quarter", "rectangle.inset.bottomleft.filled")
-        case .bottomRightQuarter: return ("Bottom Right Quarter", "rectangle.inset.bottomright.filled")
-        case .firstThird: return ("First Third", "rectangle.leadingthird.inset.filled")
-        case .centerThird: return ("Center Third", "rectangle.center.inset.filled")
-        case .lastThird: return ("Last Third", "rectangle.trailingthird.inset.filled")
-        case .firstTwoThirds: return ("First Two Thirds", "rectangle.leadingthird.inset.filled")
-        case .lastTwoThirds: return ("Last Two Thirds", "rectangle.trailingthird.inset.filled")
-        case .maximize: return ("Maximize", "rectangle.inset.filled")
-        case .almostMaximize: return ("Almost Maximize", "rectangle.center.inset.filled")
-        case .maximizeHeight: return ("Maximize Height", "arrow.up.and.down.square")
-        case .center: return ("Center", "rectangle.center.inset.filled")
-        case .reasonableSize: return ("Reasonable Size", "rectangle.and.arrow.up.right.and.arrow.down.left")
+        case .leftHalf: "rectangle.lefthalf.filled"; case .rightHalf: "rectangle.righthalf.filled"
+        case .topHalf: "rectangle.tophalf.filled"; case .bottomHalf: "rectangle.bottomhalf.filled"
+        case .topLeftQuarter: "rectangle.inset.topleft.filled"; case .topRightQuarter: "rectangle.inset.topright.filled"
+        case .bottomLeftQuarter: "rectangle.inset.bottomleft.filled"; case .bottomRightQuarter: "rectangle.inset.bottomright.filled"
+        case .firstThird, .firstTwoThirds: "rectangle.leadingthird.inset.filled"; case .lastThird, .lastTwoThirds: "rectangle.trailingthird.inset.filled"
+        case .centerThird, .almostMaximize, .center: "rectangle.center.inset.filled"; case .maximize: "rectangle.inset.filled"
+        case .maximizeHeight: "arrow.up.and.down.square"; case .reasonableSize: "rectangle.and.arrow.up.right.and.arrow.down.left"
         }
     }
 
     public func frame(in visible: CGRect, current: CGRect) -> CGRect {
-        let x = visible.minX, y = visible.minY
-        let w = visible.width, h = visible.height
-        let halfW = (w / 2).rounded(.down), halfH = (h / 2).rounded(.down)
-        let thirdW = (w / 3).rounded(.down)
-
+        let x = visible.minX, y = visible.minY, w = visible.width, h = visible.height
+        let hw = (w / 2).rounded(.down), hh = (h / 2).rounded(.down), tw = (w / 3).rounded(.down)
+        let r: (CGFloat, CGFloat, CGFloat, CGFloat) -> CGRect = { CGRect(x: x + $0, y: y + $1, width: $2, height: $3) }
+        let centered: (CGFloat, CGFloat) -> CGRect = { r(((w - $0) / 2).rounded(), ((h - $1) / 2).rounded(), $0, $1) }
         switch self {
-        case .leftHalf: return CGRect(x: x, y: y, width: halfW, height: h)
-        case .rightHalf: return CGRect(x: x + w - halfW, y: y, width: halfW, height: h)
-        case .topHalf: return CGRect(x: x, y: y, width: w, height: halfH)
-        case .bottomHalf: return CGRect(x: x, y: y + h - halfH, width: w, height: halfH)
-        case .topLeftQuarter: return CGRect(x: x, y: y, width: halfW, height: halfH)
-        case .topRightQuarter: return CGRect(x: x + w - halfW, y: y, width: halfW, height: halfH)
-        case .bottomLeftQuarter: return CGRect(x: x, y: y + h - halfH, width: halfW, height: halfH)
-        case .bottomRightQuarter: return CGRect(x: x + w - halfW, y: y + h - halfH, width: halfW, height: halfH)
-        case .firstThird: return CGRect(x: x, y: y, width: thirdW, height: h)
-        case .centerThird: return CGRect(x: x + thirdW, y: y, width: thirdW, height: h)
-        case .lastThird: return CGRect(x: x + w - thirdW, y: y, width: thirdW, height: h)
-        case .firstTwoThirds: return CGRect(x: x, y: y, width: w - thirdW, height: h)
-        case .lastTwoThirds: return CGRect(x: x + thirdW, y: y, width: w - thirdW, height: h)
-        case .maximize: return visible
-        case .almostMaximize:
-            let nw = (w * 0.9).rounded(), nh = (h * 0.9).rounded()
-            return CGRect(x: x + ((w - nw) / 2).rounded(), y: y + ((h - nh) / 2).rounded(), width: nw, height: nh)
-        case .maximizeHeight:
-            return CGRect(x: current.minX, y: y, width: min(current.width, w), height: h)
-        case .center:
-            let cw = min(current.width, w), ch = min(current.height, h)
-            return CGRect(x: x + ((w - cw) / 2).rounded(), y: y + ((h - ch) / 2).rounded(), width: cw, height: ch)
-        case .reasonableSize:
-            let rw = min(w, max(800, (w * 0.6).rounded())), rh = min(h, max(600, (h * 0.7).rounded()))
-            return CGRect(x: x + ((w - rw) / 2).rounded(), y: y + ((h - rh) / 2).rounded(), width: rw, height: rh)
+        case .leftHalf: return r(0, 0, hw, h); case .rightHalf: return r(w - hw, 0, hw, h)
+        case .topHalf: return r(0, 0, w, hh); case .bottomHalf: return r(0, h - hh, w, hh)
+        case .topLeftQuarter: return r(0, 0, hw, hh); case .topRightQuarter: return r(w - hw, 0, hw, hh)
+        case .bottomLeftQuarter: return r(0, h - hh, hw, hh); case .bottomRightQuarter: return r(w - hw, h - hh, hw, hh)
+        case .firstThird: return r(0, 0, tw, h); case .centerThird: return r(tw, 0, tw, h); case .lastThird: return r(w - tw, 0, tw, h)
+        case .firstTwoThirds: return r(0, 0, w - tw, h); case .lastTwoThirds: return r(tw, 0, w - tw, h); case .maximize: return visible
+        case .almostMaximize: return centered((w * 0.9).rounded(), (h * 0.9).rounded())
+        case .maximizeHeight: return CGRect(x: current.minX, y: y, width: min(current.width, w), height: h)
+        case .center: return centered(min(current.width, w), min(current.height, h))
+        case .reasonableSize: return centered(min(w, max(800, (w * 0.6).rounded())), min(h, max(600, (h * 0.7).rounded())))
         }
     }
 
     public static func move(_ current: CGRect, from: CGRect, to: CGRect) -> CGRect {
         guard from.width > 0, from.height > 0 else { return current }
-        let rx = (current.minX - from.minX) / from.width
-        let ry = (current.minY - from.minY) / from.height
-        let width = min(current.width, to.width)
-        let height = min(current.height, to.height)
-        var x = to.minX + rx * to.width
-        var y = to.minY + ry * to.height
-        x = min(max(x, to.minX), to.maxX - width)
-        y = min(max(y, to.minY), to.maxY - height)
-        return CGRect(x: x.rounded(), y: y.rounded(), width: width, height: height)
+        let w = min(current.width, to.width), h = min(current.height, to.height)
+        let x = min(max(to.minX + (current.minX - from.minX) / from.width * to.width, to.minX), to.maxX - w)
+        let y = min(max(to.minY + (current.minY - from.minY) / from.height * to.height, to.minY), to.maxY - h)
+        return CGRect(x: x.rounded(), y: y.rounded(), width: w, height: h)
     }
 }

@@ -333,11 +333,9 @@ final class MonitorSelfTests: XCTestCase {
 
     func testHealth() {
         func cpuStatus(_ values: [Double]) -> RowStatus {
-            let store = CPUStore()
             var history = History()
             for value in values { history.append(value) }
-            store.total = history
-            return Health.cpu(store)
+            return Health.cpu(history)
         }
         expect(cpuStatus([0.9, 0.9, 0.9, 0.9, 0.9]) == .bad, "cpu bad")
         expect(cpuStatus([0.75, 0.75, 0.75, 0.75, 0.75]) == .warn, "cpu warn")
@@ -374,7 +372,7 @@ final class MonitorSelfTests: XCTestCase {
         expect(Health.battery(battery) == .ok, "no battery")
 
         func volume(total: UInt64, available: UInt64) -> VolumeInfo {
-            VolumeInfo(path: "/", name: "Macintosh HD", total: total, available: available, isInternal: true, isEjectable: false, isRoot: true, format: "APFS")
+            VolumeInfo(path: "/", name: "Macintosh HD", total: total, available: available, isInternal: true, isEjectable: false, isRoot: true)
         }
         let tb: UInt64 = 1_000_000_000_000
         expect(Health.disk(nil) == .ok, "no disk")
@@ -434,8 +432,8 @@ final class MonitorSelfTests: XCTestCase {
     }
 
     func testVolumes() {
-        let root = VolumeInfo(path: "/", name: "Macintosh HD", total: 1000, available: 400, isInternal: true, isEjectable: false, isRoot: true, format: "APFS")
-        let ext = VolumeInfo(path: "/Volumes/Ext", name: "Ext", total: 500, available: 100, isInternal: false, isEjectable: true, isRoot: false, format: "APFS")
+        let root = VolumeInfo(path: "/", name: "Macintosh HD", total: 1000, available: 400, isInternal: true, isEjectable: false, isRoot: true)
+        let ext = VolumeInfo(path: "/Volumes/Ext", name: "Ext", total: 500, available: 100, isInternal: false, isEjectable: true, isRoot: false)
         expect(root.used == 600 && root.usage == 0.6, "usage")
         var sample = DiskSample(volumes: [ext, root])
         expect(sample.volume(for: nil)?.path == "/", "default volume is the startup disk")
@@ -502,17 +500,17 @@ final class MonitorSelfTests: XCTestCase {
         var alsoLow = CPUSample(); alsoLow.user = 0.124
         var higher = CPUSample(); higher.user = 0.126
         let memory = MemorySample()
-        let base = MenuBarRenderer.Readings(cpu: low, memory: memory)
-        let same = MenuBarRenderer.Readings(cpu: alsoLow, memory: memory)
-        let changed = MenuBarRenderer.Readings(cpu: higher, memory: memory)
-        expect(MenuBarRenderer.sampleCells(config: config, readings: base) == MenuBarRenderer.sampleCells(config: config, readings: same),
+        let base = MonitorShadow(cpu: low, memory: memory)
+        let same = MonitorShadow(cpu: alsoLow, memory: memory)
+        let changed = MonitorShadow(cpu: higher, memory: memory)
+        expect(MenuBarRenderer.sampleCells(config: config, shadow: base) == MenuBarRenderer.sampleCells(config: config, shadow: same),
                "12.1% and 12.4% both display as 12%")
-        expect(MenuBarRenderer.sampleCells(config: config, readings: base) != MenuBarRenderer.sampleCells(config: config, readings: changed),
+        expect(MenuBarRenderer.sampleCells(config: config, shadow: base) != MenuBarRenderer.sampleCells(config: config, shadow: changed),
                "12.6% displays as 13%")
         var pressured = memory
         pressured.pressureLevel = 4
-        let bad = MenuBarRenderer.Readings(cpu: low, memory: pressured)
-        expect(MenuBarRenderer.sampleCells(config: config, readings: base) != MenuBarRenderer.sampleCells(config: config, readings: bad),
+        let bad = MonitorShadow(cpu: low, memory: pressured)
+        expect(MenuBarRenderer.sampleCells(config: config, shadow: base) != MenuBarRenderer.sampleCells(config: config, shadow: bad),
                "memory pressure changes the menu tint")
     }
 

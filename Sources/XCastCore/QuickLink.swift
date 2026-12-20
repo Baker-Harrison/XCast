@@ -1,41 +1,23 @@
 import Foundation
 
 public struct QuickLink: Codable, Identifiable, Equatable, Hashable, Sendable {
-    public var id: UUID
-    public var name: String
-    public var keyword: String
-    public var urlTemplate: String
-
-    public init(id: UUID = UUID(), name: String, keyword: String, urlTemplate: String) {
-        self.id = id
-        self.name = name
-        self.keyword = keyword
-        self.urlTemplate = urlTemplate
-    }
-
+    public var id: UUID, name: String, keyword: String, urlTemplate: String
     public var needsQuery: Bool { urlTemplate.contains("{query}") }
+    public init(id: UUID = UUID(), name: String, keyword: String, urlTemplate: String) { self.id = id; self.name = name; self.keyword = keyword; self.urlTemplate = urlTemplate }
 
     public func url(for query: String = "") -> URL? {
-        var allowed = CharacterSet.urlQueryAllowed
-        allowed.remove(charactersIn: "&+=?#/;")
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query
-        let expanded = urlTemplate.replacingOccurrences(of: "{query}", with: encoded)
-        if expanded.hasPrefix("/") || expanded.hasPrefix("~") {
-            return URL(fileURLWithPath: (expanded as NSString).expandingTildeInPath)
-        }
-        return URL(string: expanded)
+        var allowed = CharacterSet.urlQueryAllowed; allowed.remove(charactersIn: "&+=?#/;")
+        let expanded = urlTemplate.replacingOccurrences(of: "{query}", with: query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query)
+        return expanded.hasPrefix("/") || expanded.hasPrefix("~") ? URL(fileURLWithPath: (expanded as NSString).expandingTildeInPath) : URL(string: expanded)
     }
 
     public func argument(fromInput input: String) -> String? {
-        guard !keyword.isEmpty else { return nil }
-        let prefix = keyword.lowercased() + " "
-        let lowered = input.lowercased()
-        guard lowered.hasPrefix(prefix) else { return nil }
-        let rest = input.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        guard !keyword.isEmpty, input.lowercased().hasPrefix(keyword.lowercased() + " ") else { return nil }
+        let rest = input.dropFirst(keyword.count + 1).trimmingCharacters(in: .whitespaces)
         return rest.isEmpty ? nil : rest
     }
 
-    public static let defaults: [QuickLink] = [
+    public static let defaults = [
         QuickLink(name: "Search Google", keyword: "g", urlTemplate: "https://www.google.com/search?q={query}"),
         QuickLink(name: "Search DuckDuckGo", keyword: "ddg", urlTemplate: "https://duckduckgo.com/?q={query}"),
         QuickLink(name: "Search GitHub", keyword: "gh", urlTemplate: "https://github.com/search?q={query}"),
@@ -48,29 +30,15 @@ public struct QuickLink: Codable, Identifiable, Equatable, Hashable, Sendable {
 
 public enum URLDetector {
     public static func url(from input: String) -> URL? {
-        let text = input.trimmingCharacters(in: .whitespaces)
+        let text = input.trimmingCharacters(in: .whitespaces), lowered = text.lowercased()
         guard !text.isEmpty, !text.contains(" ") else { return nil }
-
-        let lowered = text.lowercased()
-        if lowered.hasPrefix("http://") || lowered.hasPrefix("https://") {
-            guard let url = URL(string: text), url.host != nil else { return nil }
-            return url
-        }
-        if lowered.hasPrefix("localhost:") {
-            return URL(string: "http://" + text)
-        }
-        let hostPart = text.split(separator: "/", maxSplits: 1).first.map(String.init) ?? text
-        let labels = hostPart.split(separator: ".", omittingEmptySubsequences: false)
-        guard labels.count >= 2, let tld = labels.last,
-              commonTLDs.contains(tld.lowercased()),
-              labels.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" } })
-        else { return nil }
+        if lowered.hasPrefix("http://") || lowered.hasPrefix("https://") { return URL(string: text).flatMap { $0.host != nil ? $0 : nil } }
+        if lowered.hasPrefix("localhost:") { return URL(string: "http://" + text) }
+        let labels = (text.split(separator: "/", maxSplits: 1).first ?? Substring(text)).split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count >= 2, let tld = labels.last, commonTLDs.contains(tld.lowercased()),
+              labels.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" } }) else { return nil }
         return URL(string: "https://" + text)
     }
 
-    static let commonTLDs: Set<String> = [
-        "com", "org", "net", "io", "dev", "app", "ai", "co", "me", "us", "uk", "de", "fr", "es", "it",
-        "nl", "se", "no", "dk", "fi", "ch", "at", "be", "eu", "ca", "au", "nz", "jp", "cn", "in", "br",
-        "edu", "gov", "info", "biz", "xyz", "so", "sh", "gg", "tv", "ly", "fm", "to", "cc", "ru", "pl"
-    ]
+    private static let commonTLDs = Set("com org net io dev app ai co me us uk de fr es it nl se no dk fi ch at be eu ca au nz jp cn in br edu gov info biz xyz so sh gg tv ly fm to cc ru pl".split(separator: " ").map(String.init))
 }
