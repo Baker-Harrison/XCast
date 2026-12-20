@@ -80,7 +80,7 @@ extension LauncherViewModel {
         switch currentScreen.moduleWorkspace?.id {
         case "focus": return CGSize(width: 510, height: 464)
         case "awake": return CGSize(width: 462, height: 384)
-        case "media": return CGSize(width: 564, height: 316)
+        case "media": return CGSize(width: 340, height: 416)
         case "windows": return CGSize(width: 540, height: 390)
         case "capture": return CGSize(width: 850, height: 588)
         case "monitor": return CGSize(width: 934, height: 638)

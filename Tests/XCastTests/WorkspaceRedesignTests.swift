@@ -116,8 +116,7 @@ struct WorkspaceRedesignTests {
         #expect(vm.items.contains { $0.id == id })
         vm.selectedID = id
         vm.openWorkspace("media")
-        #expect(vm.contentSize.width < directorySize.width)
-        #expect(vm.contentSize.height < directorySize.height)
+        #expect(vm.contentSize == CGSize(width: 340, height: 416))
         vm.pop()
         #expect(vm.currentScreen is ToolDirectory)
         #expect(vm.query == "Now Playing")

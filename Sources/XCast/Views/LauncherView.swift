@@ -30,9 +30,21 @@ struct LauncherView: View {
                 }
             } else if let workspace = viewModel.currentScreen.moduleWorkspace,
                       let workspaceView = viewModel.currentScreen.workspaceView {
-                workspaceHeader(workspace)
-                XCastHairline()
+                if workspace.id != "media" {
+                    workspaceHeader(workspace)
+                    XCastHairline()
+                }
                 workspaceView
+                    .overlay(alignment: .topLeading) {
+                        if workspace.id == "media" {
+                            Button { viewModel.pop() } label: {
+                                Image(systemName: "chevron.left").font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(.white).frame(width: 32, height: 32)
+                                    .background(.black.opacity(0.5), in: Circle())
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("Back").padding(14)
+                        }
+                    }
                     .environment(\.finishWorkspace, FinishWorkspace { viewModel.close() })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

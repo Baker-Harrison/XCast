@@ -4,7 +4,9 @@ import XCastKit
 
 struct MediaWorkspaceView: View {
     @ObservedObject var controller: SpotifyController
-    var popOut: () -> Void = {}
+    let popOut: () -> Void
+    let settings: () -> Void
+    @State private var showsOptions = false
     @Environment(\.finishWorkspace) private var finish
     @State private var volumeFraction: Double?
     @Environment(\.colorScheme) private var colorScheme
@@ -19,71 +21,73 @@ struct MediaWorkspaceView: View {
     }
 
     private func activeContent(_ snapshot: SpotifySnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Spacer()
+            Text(snapshot.trackName)
+                .font(.system(size: 23, weight: .bold)).tracking(-0.6).lineLimit(2)
+            if !snapshot.artist.isEmpty {
+                Text(snapshot.artist).font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.76)).lineLimit(1).padding(.top, 4)
+            }
+            PlaybackScrubberView(snapshot: snapshot, clock: controller.clock, thumbSize: 11,
+                                 idleFillOpacity: 0.9, activeFillOpacity: 1, timeFontSize: 12, spacing: 2) {
+                controller.seek(to: $0)
+            }
+            .padding(.top, 12)
+            MediaTransportControls(controller: controller, isPlaying: snapshot.isPlaying, spacing: 19,
+                                   sideSize: 40, sideIconSize: 18, primarySize: 50, primaryIconSize: 21)
+                .frame(maxWidth: .infinity).padding(.top, 13)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { AlbumCoverBackground(artwork: controller.artwork) }
+        .overlay(alignment: .topTrailing) { options(snapshot) }
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func options(_ snapshot: SpotifySnapshot) -> some View {
         let volume = volumeFraction ?? (Double(snapshot.volume) / 100.0)
         let volumePercent = Int((volume * 100).rounded())
-        return HStack(spacing: 21) {
-            ZStack {
-                ArtworkBackdropView(artwork: controller.artwork, blurRadius: 23, opacity: 0.24, size: 158)
-                SpotifyArtworkView(artwork: controller.artwork, size: 156, cornerRadius: 16)
-                    .shadow(color: .black.opacity(0.30), radius: 13, y: 6)
+        return VStack(alignment: .trailing, spacing: 8) {
+            Button { showsOptions.toggle() } label: {
+                Image(systemName: showsOptions ? "xmark" : "ellipsis")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white).frame(width: 32, height: 32)
+                    .background(.black.opacity(0.5), in: Circle())
             }
-            .frame(width: 160, height: 160)
-
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 0)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(snapshot.trackName).font(.system(size: 20, weight: .bold)).tracking(-0.3).foregroundStyle(.primary).lineLimit(2)
-                    if !snapshot.artist.isEmpty {
-                        Text(snapshot.artist).font(.system(size: 14.5, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    if snapshot.album != snapshot.trackName && !snapshot.album.isEmpty {
-                        Text(snapshot.album).font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
-                    }
-                }
-
-                PlaybackScrubberView(snapshot: snapshot, clock: controller.clock, thumbSize: 11,
-                                     idleFillOpacity: 0.72, activeFillOpacity: 0.95, timeFontSize: 11, spacing: 6) {
-                    controller.seek(to: $0)
-                }
-                .padding(.top, 12)
-
-                HStack(spacing: 0) {
-                    HStack(spacing: 4) {
+            .buttonStyle(.plain).accessibilityLabel("Playback Options")
+            if showsOptions {
+                VStack(spacing: 8) {
+                    HStack(spacing: 12) {
                         PlayerToggleButton(symbol: "shuffle", isActive: snapshot.isShuffling,
                                            help: snapshot.isShuffling ? "Disable Shuffle" : "Enable Shuffle") { _ = controller.toggleShuffle() }
                         PlayerToggleButton(symbol: "repeat", isActive: snapshot.isRepeating,
                                            help: snapshot.isRepeating ? "Disable Repeat" : "Enable Repeat") { _ = controller.toggleRepeat() }
+                        PlayerIconButton(symbol: "pip.enter", help: "Mini player") { finish(); popOut() }
+                        PlayerIconButton(symbol: "arrow.up.forward.app", help: "Open in Spotify") { controller.openSpotify() }
+                        PlayerIconButton(symbol: "gearshape", help: "Media Settings", action: settings)
                     }
-                    Spacer()
-                    MediaTransportControls(controller: controller, isPlaying: snapshot.isPlaying, spacing: 10,
-                                           sideSize: 34, sideIconSize: 14, primarySize: 40, primaryIconSize: 17, includeShortcutHints: false)
-                    Spacer()
-                    PlayerIconButton(symbol: "pip.enter", help: "Mini player") { finish(); popOut() }
-                    PlayerIconButton(symbol: "arrow.up.forward.app", help: "Open in Spotify") { controller.openSpotify() }
-                }
-                .padding(.top, 9)
-
-                XCastHairline().padding(.top, 10)
-
-                HStack(spacing: 10) {
-                    Button { _ = controller.toggleMute() } label: {
-                        Image(systemName: volumeSymbol(for: volumePercent)).font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(volumePercent == 0 ? .tertiary : .secondary).frame(width: 20, height: 20)
+                    HStack(spacing: 10) {
+                        Button { _ = controller.toggleMute() } label: {
+                            Image(systemName: volumeSymbol(for: volumePercent)).font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(volumePercent == 0 ? .tertiary : .secondary).frame(width: 20, height: 20)
+                        }
+                        .buttonStyle(.plain).help("Mute / Unmute")
+                        PlayerSlider(fraction: volume, idleHeight: 3.5, activeHeight: 5, thumbSize: 9,
+                                     idleFillOpacity: 0.55, activeFillOpacity: 0.85,
+                                     onChange: { volumeFraction = $0; controller.setVolume(Int(($0 * 100).rounded()), immediate: false) },
+                                     onEnd: { volumeFraction = nil; controller.setVolume(Int(($0 * 100).rounded()), immediate: true) })
+                        Text("\(volumePercent)%").font(.system(size: 11, weight: .medium)).monospacedDigit()
+                            .foregroundStyle(.tertiary).frame(width: 34, alignment: .trailing)
                     }
-                    .buttonStyle(.plain).help("Mute / Unmute")
-                    PlayerSlider(fraction: volume, idleHeight: 3.5, activeHeight: 5, thumbSize: 9,
-                                 idleFillOpacity: 0.55, activeFillOpacity: 0.85,
-                                 onChange: { volumeFraction = $0; controller.setVolume(Int(($0 * 100).rounded()), immediate: false) },
-                                 onEnd: { volumeFraction = nil; controller.setVolume(Int(($0 * 100).rounded()), immediate: true) })
-                    Text("\(volumePercent)%").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                        .foregroundStyle(.tertiary).frame(width: 34, alignment: .trailing)
                 }
-                .padding(.top, 12)
-                Spacer(minLength: 0)
+                .frame(width: 204).padding(14)
+                .background(XCastSurface.elevated(for: .dark), in: RoundedRectangle(cornerRadius: 16))
+                .transition(.opacity)
             }
-            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 22).padding(.vertical, 10)
+        .padding(14)
+        .animation(.easeOut(duration: 0.12), value: showsOptions)
     }
 
     private var emptyContent: some View {
@@ -101,11 +105,43 @@ struct MediaWorkspaceView: View {
             }
             .buttonStyle(.plain)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topTrailing) {
+            PlayerIconButton(symbol: "gearshape", help: "Media Settings", action: settings).padding(14)
+        }
     }
 
     private func volumeSymbol(for percent: Int) -> String {
         if percent == 0 { return "speaker.slash.fill" }
         if percent < 35 { return "speaker.wave.1.fill" }
         return percent < 70 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+    }
+}
+
+private struct AlbumCoverBackground: View {
+    @ObservedObject var artwork: ArtworkCache
+
+    var body: some View {
+        Color(white: 0.12)
+            .overlay {
+                if let image = artwork.currentImage {
+                    Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+                        .id(ObjectIdentifier(image)).transition(.opacity)
+                } else {
+                    Image(systemName: "music.note").font(.system(size: 68))
+                        .foregroundStyle(.secondary).offset(y: -80)
+                }
+            }
+            .clipped()
+            .animation(.easeOut(duration: 0.16), value: artwork.currentImage.map(ObjectIdentifier.init))
+            .overlay {
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.1), location: 0),
+                    .init(color: .black.opacity(0.08), location: 0.3),
+                    .init(color: .black.opacity(0.76), location: 0.58),
+                    .init(color: Color(white: 0.055), location: 0.95)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .accessibilityHidden(true)
     }
 }

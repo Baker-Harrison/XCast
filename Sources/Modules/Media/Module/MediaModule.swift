@@ -88,7 +88,8 @@ public final class MediaModule: XCastModule {
                 return false
             },
             makeView: { [weak self] in
-                AnyView(MediaWorkspaceView(controller: controller, popOut: { self?.miniPlayer.show() }))
+                AnyView(MediaWorkspaceView(controller: controller, popOut: { self?.miniPlayer.show() },
+                                           settings: { self?.context.host.openSettings("media") }))
             }
         )
     }
