@@ -51,11 +51,33 @@ struct WorkspaceRedesignTests {
         let vm = makeViewModel(modules: [mod])
         vm.prepareForShow()
 
-        let emptyIDs = vm.sections.map(\.id)
-        #expect(!emptyIDs.contains("module-focus"))
+        #expect(vm.sections.isEmpty)
+        #expect(vm.selectedItem == nil)
+        #expect(vm.contentSize == LauncherWindowController.searchSize)
 
         vm.query = "Focus Action"
         #expect(vm.items.contains { $0.title == "Focus Action" })
+        #expect(!vm.sections.contains { $0.id == "fallback" })
+        #expect(vm.contentSize.height > LauncherWindowController.searchSize.height)
+        vm.query = "  "
+        #expect(vm.items.isEmpty)
+        #expect(vm.contentSize == LauncherWindowController.searchSize)
+        vm.query = "zzzxxyyy123456"
+        #expect(vm.items.count == 1)
+        #expect(vm.sections.first?.id == "fallback")
+        #expect(vm.selectedActions.contains { $0.title == "Search Emoji" })
+        vm.query = ""
+        #expect(vm.selectedID == nil)
+    }
+
+    @Test func shortcutCommandsRequireAnExplicitNameOutsideTheDirectory() {
+        let vm = makeViewModel(modules: [])
+        let item = ResultItem(id: "module:windows:left", title: "Left Half", icon: .text("L"),
+                              accessory: "⌃⌥←", keywords: ["window"], actions: [])
+        let usage = vm.environment.usage
+        #expect(RootRanking.rank([item], query: "left", usage: usage, focused: true).isEmpty)
+        #expect(RootRanking.rank([item], query: "left half", usage: usage, focused: true).count == 1)
+        #expect(RootRanking.rank([item], query: "left", usage: usage).count == 1)
     }
 
     @Test func pinnedCommandsSurviveReopeningAndNeverDuplicateSuggestions() {
@@ -64,6 +86,8 @@ struct WorkspaceRedesignTests {
         vm.togglePin("tool:focus")
         vm.didHide()
         vm.prepareForShow()
+        #expect(vm.sections.isEmpty)
+        vm.push(ToolDirectory(environment: vm.environment))
         #expect(vm.sections.first(where: { $0.id == "pinned" })?.items.map(\.id) == ["cmd:clipboard-history", "tool:focus"])
         #expect(vm.items.filter { $0.id == "tool:focus" }.count == 1)
         vm.togglePin("tool:focus")
@@ -73,20 +97,20 @@ struct WorkspaceRedesignTests {
     @Test func directoryRestoresSearchSelectionAndSizeAfterPlayback() {
         let vm = makeViewModel(modules: [StubWorkspaceModule(id: "media", name: "Media")])
         vm.prepareForShow()
-        let homeSize = vm.contentSize
         vm.push(ToolDirectory(environment: vm.environment))
+        let directorySize = vm.contentSize
         vm.query = "Now Playing"
         let id = "tool:media"
         #expect(vm.items.contains { $0.id == id })
         vm.selectedID = id
         vm.openWorkspace("media")
-        #expect(vm.contentSize.width < homeSize.width)
-        #expect(vm.contentSize.height < homeSize.height)
+        #expect(vm.contentSize.width < directorySize.width)
+        #expect(vm.contentSize.height < directorySize.height)
         vm.pop()
         #expect(vm.currentScreen is ToolDirectory)
         #expect(vm.query == "Now Playing")
         #expect(vm.selectedID == id)
-        #expect(vm.contentSize == homeSize)
+        #expect(vm.contentSize == directorySize)
         vm.pop()
         #expect(vm.isAtRoot)
     }

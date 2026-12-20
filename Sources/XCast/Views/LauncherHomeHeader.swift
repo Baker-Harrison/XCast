@@ -15,7 +15,12 @@ final class ToolDirectory: LauncherScreen {
     var onUpdate: (() -> Void)?
     let environment: AppEnvironment
 
-    init(environment: AppEnvironment) { self.environment = environment }
+    private let root: RootScreen
+
+    init(environment: AppEnvironment) {
+        self.environment = environment
+        root = RootScreen(environment: environment)
+    }
 
     static func destinations(_ environment: AppEnvironment) -> [ResultItem] {
         WorkspaceDescriptor.all.compactMap { tool in
@@ -38,7 +43,8 @@ final class ToolDirectory: LauncherScreen {
         if !query.isEmpty {
             return [ResultSection(id: "tools", title: nil, items: RootRanking.rank(tools + collections + actions, query: query, usage: environment.usage))]
         }
-        return [ResultSection(id: "tools", title: nil, items: tools),
+        let pinned = root.directorySections()
+        return pinned + [ResultSection(id: "tools", title: pinned.isEmpty ? nil : "Tools", items: tools),
                 ResultSection(id: "collections", title: "Library", items: collections),
                 ResultSection(id: "commands", title: "Commands", items: actions)]
     }
@@ -62,7 +68,14 @@ extension LauncherViewModel {
         refresh()
     }
 
+    var idleSearch: Bool { isAtRoot && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var presentationSize: CGSize {
+        if idleSearch { return LauncherWindowController.searchSize }
+        if isAtRoot && !isActionPanelOpen && !isPreviewOpen {
+            let height = ListMetrics.contentHeight(of: sections, compact: false) + XCastMetrics.headerHeight + 1
+            return CGSize(width: LauncherWindowController.size.width, height: min(LauncherWindowController.size.height, height))
+        }
         if let editor = currentScreen.hostedEditor { return editor.preferredSize }
         switch currentScreen.moduleWorkspace?.id {
         case "focus": return CGSize(width: 510, height: 464)

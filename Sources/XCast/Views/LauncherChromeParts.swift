@@ -121,7 +121,7 @@ struct ResultItemInteraction: ViewModifier {
                 if canPin {
                     let pinned = viewModel.homePins.contains(item.id)
                     Button { viewModel.togglePin(item.id) } label: {
-                        Label(pinned ? "Unpin from Home" : "Pin to Home", systemImage: pinned ? "pin.slash" : "pin")
+                        Label(pinned ? "Unpin from Tools" : "Pin to Tools", systemImage: pinned ? "pin.slash" : "pin")
                     }
                     Divider()
                 }

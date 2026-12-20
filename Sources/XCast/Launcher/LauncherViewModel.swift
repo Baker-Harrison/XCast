@@ -35,6 +35,8 @@ final class LauncherViewModel: ObservableObject {
     @Published var query: String = "" {
         didSet {
             if !suppressQueryReload && query != oldValue {
+                closeActionPanel()
+                closePreview()
                 Signpost.measure("launcherQueryResults") { reload(resetSelection: true) }
             }
         }
@@ -47,12 +49,12 @@ final class LauncherViewModel: ObservableObject {
         get { selection.id }
         set { if selection.id != newValue { selection.id = newValue } }
     }
-    @Published var isActionPanelOpen = false
-    @Published var isPreviewOpen = false
+    @Published var isActionPanelOpen = false { didSet { if isAtRoot { syncContentSize() } } }
+    @Published var isPreviewOpen = false { didSet { if isAtRoot { syncContentSize() } } }
     @Published var actionPanelIndex = 0
     @Published var stack: [LauncherScreen] = []
     @Published var toast: Toast?
-    @Published var contentSize = LauncherWindowController.size
+    @Published var contentSize = LauncherWindowController.searchSize
 
     weak var controller: LauncherWindowController?
     let environment: AppEnvironment
@@ -138,8 +140,8 @@ final class LauncherViewModel: ObservableObject {
 
     private func prepareForShowBody() {
         popToRoot()
-        syncContentSize()
         setQuerySilently("")
+        syncContentSize()
         environment.appIndex.reloadIfStale()
         environment.modules.invalidateCommands()
         updateLivePills()
@@ -159,8 +161,8 @@ final class LauncherViewModel: ObservableObject {
         }
         savedQueries.removeAll()
         savedSelections.removeAll()
-        syncContentSize()
         setQuerySilently("")
+        syncContentSize()
         sections = []
         livePills = []
         items = []
@@ -325,6 +327,7 @@ final class LauncherViewModel: ObservableObject {
             if !section.items.isEmpty { newSections.append(section) }
         }
         sections = newSections
+        if isAtRoot { syncContentSize() }
         items = newSections.flatMap(\.items)
         if resetSelection || !items.contains(where: { $0.id == selectedID }) {
             selectedID = items.first?.id

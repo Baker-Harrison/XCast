@@ -11,6 +11,7 @@ final class LauncherHostingView<Content: View>: NSHostingView<Content> {
 @MainActor
 final class LauncherWindowController: NSObject {
     static let size = NSSize(width: XCastMetrics.launcherSize.width, height: XCastMetrics.launcherSize.height)
+    static let searchSize = CGSize(width: size.width, height: XCastMetrics.headerHeight)
     static let resizeDuration: TimeInterval = 0.14
     static let teardownDelay: TimeInterval = 15
 
@@ -21,7 +22,7 @@ final class LauncherWindowController: NSObject {
     private var hasInstalledContent = false
 
     init(environment: AppEnvironment) {
-        panel = LauncherPanel(contentRect: NSRect(origin: .zero, size: LauncherWindowController.size))
+        panel = LauncherPanel(contentRect: NSRect(origin: .zero, size: LauncherWindowController.searchSize))
         viewModel = LauncherViewModel(environment: environment)
         super.init()
         viewModel.controller = self
@@ -132,7 +133,7 @@ final class LauncherWindowController: NSObject {
             panel.styleMask.remove(.resizable)
             panel.lockSize(frame.size)
         }
-        guard panel.isVisible, frame != old, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.setFrame(frame, display: true); return }
+        guard !viewModel.isAtRoot, panel.isVisible, frame != old, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.setFrame(frame, display: true); return }
         NSAnimationContext.runAnimationGroup {
             $0.duration = Self.resizeDuration; $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
             panel.animator().setFrame(frame, display: true)
@@ -167,7 +168,7 @@ final class LauncherWindowController: NSObject {
         guard let visible = screen?.visibleFrame else { panel.center(); return }
         let size = panel.frame.size
         let x = visible.midX - size.width / 2
-        let y = min(visible.maxY - size.height - 20, visible.minY + visible.height * 0.62 - size.height / 2)
+        let y = min(visible.maxY - size.height - 20, visible.minY + visible.height * 0.62 + Self.size.height / 2 - size.height)
         panel.setFrameOrigin(NSPoint(x: x.rounded(), y: max(visible.minY, y).rounded()))
     }
 }

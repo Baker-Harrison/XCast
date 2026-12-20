@@ -38,10 +38,12 @@ struct LauncherView: View {
             } else {
                 searchBar
                     .transition(.opacity)
-                XCastHairline()
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity)
+                if !viewModel.idleSearch {
+                    XCastHairline()
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity)
+                }
             }
         }
         .frame(width: viewModel.isEditing ? nil : viewModel.contentSize.width,
@@ -115,18 +117,12 @@ struct LauncherView: View {
                     }
                     .buttonStyle(.plain).help("Clear")
                 }
-                if viewModel.isAtRoot && viewModel.query.isEmpty {
+                if viewModel.idleSearch {
                     ActivityMenu(viewModel: viewModel)
                     HeaderCircleButton(symbol: "square.grid.2x2", help: "All Tools") {
                         viewModel.push(ToolDirectory(environment: viewModel.environment))
                     }
-                    Button { viewModel.openSettings() } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 16, weight: .medium))
-                            .frame(width: 28, height: 28).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).help("Settings")
-                    .accessibilityLabel("Settings")
+                    .accessibilityLabel("All Tools")
                 } else if !viewModel.isAtRoot {
                     Text(viewModel.currentScreen.title)
                         .font(.system(size: 11.5, weight: .semibold))

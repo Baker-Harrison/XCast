@@ -121,12 +121,12 @@ struct EditorScreenTests {
 
         controller.viewModel.exitEditor()
 
-        #expect(controller.viewModel.contentSize == LauncherWindowController.size)
-        #expect(controller.panel.frame.size == LauncherWindowController.size)
+        #expect(controller.viewModel.contentSize == LauncherWindowController.searchSize)
+        #expect(controller.panel.frame.size == LauncherWindowController.searchSize)
         #expect(!controller.panel.styleMask.contains(.resizable))
-        #expect(controller.panel.minSize == LauncherWindowController.size)
-        #expect(controller.panel.maxSize == LauncherWindowController.size)
-        #expect(controller.panel.contentMinSize == LauncherWindowController.size)
-        #expect(controller.panel.contentMaxSize == LauncherWindowController.size)
+        #expect(controller.panel.minSize == LauncherWindowController.searchSize)
+        #expect(controller.panel.maxSize == LauncherWindowController.searchSize)
+        #expect(controller.panel.contentMinSize == LauncherWindowController.searchSize)
+        #expect(controller.panel.contentMaxSize == LauncherWindowController.searchSize)
     }
 }

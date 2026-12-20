@@ -48,14 +48,14 @@ final class RootScreen: LauncherScreen {
     func sections(for rawQuery: String) -> [ResultSection] {
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         if query.isEmpty {
-            return emptyQuerySections()
+            return []
         }
         let searchable = searchableItems()
 
         var sections: [ResultSection] = []
 
         if let calculation = Calculator.evaluate(query) {
-            sections.append(ResultSection(id: "calculator", title: "Calculator", items: [calculatorItem(calculation)]))
+            sections.append(ResultSection(id: "calculator", title: nil, items: [calculatorItem(calculation)]))
         }
 
         var direct: [ResultItem] = []
@@ -84,31 +84,40 @@ final class RootScreen: LauncherScreen {
             sections.append(ResultSection(id: "direct", title: nil, items: direct))
         }
 
-        let ranked = RootRanking.rank(searchable, query: query, usage: environment.usage).filter { item in
-            item.id != "tool:media" || !direct.contains(where: { $0.id == "module:media:now-playing" })
+        let directIDs = Set(direct.map(\.id))
+        let ranked = RootRanking.rank(searchable, query: query, usage: environment.usage, focused: true)
+        let matches = ranked.filter { item in
+            if directIDs.contains(item.id) { return false }
+            if item.id == "tool:media" && directIDs.contains("module:media:now-playing") { return false }
+            return true
         }
-        if !ranked.isEmpty {
-            sections.append(ResultSection(id: "results", title: "Results", items: ranked))
+        if !matches.isEmpty {
+            sections.append(ResultSection(id: "results", title: nil, items: Array(matches.prefix(6))))
         }
-
-        sections.append(ResultSection(id: "fallback", title: "Use “\(query)” with…", items: fallbackItems(query)))
+        guard sections.isEmpty else { return sections }
+        let fallbacks = fallbackItems(query)
+        if var fallback = fallbacks.first {
+            let alternatives = fallbacks.dropFirst()
+            for alternative in alternatives {
+                guard var action = alternative.actions.first else { continue }
+                action.title = alternative.title
+                fallback.actions.append(action)
+            }
+            fallback.subtitle = nil
+            fallback.accessory = nil
+            sections.append(ResultSection(id: "fallback", title: nil, items: [fallback]))
+        }
         return sections
     }
 
-    private func emptyQuerySections() -> [ResultSection] {
+    func directorySections() -> [ResultSection] {
         let pins = environment.pinnedCommandIDs
-        let predictions = environment.usage.predictions(limit: 10)
-        let wanted = Set(pins + predictions)
+        let wanted = Set(pins)
         let index = Dictionary(searchableItems().filter { wanted.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let pinned = pins.compactMap { index[$0] }.map(Self.asRow)
-        var seen = Set(pinned.map(\.id))
-        let defaults = ToolDirectory.destinations(environment) + BuiltInCommands.quickActions(environment: environment)
-        let suggested = (predictions.compactMap { index[$0] } + defaults).filter { seen.insert($0.id).inserted }
         var sections: [ResultSection] = []
         if let setup = setupItem() { sections.append(ResultSection(id: "setup", title: nil, items: [setup])) }
-        if !pinned.isEmpty { sections.append(ResultSection(id: "pinned", title: nil, items: pinned)) }
-        sections.append(ResultSection(id: "suggestions", title: pinned.isEmpty ? nil : "Suggested",
-                                      items: suggested.prefix(max(4, 6 - pinned.count)).map(Self.asRow)))
+        if !pinned.isEmpty { sections.append(ResultSection(id: "pinned", title: "Pinned", items: pinned)) }
         return sections
     }
 
