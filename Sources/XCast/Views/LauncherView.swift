@@ -41,7 +41,6 @@ struct LauncherView: View {
                 searchBar
                     .transition(.opacity)
                 if !viewModel.idleSearch {
-                    XCastHairline()
                     content
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
@@ -119,9 +118,7 @@ struct LauncherView: View {
                     }
                     .buttonStyle(.plain).help("Clear")
                 }
-                if viewModel.idleSearch {
-                    ActivityMenu(viewModel: viewModel)
-                } else if !viewModel.isAtRoot {
+                if !viewModel.isAtRoot {
                     Text(viewModel.currentScreen.title)
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme))

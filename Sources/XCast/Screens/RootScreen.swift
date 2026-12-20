@@ -7,7 +7,7 @@ import XCastKit
 @MainActor
 final class RootScreen: LauncherScreen {
     let title = "XCast"
-    let searchPlaceholder = "Search or run an action"
+    let searchPlaceholder = "Search"
     var onUpdate: (() -> Void)?
 
     private let environment: AppEnvironment
@@ -50,7 +50,7 @@ final class RootScreen: LauncherScreen {
         if query.isEmpty {
             return []
         }
-        let searchable = searchableItems()
+        let searchable = appItems() + quickLinkItems()
 
         var sections: [ResultSection] = []
 
@@ -91,12 +91,8 @@ final class RootScreen: LauncherScreen {
         }
 
         let directIDs = Set(direct.map(\.id))
-        let ranked = RootRanking.rank(searchable, query: query, usage: environment.usage, focused: true)
-        let matches = ranked.filter { item in
-            if directIDs.contains(item.id) { return false }
-            if item.id == "tool:media" && directIDs.contains("module:media:now-playing") { return false }
-            return true
-        }
+        let matches = RootRanking.rank(searchable, query: query, usage: environment.usage)
+            .filter { !directIDs.contains($0.id) }
         if !matches.isEmpty {
             sections.append(ResultSection(id: "results", title: nil, items: Array(matches.prefix(6))))
         }
@@ -201,7 +197,7 @@ final class RootScreen: LauncherScreen {
             })
             let keywords = [app.alternateName, app.bundleIdentifier?.split(separator: ".").last.map(String.init)].compactMap { $0 }
             return ResultItem(id: "app:\(app.path)", title: app.name, subtitle: nil, icon: .file(app.path),
-                              accessory: isRunning ? "Running" : nil, keywords: keywords, actions: actions)
+                              keywords: keywords, actions: actions)
         }
     }
 

@@ -42,7 +42,7 @@ final class LauncherWindowController: NSObject {
         let chrome = XCastSurfaceView(frame: NSRect(origin: .zero, size: panel.frame.size))
         chrome.autoresizingMask = [.width, .height]
 
-        let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel).background(LauncherBackdrop()))
+        let hosting = LauncherHostingView(rootView: LauncherView(viewModel: viewModel))
         hosting.sizingOptions = []
         hosting.frame = chrome.bounds
         hosting.autoresizingMask = [.width, .height]

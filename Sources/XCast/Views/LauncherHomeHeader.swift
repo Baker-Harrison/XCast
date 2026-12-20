@@ -1,13 +1,6 @@
 import SwiftUI
 import XCastKit
 
-struct WorkspaceDockItem: Identifiable {
-    let id: String
-    let title: String
-    let symbol: String
-    let activity: ModuleLivePill?
-}
-
 @MainActor
 final class ToolDirectory: LauncherScreen {
     let title = "All Tools"
@@ -73,7 +66,7 @@ extension LauncherViewModel {
     var presentationSize: CGSize {
         if idleSearch { return LauncherWindowController.searchSize }
         if isAtRoot && !isActionPanelOpen && !isPreviewOpen {
-            let height = ListMetrics.contentHeight(of: sections, compact: false) + XCastMetrics.headerHeight + 1
+            let height = ListMetrics.contentHeight(of: sections, compact: false) + XCastMetrics.headerHeight
             return CGSize(width: LauncherWindowController.size.width, height: min(LauncherWindowController.size.height, height))
         }
         if let editor = currentScreen.hostedEditor { return editor.preferredSize }
@@ -87,32 +80,6 @@ extension LauncherViewModel {
         default:
             if currentScreen.showsDetailPane || currentScreen.layout != .list { return CGSize(width: 804, height: 536) }
             return LauncherWindowController.size
-        }
-    }
-}
-
-struct ActivityMenu: View {
-    @ObservedObject var viewModel: LauncherViewModel
-    var body: some View {
-        let activities = viewModel.livePills.filter { $0.moduleID != "media" }
-        if let first = activities.first {
-            Menu {
-                ForEach(activities) { activity in
-                    Button(activity.title) { activity.openAction() }
-                    if let action = activity.quickAction, let title = activity.quickActionHelp {
-                        Button(title) {
-                            let message = action()
-                            viewModel.refresh()
-                            if let message { viewModel.showToast(message) }
-                        }
-                    }
-                }
-            } label: {
-                Label(first.title, systemImage: first.symbol)
-                    .monospacedDigit().font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(first.tint).lineLimit(1)
-            }
-            .menuStyle(.borderlessButton).fixedSize()
         }
     }
 }

@@ -60,7 +60,10 @@ struct ResultRow: View {
             }
             .layoutPriority(1)
             Spacer(minLength: 10)
-            if let accessory = item.accessory, !accessory.isEmpty { accessoryView(accessory) }
+            if let accessory = item.accessory, !accessory.isEmpty {
+                Text(accessory).font(.system(size: 12, weight: .medium)).monospacedDigit()
+                    .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
+            }
         }
         .padding(.horizontal, 12).frame(height: ListMetrics.standardRowHeight)
         .background {
@@ -75,19 +78,6 @@ struct ResultRow: View {
         }
     }
 
-    @ViewBuilder
-    private func accessoryView(_ accessory: String) -> some View {
-        if accessory == "Running" {
-            XCastStatusDot(color: XCastStatus.nominal, size: 7)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Running")
-                .help("Running")
-                .padding(.horizontal, 5)
-        } else {
-            Text(accessory).font(.system(size: 12, weight: .medium)).monospacedDigit()
-                .foregroundStyle(XCastSurface.secondaryInk(for: colorScheme)).lineLimit(1)
-        }
-    }
 }
 
 struct CalculationCard: View {

@@ -43,7 +43,6 @@ final class LauncherViewModel: ObservableObject {
     }
     private var suppressQueryReload = false
     @Published var sections: [ResultSection] = []
-    @Published var livePills: [ModuleLivePill] = []
     let selection = SelectionState()
     var selectedID: String? {
         get { selection.id }
@@ -90,13 +89,9 @@ final class LauncherViewModel: ObservableObject {
     var selectedActions: [ItemAction] { selectedItem?.actions ?? [] }
     var previousApp: NSRunningApplication? { controller?.previousApp }
 
-    var dockWorkspaces: [WorkspaceDockItem] {
+    var dockWorkspaces: [WorkspaceDescriptor] {
         WorkspaceDescriptor.all
             .filter { $0.id == "clipboard" || environment.modules.module(withID: $0.id) != nil }
-            .map { item in
-                WorkspaceDockItem(id: item.id, title: item.dockTitle, symbol: item.dockSymbol,
-                                  activity: livePills.first { $0.moduleID == item.id })
-            }
     }
 
     func openWorkspace(_ id: String) {
@@ -144,7 +139,6 @@ final class LauncherViewModel: ObservableObject {
         syncContentSize()
         environment.appIndex.reloadIfStale()
         environment.modules.invalidateCommands()
-        updateLivePills()
         reload(resetSelection: true)
         startLiveUpdates()
     }
@@ -156,7 +150,6 @@ final class LauncherViewModel: ObservableObject {
         resetNavigation()
         syncContentSize()
         sections = []
-        livePills = []
         items = []
         itemsByID = [:]
         selectedID = nil
@@ -208,7 +201,6 @@ final class LauncherViewModel: ObservableObject {
         removeTopScreen()
         setQuerySilently(savedQueries.popLast() ?? "")
         let restoredSelection = savedSelections.popLast() ?? nil
-        livePills = environment.modules.livePills()
         reload(resetSelection: true)
         if let restoredSelection, items.contains(where: { $0.id == restoredSelection }) {
             selectedID = restoredSelection
@@ -261,7 +253,6 @@ final class LauncherViewModel: ObservableObject {
         guard stack.count > 1 else { return }
         closePreview()
         resetNavigation()
-        updateLivePills()
         reload(resetSelection: true)
         syncContentSize()
         controller?.focusContent()
@@ -281,37 +272,16 @@ final class LauncherViewModel: ObservableObject {
         suppressQueryReload = false
     }
 
-    private func updateLivePills() {
-        let next = environment.modules.livePills()
-        if !Self.pillsEqual(livePills, next) { livePills = next }
-    }
-
-    private static func pillsEqual(_ lhs: [ModuleLivePill], _ rhs: [ModuleLivePill]) -> Bool {
-        guard lhs.count == rhs.count else { return false }
-        for (a, b) in zip(lhs, rhs) {
-            if a.id != b.id || a.title != b.title || a.subtitle != b.subtitle || a.symbol != b.symbol
-                || a.priority != b.priority || a.quickActionSymbol != b.quickActionSymbol {
-                return false
-            }
-        }
-        return true
-    }
-
     func startLiveUpdates() {
         liveTimer?.invalidate()
         liveTimer = MainThread.repeating(every: 1, tolerance: 0.25) { [weak self] in
             guard let self, !self.isActionPanelOpen else { return }
-            if self.isAtRoot && self.query.isEmpty {
-                self.updateLivePills()
-                return
-            }
-            if self.isAtRoot { self.refreshLiveResults() }
+            if self.isAtRoot && !self.query.isEmpty { self.refreshLiveResults() }
         }
     }
 
     func refresh() {
         environment.modules.invalidateCommands()
-        updateLivePills()
         reload(resetSelection: false)
     }
 

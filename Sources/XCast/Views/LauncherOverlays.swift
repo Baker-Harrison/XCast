@@ -121,13 +121,13 @@ struct ToastInlineView: View {
     let toast: Toast
 
     var body: some View {
-        let (symbol, color): (String, Color) = switch toast.style {
-        case .success: ("checkmark.circle.fill", .green)
-        case .failure: ("xmark.octagon.fill", .red)
-        case .info: ("info.circle.fill", .accentColor)
+        let symbol = switch toast.style {
+        case .success: "checkmark.circle.fill"
+        case .failure: "xmark.octagon.fill"
+        case .info: "info.circle.fill"
         }
         HStack(spacing: 7) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
+            Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary)
             Text(toast.message).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.primary).lineLimit(1)
         }
     }

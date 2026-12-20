@@ -131,7 +131,9 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func queryItems(_ query: String) -> [ResultItem] {
-        active.flatMap { m in m.results(for: query).map { ModuleItems.item($0, module: m) } }
+        let wantsPlayback = ["now playing", "spotify", "music", "media", "player"].contains(query.lowercased())
+        return active.filter { $0.id == "pdfs" || ($0.id == "media" && wantsPlayback) }
+            .flatMap { module in module.results(for: query).map { ModuleItems.item($0, module: module) } }
     }
 }
 

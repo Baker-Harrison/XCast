@@ -26,6 +26,7 @@ struct WorkspaceRedesignTests {
         func commands() -> [ModuleCommand] {
             [ModuleCommand(id: "cmd-1", title: "\(name) Action", icon: .symbol(symbol, color), action: .run { nil })]
         }
+        func results(for query: String) -> [ModuleCommand] { commands() }
         func livePills() -> [ModuleLivePill] { pills }
         func workspace() -> ModuleWorkspace? {
             ModuleWorkspace(
@@ -47,7 +48,7 @@ struct WorkspaceRedesignTests {
         return LauncherViewModel(environment: env)
     }
 
-    @Test func emptyHomeDoesNotDumpAllModuleCommandsButSearchFindsThem() {
+    @Test func rootExcludesCommandsEvenForExactMatches() {
         let mod = StubWorkspaceModule(id: "focus", name: "Focus")
         let vm = makeViewModel(modules: [mod])
         vm.prepareForShow()
@@ -57,8 +58,8 @@ struct WorkspaceRedesignTests {
         #expect(vm.contentSize == LauncherWindowController.searchSize)
 
         vm.query = "Focus Action"
-        #expect(vm.items.contains { $0.title == "Focus Action" })
-        #expect(!vm.sections.contains { $0.id == "fallback" })
+        #expect(!vm.items.contains { $0.title == "Focus Action" })
+        #expect(vm.sections.contains { $0.id == "fallback" })
         #expect(vm.contentSize.height > LauncherWindowController.searchSize.height)
         vm.query = "  "
         #expect(vm.items.isEmpty)
@@ -71,14 +72,25 @@ struct WorkspaceRedesignTests {
         #expect(vm.selectedID == nil)
     }
 
-    @Test func shortcutCommandsRequireAnExplicitNameOutsideTheDirectory() {
-        let vm = makeViewModel(modules: [])
-        let item = ResultItem(id: "module:windows:left", title: "Left Half", icon: .text("L"),
-                              accessory: "⌃⌥←", keywords: ["window"], actions: [])
-        let usage = vm.environment.usage
-        #expect(RootRanking.rank([item], query: "left", usage: usage, focused: true).isEmpty)
-        #expect(RootRanking.rank([item], query: "left half", usage: usage, focused: true).count == 1)
-        #expect(RootRanking.rank([item], query: "left", usage: usage).count == 1)
+    @Test func rootKeepsToolsInTheDirectory() {
+        let vm = makeViewModel(modules: [StubWorkspaceModule(id: "focus", name: "Focus")])
+        vm.prepareForShow()
+        for query in ["t", "Snippets", "Focus", "Left Half", "timer 7"] {
+            vm.query = query
+            #expect(!vm.items.contains { $0.id.hasPrefix("cmd:") || $0.id.hasPrefix("tool:") || $0.id.hasPrefix("module:") })
+        }
+        vm.push(ToolDirectory(environment: vm.environment))
+        vm.query = "Focus Action"
+        #expect(vm.items.contains { $0.title == "Focus Action" })
+    }
+
+    @Test func playbackRequiresAnExplicitQuery() {
+        let vm = makeViewModel(modules: [StubWorkspaceModule(id: "media", name: "Media")])
+        vm.prepareForShow()
+        vm.query = "t"
+        #expect(!vm.items.contains { $0.title == "Media Action" })
+        vm.query = "music"
+        #expect(vm.items.first?.title == "Media Action")
     }
 
     @Test func directoryOpensFromAnExplicitSearch() throws {
@@ -148,9 +160,8 @@ struct WorkspaceRedesignTests {
         let vm = makeViewModel(modules: [low, high])
         vm.prepareForShow()
 
-        #expect(vm.livePills.map(\.id) == ["p2", "p1"])
+        #expect(vm.environment.modules.livePills().map(\.id) == ["p2", "p1"])
         #expect(vm.dockWorkspaces.map(\.id) == ["clipboard", "capture", "media"])
-        #expect(vm.dockWorkspaces.map { $0.activity?.id } == [nil, "p2", "p1"])
     }
 
     @Test func moduleSubmenuPreservesDelegateAndInitialContents() throws {
