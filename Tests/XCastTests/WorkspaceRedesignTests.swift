@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import SwiftUI
 import Testing
 import XCastKit
@@ -106,7 +107,7 @@ struct WorkspaceRedesignTests {
         #expect(!vm.homePins.contains("tool:focus"))
     }
 
-    @Test func directoryRestoresSearchSelectionAndSizeAfterPlayback() {
+    @Test func directoryRestoresSearchSelectionAndSizeAfterPlayback() throws {
         let vm = makeViewModel(modules: [StubWorkspaceModule(id: "media", name: "Media")])
         vm.prepareForShow()
         vm.push(ToolDirectory(environment: vm.environment))
@@ -117,7 +118,10 @@ struct WorkspaceRedesignTests {
         vm.selectedID = id
         vm.openWorkspace("media")
         #expect(vm.contentSize == CGSize(width: 340, height: 416))
-        vm.pop()
+        let escape = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                  windowNumber: 0, context: nil, characters: "\u{1B}",
+                                                  charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: UInt16(kVK_Escape)))
+        #expect(vm.handleKeyDown(escape))
         #expect(vm.currentScreen is ToolDirectory)
         #expect(vm.query == "Now Playing")
         #expect(vm.selectedID == id)

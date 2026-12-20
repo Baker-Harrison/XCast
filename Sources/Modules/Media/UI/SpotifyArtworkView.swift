@@ -185,25 +185,3 @@ struct PlayerIconButton: View {
         .buttonStyle(.plain).help(help).onHover { isHovered = $0 }
     }
 }
-
-struct PlayerToggleButton: View {
-    let symbol: String
-    let isActive: Bool
-    let help: String
-    let action: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isActive ? spotifyGreen : (isHovered ? .primary : .secondary))
-                Circle().fill(spotifyGreen).frame(width: 3.5, height: 3.5).opacity(isActive ? 1 : 0)
-            }
-            .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(isHovered ? 0.08 : 0)))
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        }
-        .buttonStyle(.plain).help(help).onHover { isHovered = $0 }
-    }
-}
