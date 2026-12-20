@@ -70,9 +70,6 @@ struct ResultRow: View {
             if isSelected {
                 let shape = RoundedRectangle(cornerRadius: XCastMetrics.pillRadius, style: .continuous)
                 shape.fill(XCastSurface.selectionFill(for: colorScheme))
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(Color.primary).frame(width: 3, height: 22).padding(.leading, 3)
-                    }
                     .overlay(shape.strokeBorder(XCastSurface.hairline(for: colorScheme), lineWidth: 0.5))
             }
         }
