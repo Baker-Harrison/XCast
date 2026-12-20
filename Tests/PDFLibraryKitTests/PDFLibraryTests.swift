@@ -34,24 +34,28 @@ struct PDFLibraryTests {
         return PDFLibraryModule(context: context, store: XPDFStore(directory: directory), app: app)
     }
 
-    @Test func readsRecentsInRecencyOrderWithTheirLastPage() {
+    @Test func readsRecentsInRecencyOrderWithTheirLastPage() async {
         let store = XPDFStore(directory: directory)
-        #expect(store.recents().map(\.name) == ["Notes", "Textbook"])
-        #expect(store.recents().last?.page == 6)
-        #expect(store.recents().last?.subtitle == "Page 7 · /x")
+        await store.refreshSearch()?.value
+        #expect(store.cachedSnapshot.recents.map(\.name) == ["Notes", "Textbook"])
+        #expect(store.cachedSnapshot.recents.last?.page == 6)
+        #expect(store.cachedSnapshot.recents.last?.subtitle == "Page 7 · /x")
     }
 
-    @Test func resolvesStudySetFilesToPaths() {
-        let set = XPDFStore(directory: directory).studySets().first
+    @Test func resolvesStudySetFilesToPaths() async {
+        let store = XPDFStore(directory: directory)
+        await store.refreshSearch()?.value
+        let set = store.cachedSnapshot.studySets.first
         #expect(set?.name == "Exam 2")
         #expect(set?.paths == ["/x/Textbook.pdf", "/x/Notes.pdf"])
         #expect(set?.subtitle == "2 PDFs · Textbook, Notes")
     }
 
-    @Test func missingLibraryFilesGiveEmptyResults() {
+    @Test func missingLibraryFilesGiveEmptyResults() async {
         let store = XPDFStore(directory: URL(fileURLWithPath: "/nonexistent-\(UUID())"))
-        #expect(store.recents().isEmpty)
-        #expect(store.studySets().isEmpty)
+        await store.refreshSearch()?.value
+        #expect(store.cachedSnapshot.recents.isEmpty)
+        #expect(store.cachedSnapshot.studySets.isEmpty)
     }
 
     @Test func offersNothingWhenXPDFIsNotInstalled() {
@@ -100,12 +104,14 @@ struct PDFLibraryTests {
         #expect(module.results(for: "exam").map(\.title) == ["Exam 2"])
     }
 
-    @Test func openingTheRecentListRemembersAccess() throws {
+    @Test func openingTheRecentListRemembersAccess() async throws {
         let module = module()
         guard case .list(_, _, let provider)? = module.commands().first?.action else {
             Issue.record("Recent PDFs should open a list")
             return
         }
+        #expect(provider().isEmpty)
+        await module.store.refreshSearch()?.value
         #expect(provider().map(\.title) == ["Notes", "Textbook"])
         #expect(module.settings.value.hasAccessed)
     }

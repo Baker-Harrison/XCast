@@ -1,7 +1,10 @@
 import Foundation
+import Combine
 
 @MainActor
-final class XPDFStore {
+final class XPDFStore: ObservableObject {
+    @Published private(set) var cachedSnapshot = XPDFLibrarySnapshot()
+    private var listeners: [@MainActor () -> Void] = []
     static let bundleID = "dev.xpdf.XPDF"
 
     static var defaultDirectory: URL {
@@ -23,26 +26,16 @@ final class XPDFStore {
         self.directory = directory
     }
 
-    func recents() -> [RecentPDF] { snapshot().recents }
-    func studySets() -> [StudySet] { snapshot().studySets }
-
-    func snapshot() -> XPDFLibrarySnapshot {
-        stopRefreshing()
-        let loaded = Self.read(directory: directory, previous: cache)
-        cache = loaded
-        nextSearchCheck = Date().addingTimeInterval(2)
-        return loaded.snapshot
-    }
-
     func searchSnapshot(onChange: @escaping @MainActor () -> Void) -> XPDFLibrarySnapshot {
         refreshSearch(onChange: onChange)
-        return cache?.snapshot ?? XPDFLibrarySnapshot()
+        return cachedSnapshot
     }
 
     @discardableResult
     func refreshSearch(onChange: @escaping @MainActor () -> Void = {}) -> Task<Void, Never>? {
-        if let refreshTask { return refreshTask }
         guard Date() >= nextSearchCheck else { return nil }
+        listeners.append(onChange)
+        if let refreshTask { return refreshTask }
         let directory = self.directory, previous = cache
         let task = Task { @MainActor [weak self] in
             let loaded = await Task.detached(priority: .utility) {
@@ -53,13 +46,19 @@ final class XPDFStore {
             self.cache = loaded
             self.refreshTask = nil
             self.nextSearchCheck = Date().addingTimeInterval(2)
-            if changed { onChange() }
+            let callbacks = self.listeners
+            self.listeners.removeAll()
+            if changed {
+                self.cachedSnapshot = loaded.snapshot
+                callbacks.forEach { $0() }
+            }
         }
         refreshTask = task
         return task
     }
 
     func stopRefreshing() {
+        listeners.removeAll()
         refreshTask?.cancel()
         refreshTask = nil
         nextSearchCheck = .distantPast

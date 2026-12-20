@@ -5,7 +5,8 @@ final class CanvasView: NSView, NSTextFieldDelegate {
     let renderer: AnnotationRenderer, model: EditorModel, imageScale: CGFloat
     var state = EditorState() { didSet { needsDisplay = true } }
     var undoStack: [EditorState] = [], redoStack: [EditorState] = [], savedState = EditorState()
-    var dirty: Bool { state != savedState }
+    var savingState: EditorState?
+    var dirty: Bool { savingState != nil || state != savedState || model.saveFailed }
     var onEdit: ((Bool) -> Void)?, pendingCrop: CGRect?, textField: NSTextField?, editingTextIndex: Int?, editingTextOrigin: CGPoint = .zero
     var selectedIndex: Int? { didSet { needsDisplay = true } }
     private var viewScale: CGFloat = 1, viewOffset: CGPoint = .zero, drawingIndex: Int?, lastPoint: CGPoint = .zero, cropStart: CGPoint?, lastNudgeTime: CFAbsoluteTime = 0, lastNudgeIndex: Int?, dragMode: DragMode = .none

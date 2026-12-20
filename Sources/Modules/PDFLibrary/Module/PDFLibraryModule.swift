@@ -51,14 +51,14 @@ public final class PDFLibraryModule: XCastModule {
                           action: .list(title: "Recent PDFs", placeholder: "Search recent PDFs…") { [weak self] in
                               guard let self else { return [] }
                               self.markAccessed()
-                              return self.store.recents().map { self.pdfCommand($0) }
+                              return self.listSnapshot().recents.map { self.pdfCommand($0) }
                           }),
             ModuleCommand(id: "sets", title: "Open Study Set", subtitle: "XPDF", icon: .symbol("square.grid.2x2.fill", color),
                           keywords: Self.keywords + ["set", "session", "workspace"],
                           action: .list(title: "Study Sets", placeholder: "Search Study Sets…") { [weak self] in
                               guard let self else { return [] }
                               self.markAccessed()
-                              return self.store.studySets().map(self.setCommand)
+                              return self.listSnapshot().studySets.map(self.setCommand)
                           }),
             ModuleCommand(id: "open-app", title: "Open XPDF", icon: .fileIcon(appURL.path, fallback: "doc.text.fill", color),
                           keywords: Self.keywords,
@@ -74,6 +74,10 @@ public final class PDFLibraryModule: XCastModule {
         let snapshot = store.searchSnapshot { [weak self] in self?.context.host.refreshLauncherSearch() }
         let matches = snapshot.matching(query)
         return matches.studySets.map(setCommand) + matches.recents.map { pdfCommand($0, usesFileIcon: false) }
+    }
+
+    private func listSnapshot() -> XPDFLibrarySnapshot {
+        store.searchSnapshot { [weak self] in self?.context.host.refreshLauncherSearch() }
     }
 
     func markAccessed() {

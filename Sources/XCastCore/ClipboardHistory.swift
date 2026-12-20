@@ -11,7 +11,10 @@ public struct ClipboardEntry: Codable, Identifiable, Equatable, Hashable, Sendab
     }
 
     public var title: String {
-        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+        var rest = text[...]
+        while !rest.isEmpty {
+            let line = rest.prefix { !$0.isNewline }
+            rest = line.endIndex == rest.endIndex ? rest[rest.endIndex...] : rest[rest.index(after: line.endIndex)...]
             let t = line.trimmingCharacters(in: .whitespaces)
             if !t.isEmpty { return t.count > 120 ? String(t.prefix(120)) + "…" : t }
         }
@@ -35,7 +38,7 @@ public struct ClipboardHistory: Codable, Equatable, Sendable {
     @discardableResult
     public mutating func add(_ text: String, sourceApp: String? = nil, date: Date = Date()) -> Bool {
         guard Self.hasVisibleContent(text), Self.fitsLimit(text) else { return false }
-        upsert({ $0.text == text }, make: { ClipboardEntry(text: text, date: date, sourceApp: sourceApp) }, sourceApp: sourceApp, date: date)
+        upsert({ !$0.isImage && $0.text == text }, make: { ClipboardEntry(text: text, date: date, sourceApp: sourceApp) }, sourceApp: sourceApp, date: date)
         return true
     }
 

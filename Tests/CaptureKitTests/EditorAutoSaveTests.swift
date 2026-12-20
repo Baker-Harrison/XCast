@@ -23,13 +23,41 @@ import XCastKit
         return (context, services, saveDir)
     }
 
+    @Test func missingMovieNeverEntersHistory() {
+        let (context, services, _) = makeServices("missing-movie")
+        defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
+        #expect(throws: (any Error).self) {
+            try services.history.add(movie: context.supportDirectory.appendingPathComponent("missing.mov"), kind: .video, size: .zero)
+        }
+        #expect(services.history.items.isEmpty)
+    }
+
+    @Test func failedSaveKeepsEditsDirtyForRetry() async throws {
+        let (context, services, directory) = makeServices("editor-retry")
+        defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
+        try Data([1]).write(to: directory)
+        let target = directory.appendingPathComponent("test.png")
+        let session = EditorSession(services: services, image: solidImage(), item: nil, fileURL: target)
+        session.canvas.state.crop = CGRect(x: 0, y: 0, width: 50, height: 40)
+        session.save()
+        await session.waitForSave()
+        #expect(session.model.saveFailed)
+        #expect(session.canvas.dirty)
+        #expect(try Data(contentsOf: directory) == Data([1]))
+        try FileManager.default.removeItem(at: directory)
+        session.save()
+        await session.waitForSave()
+        #expect(!session.canvas.dirty)
+        #expect(ImageExport.load(target)?.width == 50)
+    }
+
     @Test func defaultsEnableAutoSaveAndCopy() {
         let settings = CaptureSettings()
         #expect(settings.saveToDisk)
         #expect(settings.copyToClipboard)
     }
 
-    @Test func openingUnsavedItemSavesToDiskAndCopiesToClipboard() {
+    @Test func openingUnsavedItemSavesToDiskAndCopiesToClipboard() async {
         let (context, services, saveDir) = makeServices("editor-open-unsaved")
         defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
 
@@ -39,6 +67,7 @@ import XCastKit
 
         let session = EditorSession(services: services, image: image, item: item, fileURL: nil)
         services.history.flushWrites()
+        await session.waitForSave()
 
         let savedPath = session.item?.savedPath
         #expect(savedPath != nil)
@@ -52,7 +81,7 @@ import XCastKit
         #expect(!session.canvas.dirty)
     }
 
-    @Test func footerHintsOmitManualSaveAndCopy() {
+    @Test func footerHintsOmitManualSaveAndCopy() async {
         let (context, services, _) = makeServices("editor-footer-hints")
         defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
 
@@ -64,7 +93,7 @@ import XCastKit
         #expect(labels.contains("Undo"))
     }
 
-    @Test func markupAutoSavesCopiesAndNeverPromptsToDiscardOnEscape() {
+    @Test func markupAutoSavesCopiesAndNeverPromptsToDiscardOnEscape() async {
         let (context, services, saveDir) = makeServices("editor-autosave-markup")
         defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
 
@@ -79,6 +108,7 @@ import XCastKit
         session.canvas.pendingCrop = CGRect(x: 10, y: 10, width: 60, height: 40)
         session.canvas.applyCrop()
         services.history.flushWrites()
+        await session.waitForSave()
 
         #expect(!session.canvas.dirty)
         #expect(session.respondToEscape() == .exit)
@@ -94,13 +124,14 @@ import XCastKit
 
         session.canvas.undo()
         services.history.flushWrites()
+        await session.waitForSave()
 
         #expect(!session.canvas.dirty)
         #expect(ImageExport.load(saveURL)?.width == 120)
         #expect(services.clipboard.image()?.width == 120)
     }
 
-    @Test func editingStandaloneFileAutoSavesInPlaceAndCopies() throws {
+    @Test func editingStandaloneFileAutoSavesInPlaceAndCopies() async throws {
         let (context, services, _) = makeServices("editor-file-autosave")
         defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
 
@@ -112,6 +143,7 @@ import XCastKit
         session.canvas.pendingCrop = CGRect(x: 0, y: 0, width: 50, height: 40)
         session.canvas.applyCrop()
         services.history.flushWrites()
+        await session.waitForSave()
 
         #expect(!session.canvas.dirty)
         #expect(ImageExport.load(fileURL)?.width == 50)
@@ -120,7 +152,7 @@ import XCastKit
         #expect(session.respondToEscape() == .exit)
     }
 
-    @Test func escapeCommitsTextAutoSavesAndThenExitsCleanly() {
+    @Test func escapeCommitsTextAutoSavesAndThenExitsCleanly() async {
         let (context, services, _) = makeServices("editor-text-escape")
         defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
 
@@ -130,9 +162,11 @@ import XCastKit
 
         #expect(session.respondToEscape() == .consumed)
         #expect(!session.canvas.isEditingText)
-        #expect(!session.canvas.dirty)
+        #expect(session.canvas.dirty)
         #expect(session.item != nil)
         services.history.flushWrites()
+        await session.waitForSave()
+        #expect(!session.canvas.dirty)
         if let savedPath = session.item?.savedPath {
             #expect(FileManager.default.fileExists(atPath: savedPath))
         } else {
@@ -142,7 +176,7 @@ import XCastKit
         #expect(session.respondToEscape() == .exit)
     }
 
-    @Test func doneCommitsPendingEditsAndDismissesEditor() {
+    @Test func doneCommitsPendingEditsAndDismissesEditor() async {
         let (context, services, _) = makeServices("editor-done-button")
         defer { try? FileManager.default.removeItem(at: context.supportDirectory) }
 
@@ -152,6 +186,7 @@ import XCastKit
 
         session.done()
         services.history.flushWrites()
+        await session.waitForSave()
 
         #expect(!session.canvas.dirty)
         #expect(session.item != nil)

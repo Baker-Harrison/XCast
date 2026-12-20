@@ -79,11 +79,26 @@ final class EditorSession {
     func pin() { if let img = canvas.renderFinal() { services.pins.pin(img, scale: canvas.imageScale) } }
     func save() { persist(showHUD: true) }
 
+    private var saveWaiters: [CheckedContinuation<Void, Never>] = []
+    func waitForSave() async {
+        if canvas.savingState != nil { await withCheckedContinuation { saveWaiters.append($0) } }
+    }
+
+    private func finishSave() {
+        canvas.savingState = nil
+        saveWaiters.forEach { $0.resume() }
+        saveWaiters.removeAll()
+    }
+
     private func persist(showHUD: Bool) {
+        guard canvas.savingState != canvas.state else { return }
         autoSaveTask?.cancel(); autoSaveTask = nil; guard let img = canvas.renderFinal() else { return }
-        services.clipboard.copy(img); saveGeneration += 1; let gen = saveGeneration
+        services.clipboard.copy(img); saveGeneration += 1; let gen = saveGeneration, state = canvas.state
+        canvas.savingState = state
         let saved: @MainActor @Sendable (Bool) -> Void = { [weak self, weak services] ok in
             guard self?.saveGeneration == gen || self == nil else { return }; self?.model.saveFailed = !ok
+            if ok { self?.canvas.savedState = state }
+            self?.finishSave()
             if !ok { services?.coordinator.report(CaptureError.failed("Could not save screenshot")) } else if showHUD { services?.showHUD("Saved") }
         }
         let cfg = services.config
@@ -102,13 +117,12 @@ final class EditorSession {
                 if let saveURL { services?.coordinator.releaseSaveURL(saveURL) }; saved(ok)
             }
         }
-        canvas.markClean()
     }
 
     func saveAs() {
         guard let img = canvas.renderFinal() else { return }; let cfg = services.config
         guard let u = FileDialogs.saveFile(name: FileNamer.name(prefix: cfg.filePrefix) + "." + cfg.imageFormat.ext, types: ImageFormat.allCases.map(\.utType), directory: cfg.saveDirectoryURL) else { return }
-        do { try ImageExport.write(img, to: u, format: ImageFormat.from(u), quality: cfg.jpgQuality); model.saveFailed = false; canvas.markClean() }
+        do { try ImageExport.write(img, to: u, format: ImageFormat.from(u), quality: cfg.jpgQuality); saveGeneration += 1; finishSave(); model.saveFailed = false; canvas.markClean() }
         catch { model.saveFailed = true; services.coordinator.report(error) }
     }
 }

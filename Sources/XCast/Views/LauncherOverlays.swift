@@ -82,6 +82,10 @@ struct ActionPanelView: View {
                             .padding(.horizontal, 12).frame(height: 36)
                             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? XCastSurface.selectionFill : Color.clear))
                             .contentShape(Rectangle()).onContinuousHover { if case .active = $0 { onHover(index) } }.id(index).onTapGesture { onSelect(index) }
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(action.title)
+                            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                            .accessibilityAction { onSelect(index) }
                         }
                     }
                 }

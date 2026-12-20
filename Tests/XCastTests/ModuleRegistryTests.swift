@@ -13,6 +13,7 @@ struct ModuleRegistryTests {
         let symbol = "circle"
         let color = Color.gray
         let context: ModuleContext
+        var onStart: (() -> Void)?
         private(set) var started = false
         private(set) var stopped = false
 
@@ -20,7 +21,7 @@ struct ModuleRegistryTests {
             self.context = context
         }
 
-        func start() { started = true }
+        func start() { started = true; onStart?() }
         func stop() { stopped = true }
         func commands() -> [ModuleCommand] { [] }
     }
@@ -37,16 +38,27 @@ struct ModuleRegistryTests {
         #expect(module.context.host === context.host)
     }
 
+    @Test func stopCancelsQueuedStartup() async {
+        let context = ModuleContext.sandboxed("registry-stop")
+        let module = ObservingModule(context: context)
+        let registry = ModuleRegistry(context: context, modules: [module])
+        registry.startEnabled(staggered: true)
+        registry.stopAll()
+        await withCheckedContinuation { continuation in MainThread.next { continuation.resume() } }
+        #expect(!module.started)
+    }
+
     @Test func staggeredStartDefersModulesUntilTheNextTurnThenStartsThem() async {
         let context = ModuleContext.sandboxed("registry-staggered")
         let module = ObservingModule(context: context)
         let registry = ModuleRegistry(context: context, modules: [module])
         defer { registry.stopAll() }
 
-        registry.startEnabled(staggered: true)
-        #expect(!module.started)
-
-        try? await Task.sleep(for: .milliseconds(100))
+        await withCheckedContinuation { continuation in
+            module.onStart = { continuation.resume() }
+            registry.startEnabled(staggered: true)
+            #expect(!module.started)
+        }
         #expect(module.started)
     }
 }

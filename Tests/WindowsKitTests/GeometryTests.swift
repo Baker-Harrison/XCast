@@ -4,6 +4,14 @@ import XCastKit
 
 @MainActor
 final class GeometryTests: XCTestCase {
+    func testFrameWriteOutcomes() {
+        let original = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let target = original.offsetBy(dx: 50, dy: 50)
+        XCTAssertEqual(WindowEngine.outcome(from: original, requested: target, actual: original), .rejected)
+        XCTAssertEqual(WindowEngine.outcome(from: original, requested: target, actual: original.offsetBy(dx: 50, dy: 0)), .constrained)
+        XCTAssertNil(WindowEngine.outcome(from: original, requested: target, actual: target))
+    }
+
     private let vis = CGRect(x: 0, y: 25, width: 1728, height: 1059)
     private var horizontal: [Command] { DefaultCommands.horizontal.map(Command.init(def:)) }
     private var vertical: [Command] { DefaultCommands.vertical.map(Command.init(def:)) }

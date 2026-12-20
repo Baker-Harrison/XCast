@@ -72,37 +72,48 @@ final class WeatherStore {
     var current: WeatherCurrent?; var hourly: [HourForecast] = []; var daily: [DayForecast] = []
     var placeName = ""; var lastUpdated: Date?; var error: String?; var loading = false
     @ObservationIgnored private var timer: Timer?; @ObservationIgnored private var cancellable: AnyCancellable?
+    @ObservationIgnored private var request: Task<Void, Never>?
     var hasLocation: Bool { services.config.weather.useCurrentLocation || services.config.weather.location != nil }
 
     func start() {
         cancellable = services.settings.$value
             .map { [($0.statusItem && $0.menuBar.metrics.contains(.weather)) ? "1" : "0", $0.weather.useCurrentLocation ? "1" : "0", $0.weather.location?.id ?? ""] }
-            .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.syncTimerAndRefresh() }
+            .removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in self?.syncTimerAndRefresh() }
         syncTimerAndRefresh()
     }
     private func syncTimerAndRefresh() {
-        timer?.invalidate(); timer = nil; guard services.config.statusItem && services.config.menuBar.metrics.contains(.weather) else { return }
+        let restart = loading
+        cancelRequest()
+        current = nil; hourly = []; daily = []; placeName = ""; lastUpdated = nil; error = nil
+        timer?.invalidate(); timer = nil
+        guard services.config.statusItem && services.config.menuBar.metrics.contains(.weather) else { if restart { refresh(force: true) }; return }
         refresh(); timer = MainThread.repeating(every: 15 * 60, tolerance: 60) { [weak self] in self?.refresh() }
     }
-    func stop() { timer?.invalidate(); timer = nil; cancellable = nil }
+    private func cancelRequest() { request?.cancel(); request = nil; loading = false }
+    func stop() { cancelRequest(); timer?.invalidate(); timer = nil; cancellable = nil }
     func refresh(force: Bool = false) {
         let full = services.config, inMenuBar = full.statusItem && full.menuBar.metrics.contains(.weather)
         guard inMenuBar || (force && (full.weather.enabled || hasLocation)), !loading else { return }
-        loading = true; Task { await load(full.weather) }
+        loading = true; request = Task { [weak self] in await self?.load(full.weather) }
     }
 
     private func load(_ cfg: WeatherConfig) async {
-        defer { loading = false }
+        defer { if !Task.isCancelled { loading = false; request = nil } }
+        guard !Task.isCancelled else { return }
         let lat: Double, lon: Double, name: String
         if cfg.useCurrentLocation {
-            guard let loc = await services.location.requestLocation() else { error = "Location unavailable. Allow location access in System Settings, or choose a city."; return }
+            let location = await services.location.requestLocation()
+            guard !Task.isCancelled else { return }
+            guard let loc = location else { error = "Location unavailable. Allow location access in System Settings, or choose a city."; return }
             lat = loc.coordinate.latitude; lon = loc.coordinate.longitude; name = await services.location.placeName(for: loc)
         } else if let l = cfg.location { lat = l.latitude; lon = l.longitude; name = l.displayName }
         else { error = "Choose a location in System Monitor settings."; return }
         do {
+            try Task.checkCancellation()
             let (cur, hours, days, now) = try await Self.fetchForecast(lat: lat, lon: lon)
+            guard !Task.isCancelled, cfg == services.config.weather else { return }
             current = cur; hourly = hours; daily = days; placeName = name; lastUpdated = now; error = nil; services.renderer.refresh()
-        } catch { self.error = "Couldn't load weather: \(error.localizedDescription)" }
+        } catch { guard !Task.isCancelled else { return }; self.error = "Couldn't load weather: \(error.localizedDescription)" }
     }
 
     nonisolated private static func fetchForecast(lat: Double, lon: Double) async throws -> (WeatherCurrent, [HourForecast], [DayForecast], Date) {

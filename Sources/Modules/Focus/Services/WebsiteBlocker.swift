@@ -1,120 +1,64 @@
 import Foundation
-import Synchronization
+import XCastKit
 
-final class WebsiteBlocker: Sendable {
-    let directory: URL
-    private let queue = DispatchQueue(label: "com.xcast.focus.hosts")
-    private let generation = Mutex(0)
+@MainActor
+final class WebsiteBlocker {
+    typealias Apply = @Sendable ([String], Bool) -> String?
+    private let change: Apply
+    private var pending: Task<String?, Never>?
+    private var lastError: String?
+    private var revision = 0
 
-    init(directory: URL) {
-        self.directory = directory
-    }
+    init(change: @escaping Apply = WebsiteBlocker.update) { self.change = change }
 
-    func apply(sites: [String], enabled: Bool, completion: (@MainActor @Sendable (Bool, String?) -> Void)? = nil) {
-        queue.async { [self] in
-            let token = generation.withLock { value in
-                value += 1
-                return value
-            }
-            let result = applyBlocking(sites: sites, enabled: enabled)
-            Task { @MainActor in
-                guard token == self.generation.withLock({ $0 }) else { return }
-                completion?(result.ok, result.message)
-            }
+    func apply(sites: [String], enabled: Bool, completion: (@MainActor (Bool, String?) -> Void)? = nil) {
+        revision += 1
+        let token = revision
+        let previous = pending
+        previous?.cancel()
+        let work = Task.detached(priority: .userInitiated) { [change] () -> String? in
+            _ = await previous?.value
+            guard !Task.isCancelled else { return nil }
+            return change(sites, enabled)
+        }
+        pending = work
+        Task { [weak self] in
+            let error = await work.value
+            guard let self, revision == token else { return }
+            self.lastError = error
+            self.pending = nil
+            completion?(error == nil, error)
         }
     }
 
-    @discardableResult
-    func applyBlocking(sites: [String], enabled: Bool) -> (ok: Bool, message: String?) {
-        let hosts = sites.compactMap(HostsFile.normalize)
-        let should = enabled && !hosts.isEmpty
-        if !should && !HostsFile.markerIsPresent() { return (true, nil) }
+    func finish() async -> String? {
+        if let pending { return await pending.value }
+        return lastError
+    }
 
-        let listURL = directory.appendingPathComponent("blocklist.txt")
-        let scriptURL = directory.appendingPathComponent("hosts.sh")
-        let body = hosts.flatMap(HostsFile.names).joined(separator: "\n")
+    nonisolated private static func update(_ sites: [String], _ enabled: Bool) -> String? {
         do {
-            try body.write(to: listURL, atomically: true, encoding: .utf8)
-            try Self.script(enable: should, listPath: listURL.path).write(to: scriptURL, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scriptURL.path)
-        } catch {
-            return (false, error.localizedDescription)
-        }
-
-        let source = "do shell script \"/bin/bash \" & quoted form of \"\(scriptURL.path)\" with administrator privileges"
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", source]
-        let pipe = Pipe()
-        process.standardError = pipe
-        process.standardOutput = pipe
-        do {
-            try process.run()
-            process.waitUntilExit()
-        } catch {
-            return (false, error.localizedDescription)
-        }
-        if process.terminationStatus == 0 { return (true, nil) }
-        let err = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if err?.localizedCaseInsensitiveContains("cancel") == true || process.terminationStatus == 1 {
-            return (false, "macOS needs your password to block those sites.")
-        }
-        return (false, err?.isEmpty == false ? err : "Couldn't update the block list.")
-    }
-
-    private static func script(enable: Bool, listPath: String) -> String {
-        let flag = enable ? "1" : "0"
-        let quotedList = listPath.replacingOccurrences(of: "\"", with: "\\\"")
-        return """
-        #!/bin/bash
-        set -euo pipefail
-        export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
-        python3 - "\(flag)" "\(quotedList)" << 'PY'
-        import pathlib, sys
-        enable = sys.argv[1] == "1"
-        markers = [("\(HostsFile.begin)", "\(HostsFile.end)"), ("\(HostsFile.legacyBegin)", "\(HostsFile.legacyEnd)")]
-        path = pathlib.Path("/etc/hosts")
-        text = path.read_text(encoding="utf-8", errors="replace")
-        for begin, end in markers:
-            while True:
-                a = text.find(begin)
-                if a < 0:
-                    break
-                b = text.find(end, a)
-                if b < 0:
-                    text = text[:a]
-                    break
-                b += len(end)
-                if b < len(text) and text[b] == "\\n":
-                    b += 1
-                text = text[:a] + text[b:]
-        if enable:
-            raw = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
-            hosts = []
-            seen = set()
-            for line in raw.splitlines():
-                host = line.strip().lower()
-                if not host or host in seen:
-                    continue
-                ok = all(c.isalnum() or c in ".-" for c in host) and "." in host and ".." not in host
-                if not ok or host in {"localhost"} or host.endswith(".local"):
-                    continue
-                seen.add(host)
-                hosts.append(host)
-            if hosts:
-                if text and not text.endswith("\\n"):
-                    text += "\\n"
-                text += markers[0][0] + "\\n"
-                text += "# Added by XCast Focus Timer for the current focus session.\\n"
-                for host in hosts:
-                    text += "127.0.0.1 " + host + "\\n"
-                    text += "::1 " + host + "\\n"
-                text += markers[0][1] + "\\n"
-        path.write_text(text, encoding="utf-8")
-        PY
-        dscacheutil -flushcache || true
-        killall -HUP mDNSResponder || true
-        """
+            let original = try String(contentsOfFile: "/etc/hosts", encoding: .utf8)
+            let updated = try HostsFile.updated(original, sites: sites, enabled: enabled)
+            guard !original.utf8.elementsEqual(updated.utf8) else { return nil }
+            let command = """
+            set -eu
+            file=/etc/hosts
+            tmp=$(/usr/bin/mktemp /etc/.xcast.XXXXXXXX)
+            trap 'rm -f "$tmp"' EXIT
+            /bin/cp -p "$file" "$tmp"
+            printf %s '\(Data(updated.utf8).base64EncodedString())' | /usr/bin/base64 -D > "$tmp"
+            printf %s '\(Data(original.utf8).base64EncodedString())' | /usr/bin/base64 -D | /usr/bin/cmp -s - "$file"
+            /bin/mv -f "$tmp" "$file"
+            /usr/bin/dscacheutil -flushcache || true
+            /usr/bin/killall -HUP mDNSResponder || true
+            """
+            let script = "on run argv\n do shell script (item 1 of argv) with administrator privileges\nend run"
+            let result = try Subprocess.capture("/usr/bin/osascript", arguments: ["-e", script, command], timeout: 30)
+            if result.status == 0 && !result.timedOut { return nil }
+        } catch is HostsFile.UpdateError {
+            return "The Focus markers in /etc/hosts are incomplete. No changes were made."
+        } catch {}
+        return enabled ? "Could not update website blocking." : "Websites may still be blocked. Retry removal in Focus settings."
     }
 }

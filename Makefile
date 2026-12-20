@@ -18,8 +18,14 @@ run: app
 	open build/XCast.app
 
 install: app
-	-osascript -e 'tell application "XCast" to quit'
-	-pkill -x XCast
+	@if pgrep -f '^/Applications/XCast[.]app/Contents/MacOS/XCast( |$$)' >/dev/null; then \
+		osascript -e 'tell application "/Applications/XCast.app" to quit' || exit 1; \
+		for attempt in $$(seq 1 100); do \
+			pgrep -f '^/Applications/XCast[.]app/Contents/MacOS/XCast( |$$)' >/dev/null || exit 0; \
+			sleep 0.1; \
+		done; \
+		echo "XCast is still running. Installation stopped."; exit 1; \
+	fi
 	rm -rf /Applications/XCast.app
 	cp -R build/XCast.app /Applications/XCast.app
 	open /Applications/XCast.app

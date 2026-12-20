@@ -184,6 +184,7 @@ struct GeneralSettingsView: View {
                 Toggle("Record clipboard history", isOn: $settings.clipboardHistoryEnabled)
                 Toggle("Capture copied images", isOn: $settings.clipboardCapturesImages).disabled(!settings.clipboardHistoryEnabled)
                 TextField("Ignored apps", text: $settings.clipboardIgnoredApps, prompt: Text("Keychain Access, Terminal")).disabled(!settings.clipboardHistoryEnabled)
+                Text("App exclusions use the active app. Copies made while switching to or from an ignored app may be skipped.").font(.caption).foregroundStyle(.secondary)
                 Picker("Keep up to", selection: $settings.clipboardHistoryLimit) {
                     ForEach([50, 100, 300, 500, 1000], id: \.self) { Text("\($0) entries").tag($0) }
                 }.disabled(!settings.clipboardHistoryEnabled)
@@ -200,7 +201,7 @@ struct GeneralSettingsView: View {
                 LabeledContent("Ranking data") {
                     Button("Reset") {
                         environment.usage.clearLearnedData()
-                        environment.host.showHUD("Cleared learned search data", symbol: "checkmark.circle.fill")
+                        environment.host.showHUD("Reset ranking data", symbol: "checkmark.circle.fill")
                     }.controlSize(.small)
                 }
             }

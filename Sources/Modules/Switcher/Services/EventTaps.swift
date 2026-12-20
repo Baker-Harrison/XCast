@@ -190,8 +190,10 @@ final class EventTaps: ObservableObject {
         }
         gate.setTriggers(prefs.value.shortcuts)
         updateGestureTap()
-        return true
+        return keyboardReady
     }
+
+    var keyboardReady: Bool { keyboardHandle?.isEnabled == true }
 
     func stop() {
         keyboardHandle?.stop(); keyboardHandle = nil; gate.setKeyboardTap(nil)

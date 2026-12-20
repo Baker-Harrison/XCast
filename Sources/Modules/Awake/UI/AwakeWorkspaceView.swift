@@ -14,6 +14,9 @@ struct AwakeWorkspaceView: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            if sessions.restoreFailed {
+                Button("Retry restoring sleep") { sessions.recoverClosedDisplayIfNeeded() }
+            }
             Picker("Mode", selection: $mode) { Text("Duration").tag(0); Text("While App Runs").tag(1); Text("Options").tag(2) }.labelsHidden().pickerStyle(.segmented)
             if mode == 0 {
                 if let c = sessions.session {

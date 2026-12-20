@@ -1,6 +1,6 @@
 import AppKit
+import Darwin
 import Foundation
-import Synchronization
 import UniformTypeIdentifiers
 
 public enum Subprocess {
@@ -26,29 +26,30 @@ public enum Subprocess {
         if ignoreStandardInput { process.standardInput = FileHandle.nullDevice }
         try process.run()
 
-        let timedOut = Mutex(false)
-        let deadline = DispatchWorkItem {
-            guard process.isRunning else { return }
-            timedOut.withLock { $0 = true }
-            process.terminate()
-        }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout, execute: deadline)
-        defer { deadline.cancel() }
-
         let handle = pipe.fileHandleForReading
+        defer { try? handle.close() }
+        let deadline = ContinuousClock.now + .seconds(max(0, timeout))
+        var descriptor = pollfd(fd: handle.fileDescriptor, events: Int16(POLLIN), revents: 0)
         var data = Data()
-        if let outputLimit {
-            let limit = max(0, outputLimit)
-            while true {
-                let chunk = handle.availableData
-                if chunk.isEmpty { break }
-                if data.count < limit { data.append(chunk.prefix(limit - data.count)) }
+        var buffer = [UInt8](repeating: 0, count: 32768)
+        var eof = false
+        while !eof || process.isRunning {
+            if ContinuousClock.now >= deadline {
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                return Output(status: -1, data: data, timedOut: true)
             }
-        } else {
-            data = handle.readDataToEndOfFile()
+            if eof { usleep(1000); continue }
+            let ready = poll(&descriptor, 1, 10)
+            if ready == 0 || (ready < 0 && errno == EINTR) { continue }
+            guard ready > 0 else { throw POSIXError(.EIO) }
+            let count = read(handle.fileDescriptor, &buffer, buffer.count)
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { throw POSIXError(.EIO) }
+            eof = count == 0
+            let remaining = max(0, outputLimit ?? Int.max) - data.count
+            data.append(contentsOf: buffer.prefix(min(count, remaining)))
         }
-        process.waitUntilExit()
-        return Output(status: process.terminationStatus, data: data, timedOut: timedOut.withLock { $0 })
+        return Output(status: process.terminationStatus, data: data, timedOut: false)
     }
 }
 

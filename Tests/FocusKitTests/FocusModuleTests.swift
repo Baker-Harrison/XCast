@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import XCastKit
 @testable import FocusKit
@@ -8,13 +9,31 @@ struct FocusModuleTests {
     let context = ModuleContext.sandboxed("focus")
 
     private func module(storage: Bool = false) -> FocusModule {
-        let store = storage ? FocusStorage(supportDirectory: context.supportDirectory) : nil
+        let store = storage ? FocusStorage(supportDirectory: context.supportDirectory, blocker: WebsiteBlocker(change: { _, _ in nil })) : nil
         return FocusModule(context: context, model: FocusModel(defaults: context.preferences, storage: store))
     }
 
     private func run(_ command: ModuleCommand?) -> String? {
         guard case .run(let action)? = command?.action else { return nil }
         return action()
+    }
+
+    @Test func disablingWhileAnEnableIsQueuedAlwaysAppliesRemovalLast() async {
+        let requests = Mutex<[Bool]>([])
+        let entered = AsyncStream<Void>.makeStream()
+        let release = DispatchSemaphore(value: 0)
+        let blocker = WebsiteBlocker { _, enabled in
+            requests.withLock { $0.append(enabled) }
+            if enabled { entered.continuation.finish(); release.wait() }
+            return enabled ? nil : "Removal denied"
+        }
+        blocker.apply(sites: ["example.org"], enabled: true)
+        for await _ in entered.stream {}
+        blocker.apply(sites: [], enabled: false)
+        release.signal()
+        let problem = await blocker.finish()
+        #expect(problem == "Removal denied")
+        #expect(requests.withLock { $0 } == [true, false])
     }
 
     @Test func idleCommandsOfferToStartFocusAndBreaks() {
@@ -94,7 +113,7 @@ struct FocusModuleTests {
         focus.model.start(.tomato, minutes: 1)
         focus.model.stop()
         focus.model.deactivate()
-        let reloaded = FocusStorage(supportDirectory: context.supportDirectory).loadSessions()
+        let reloaded = FocusStorage(supportDirectory: context.supportDirectory, blocker: WebsiteBlocker(change: { _, _ in nil })).loadSessions()
         #expect(reloaded.count == focus.model.sessions.count)
         #expect(FileManager.default.fileExists(atPath: context.supportDirectory.appendingPathComponent("Focus Timer").path))
     }

@@ -13,11 +13,13 @@ struct ManagedWindow {
         return CGRect(origin: p, size: s)
     }
 
-    func setFrame(_ r: CGRect) {
+    @discardableResult func setFrame(_ r: CGRect) -> Bool {
+        var accepted = false
         var size = r.size, origin = r.origin
-        if let v = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, v) }
-        if let v = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, v) }
-        if let v = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, v) }
+        if let v = AXValueCreate(.cgSize, &size) { accepted = AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, v) == .success || accepted }
+        if let v = AXValueCreate(.cgPoint, &origin) { accepted = AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, v) == .success || accepted }
+        if let v = AXValueCreate(.cgSize, &size) { accepted = AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, v) == .success || accepted }
+        return accepted
     }
 
     func attr(_ name: String) -> AnyObject? {
@@ -30,9 +32,11 @@ struct ManagedWindow {
 }
 
 enum SnapFailure: Error {
-    case noPermission, noWindow, ignored, noOtherDisplay, nothingToRestore, wrongOrientation
+    case rejected, constrained, noPermission, noWindow, ignored, noOtherDisplay, nothingToRestore, wrongOrientation
     var message: String {
         switch self {
+        case .rejected: "The window did not accept the change"
+        case .constrained: "The app limited the window size or position"
         case .noPermission: "Grant Accessibility access to snap windows"
         case .noWindow: "No window to snap"
         case .ignored: "Window Snapping ignores this app"
@@ -148,10 +152,10 @@ final class WindowEngine {
             case .divider: return nil
             case .custom:
                 guard !cmd.target.isEmpty else { return nil }
-                remember(w, frame); apply(w, WindowEngine.toAX(rect(for: cmd.target, on: sc))); return nil
+                return apply(w, WindowEngine.toAX(rect(for: cmd.target, on: sc)), from: frame)
             case .special:
                 switch cmd.special {
-                case .center: remember(w, frame); center(w, frame, sc); return nil
+                case .center: return center(w, frame, sc)
                 case .restore: return restore(w)
                 case .nextDisplay: return moveToDisplay(w, frame, sc, step: 1)
                 case .previousDisplay: return moveToDisplay(w, frame, sc, step: -1)
@@ -163,7 +167,7 @@ final class WindowEngine {
 
     func place(_ position: WindowPosition, on window: ManagedWindow? = nil) -> SnapFailure? {
         withTarget(window) { w, frame, sc in
-            remember(w, frame); apply(w, position.frame(in: WindowEngine.toAX(sc.visibleFrame), current: frame)); return nil
+            return apply(w, position.frame(in: WindowEngine.toAX(sc.visibleFrame), current: frame), from: frame)
         }
     }
 
@@ -189,7 +193,21 @@ final class WindowEngine {
         abs(a.minX - b.minX) < 4 && abs(a.minY - b.minY) < 4 && abs(a.width - b.width) < 4 && abs(a.height - b.height) < 4
     }
 
-    private func apply(_ w: ManagedWindow, _ r: CGRect) { let k = key(w); w.setFrame(r); lastApplied[k] = w.frame ?? r; touch(k) }
+    static func outcome(from before: CGRect, requested: CGRect, actual: CGRect?) -> SnapFailure? {
+        guard let actual else { return .rejected }
+        if close(actual, requested) { return nil }
+        return actual == before ? .rejected : .constrained
+    }
+
+    private func apply(_ w: ManagedWindow, _ target: CGRect, from before: CGRect) -> SnapFailure? {
+        guard !Self.close(before, target) else { return nil }
+        guard w.setFrame(target), let actual = w.frame else { return .rejected }
+        if actual != before {
+            remember(w, before)
+            lastApplied[key(w)] = actual
+        }
+        return Self.outcome(from: before, requested: target, actual: actual)
+    }
     func originalSize(for w: ManagedWindow) -> CGSize? { originalSizes[key(w)] }
     func canRestore(_ w: ManagedWindow) -> Bool { lastFrames[key(w)] != nil }
     func isAtSnappedFrame(_ w: ManagedWindow, _ f: CGRect) -> Bool { lastApplied[key(w)].map { Self.close($0, f) } ?? false }
@@ -197,12 +215,15 @@ final class WindowEngine {
 
     private func restore(_ w: ManagedWindow) -> SnapFailure? {
         guard let f = lastFrames[key(w)] else { return .nothingToRestore }
-        w.setFrame(f); forget(w); return nil
+        guard let before = w.frame else { return .noWindow }
+        if let failure = apply(w, f, from: before) { return failure }
+        forget(w)
+        return nil
     }
 
-    private func center(_ w: ManagedWindow, _ f: CGRect, _ sc: NSScreen) {
+    private func center(_ w: ManagedWindow, _ f: CGRect, _ sc: NSScreen) -> SnapFailure? {
         let vis = WindowEngine.toAX(sc.visibleFrame)
-        apply(w, CGRect(origin: CGPoint(x: vis.midX - f.width / 2, y: vis.midY - f.height / 2), size: f.size))
+        return apply(w, CGRect(origin: CGPoint(x: vis.midX - f.width / 2, y: vis.midY - f.height / 2), size: f.size), from: f)
     }
 
     private func moveToDisplay(_ w: ManagedWindow, _ f: CGRect, _ sc: NSScreen, step: Int) -> SnapFailure? {
@@ -212,7 +233,6 @@ final class WindowEngine {
         let src = WindowEngine.toAX(sc.visibleFrame), tgt = WindowEngine.toAX(dst.visibleFrame)
         let nw = min(f.width / src.width * tgt.width, tgt.width), nh = min(f.height / src.height * tgt.height, tgt.height)
         let nx = tgt.minX + (f.minX - src.minX) / src.width * tgt.width, ny = tgt.minY + (f.minY - src.minY) / src.height * tgt.height
-        apply(w, CGRect(x: min(max(nx, tgt.minX), tgt.maxX - nw), y: min(max(ny, tgt.minY), tgt.maxY - nh), width: nw, height: nh))
-        return nil
+        return apply(w, CGRect(x: min(max(nx, tgt.minX), tgt.maxX - nw), y: min(max(ny, tgt.minY), tgt.maxY - nh), width: nw, height: nh), from: f)
     }
 }

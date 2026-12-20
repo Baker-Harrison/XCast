@@ -8,6 +8,19 @@ import XCastKit
 final class LauncherMonitorTests: XCTestCase {
     private let allKinds: Set<ModuleKind> = [.cpu, .gpu, .memory, .disk, .network, .sensors, .battery]
 
+    func testStopCancelsPendingWeatherRefresh() async {
+        let services = MonitorServices(context: .sandboxed("weather-stop"), moduleID: "monitor")
+        services.config.weather.enabled = true
+        services.config.weather.useCurrentLocation = false
+        services.config.weather.location = nil
+        services.weather.refresh(force: true)
+        XCTAssertTrue(services.weather.loading)
+        services.weather.stop()
+        await Task.yield()
+        XCTAssertFalse(services.weather.loading)
+        XCTAssertNil(services.weather.error)
+    }
+
     func testViewersAreOpenWhileEitherSurfaceIsShowing() {
         var viewers = MonitorViewers()
         XCTAssertFalse(viewers.isOpen)

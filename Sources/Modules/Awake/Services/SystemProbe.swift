@@ -31,15 +31,33 @@ struct AwakeSystem {
 
     static func live(preferences: PreferenceStore) -> AwakeSystem {
         let key = "awake.closedDisplayEngaged"
+        func disabled() -> Bool? {
+            guard let result = try? Subprocess.capture("/usr/bin/pmset", arguments: ["-g"], timeout: 2),
+                  result.status == 0 else { return nil }
+            for line in String(decoding: result.data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+                let fields = line.split(whereSeparator: \.isWhitespace)
+                if fields.first == "SleepDisabled", fields.count == 2 { return Int(fields[1]).map { $0 != 0 } }
+            }
+            return nil
+        }
         return AwakeSystem(
             holdAwake: { r, d in [PowerAssertion(type: PowerAssertion.preventSystemSleep, reason: r), d ? PowerAssertion(type: PowerAssertion.preventDisplaySleep, reason: r) : nil].compactMap { $0 } },
             isClosedDisplaySleepDisabled: { preferences.bool(forKey: key) },
             setClosedDisplaySleepDisabled: { disable in
+                guard let current = disabled() else { return false }
+                if current == disable {
+                    if !disable { preferences.set(false, forKey: key) }
+                    return true
+                }
                 let p = disable ? "keep your Mac awake while its display is closed" : "restore normal lid-close sleep"
                 var err: NSDictionary?
-                NSAppleScript(source: "do shell script \"/usr/bin/pmset -a disablesleep \(disable ? 1 : 0)\" with administrator privileges with prompt \"XCast needs permission to \(p).\"")?.executeAndReturnError(&err)
+                guard let script = NSAppleScript(source: "do shell script \"/usr/bin/pmset -a disablesleep \(disable ? 1 : 0)\" with administrator privileges with prompt \"XCast needs permission to \(p).\"") else { return false }
+                script.executeAndReturnError(&err)
                 guard err == nil else { return false }
-                preferences.set(disable, forKey: key); return true
+                if disable { preferences.set(true, forKey: key) }
+                guard disabled() == disable else { return false }
+                preferences.set(disable, forKey: key)
+                return true
             },
             power: SystemProbe.power, idleSeconds: SystemProbe.idleSeconds,
             isAppRunning: { id in NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == id } },

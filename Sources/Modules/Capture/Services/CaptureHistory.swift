@@ -50,9 +50,9 @@ final class History: ObservableObject {
     }
 
     @discardableResult
-    func add(movie: URL, kind: CaptureItem.Kind, size: CGSize) -> CaptureItem {
+    func add(movie: URL, kind: CaptureItem.Kind, size: CGSize) throws -> CaptureItem {
         let file = UUID().uuidString + "." + movie.pathExtension
-        try? FileManager.default.moveItem(at: movie, to: dir.appendingPathComponent(file))
+        try FileManager.default.moveItem(at: movie, to: dir.appendingPathComponent(file))
         let item = CaptureItem(kind: kind, file: file, width: Int(size.width), height: Int(size.height))
         items.insert(item, at: 0); persist(); return item
     }
@@ -73,8 +73,13 @@ final class History: ObservableObject {
             var ok = (try? ImageExport.write(image, to: dest, format: historyFmt, quality: quality)) != nil
             if ok, let saveTo {
                 try? FileManager.default.createDirectory(at: saveTo.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if historyFmt == saveFmt { try? FileManager.default.removeItem(at: saveTo); ok = (try? FileManager.default.copyItem(at: dest, to: saveTo)) != nil }
-                else { ok = (try? ImageExport.write(image, to: saveTo, format: saveFmt, quality: quality)) != nil }
+                do {
+                    if historyFmt == saveFmt {
+                        try Data(contentsOf: dest, options: .mappedIfSafe).write(to: saveTo, options: .atomic)
+                    } else {
+                        try ImageExport.write(image, to: saveTo, format: saveFmt, quality: quality)
+                    }
+                } catch { ok = false }
             }
             let s = min(1, CGFloat(Self.thumbMaxPixels) / CGFloat(max(image.width, image.height)))
             let thumb = image.resized(to: CGSize(width: max(1, (CGFloat(image.width) * s).rounded()), height: max(1, (CGFloat(image.height) * s).rounded())))

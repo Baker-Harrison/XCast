@@ -2,10 +2,20 @@ import AppKit
 
 @MainActor
 final class CaptureClipboard {
+    private let pb: NSPasteboard
+    private let isolated: Bool
+
+    init(isolated: Bool) {
+        self.isolated = isolated
+        pb = isolated ? NSPasteboard.withUniqueName() : .general
+    }
+
+    isolated deinit { if isolated { pb.releaseGlobally() } }
+
     private var activeProvider: ImagePasteProvider?, providerChangeCount = 0
 
     func copy(_ img: CGImage) {
-        let pb = NSPasteboard.general; pb.clearContents()
+        pb.clearContents()
         let p = ImagePasteProvider(image: img), item = NSPasteboardItem()
         item.setDataProvider(p, forTypes: [.png, .tiff]); pb.writeObjects([item])
         activeProvider = p; providerChangeCount = pb.changeCount
@@ -13,23 +23,25 @@ final class CaptureClipboard {
     func releaseMemory() { flushProvider(async: true) }
     func resolvePromises() { flushProvider(async: false) }
     private func flushProvider(async: Bool) {
-        let pb = NSPasteboard.general; guard let p = activeProvider else { return }; activeProvider = nil
+        guard let p = activeProvider else { return }; activeProvider = nil
         guard pb.changeCount == providerChangeCount else { return }
         let image = p.image, count = providerChangeCount
         if async {
-            Task.detached(priority: .utility) {
-                let png = ImageExport.data(image, format: .png)
-                await MainActor.run { guard let png, NSPasteboard.general.changeCount == count else { return }; NSPasteboard.general.clearContents(); NSPasteboard.general.setData(png, forType: .png) }
+            Task { [weak self] in
+                let png = await Task.detached(priority: .utility) { ImageExport.data(image, format: .png) }.value
+                guard let self, let png, pb.changeCount == count else { return }
+                pb.clearContents()
+                pb.setData(png, forType: .png)
             }
         } else if let png = ImageExport.data(image, format: .png) { pb.clearContents(); pb.setData(png, forType: .png) }
     }
-    func copyFile(_ url: URL) { activeProvider = nil; let pb = NSPasteboard.general; pb.clearContents(); pb.writeObjects([url as NSURL]) }
-    func copyText(_ s: String) { activeProvider = nil; let pb = NSPasteboard.general; pb.clearContents(); pb.setString(s, forType: .string) }
+    func copyFile(_ url: URL) { activeProvider = nil; pb.clearContents(); pb.writeObjects([url as NSURL]) }
+    func copyText(_ s: String) { activeProvider = nil; pb.clearContents(); pb.setString(s, forType: .string) }
     func image() -> CGImage? {
-        if activeProvider != nil, NSPasteboard.general.changeCount != providerChangeCount { activeProvider = nil }
-        if let urls = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+        if activeProvider != nil, pb.changeCount != providerChangeCount { activeProvider = nil }
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
            let u = urls.first, let img = ImageExport.load(u) { return img }
-        return NSImage(pasteboard: NSPasteboard.general)?.cg
+        return NSImage(pasteboard: pb)?.cg
     }
 }
 

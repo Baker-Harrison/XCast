@@ -17,25 +17,42 @@ enum PasteService {
 
     @discardableResult
     static func paste(_ image: NSImage, into app: NSRunningApplication?, context: ModuleContext) -> Bool {
-        copy(image); return activateAndPaste(into: app, context: context)
+        guard let target = prepare(app, context) else { return false }
+        copy(image)
+        schedulePaste(target, context: context)
+        return true
     }
 
     @discardableResult
     static func paste(_ text: String, into app: NSRunningApplication?, context: ModuleContext,
                       cursorOffsetFromEnd: Int? = nil, restoreClipboard: Bool = false) -> Bool {
+        guard let target = prepare(app, context) else { return false }
         let snapshot = restoreClipboard ? snapshotPasteboard() : nil
         copy(text, transient: restoreClipboard)
-        return activateAndPaste(into: app, context: context) {
-            if let offset = cursorOffsetFromEnd, offset > 0 { postKey(CGKeyCode(kVK_LeftArrow), flags: [], count: offset) }
-            if let snapshot { MainThread.after(0.4) { restorePasteboard(snapshot) } }
+        schedulePaste(target, context: context, offset: cursorOffsetFromEnd) {
+            if let snapshot { restorePasteboard(snapshot) }
         }
+        return true
     }
 
-    private static func activateAndPaste(into app: NSRunningApplication?, context: ModuleContext, afterPaste: (@MainActor () -> Void)? = nil) -> Bool {
-        guard context.ensure(.accessibility, for: "XCast") else { return false }
-        if let app, app != NSRunningApplication.current, !app.isActive { app.activate(options: []) }
-        MainThread.after(0.12) { postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand); afterPaste?() }
-        return true
+    private static func prepare(_ app: NSRunningApplication?, _ context: ModuleContext) -> NSRunningApplication? {
+        guard let app, !app.isTerminated, app != .current, context.ensure(.accessibility, for: "XCast"),
+              app.isActive || app.activate(options: []) else { return nil }
+        return app
+    }
+
+    private static func schedulePaste(_ target: NSRunningApplication, context: ModuleContext, offset: Int? = nil,
+                                      restore: (@MainActor () -> Void)? = nil) {
+        let change = NSPasteboard.general.changeCount
+        MainThread.after(0.12) {
+            guard NSPasteboard.general.changeCount == change else { return }
+            guard target.isActive, !target.isTerminated, context.isGranted(.accessibility) else { restore?(); return }
+            postKey(CGKeyCode(kVK_ANSI_V), flags: .maskCommand, target: target)
+            if let offset, offset > 0 { postKey(CGKeyCode(kVK_LeftArrow), flags: [], count: offset, target: target) }
+            if let restore {
+                MainThread.after(0.4) { if NSPasteboard.general.changeCount == change { restore() } }
+            }
+        }
     }
 
     private static func snapshotPasteboard() -> [[(NSPasteboard.PasteboardType, Data)]] {
@@ -51,12 +68,12 @@ enum PasteService {
         if !restored.isEmpty { pb.writeObjects(restored) }
     }
 
-    static func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags, count: Int = 1) {
+    static func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags, count: Int = 1, target: NSRunningApplication) {
         let source = CGEventSource(stateID: .combinedSessionState)
         for _ in 0..<count {
             for down in [true, false] {
                 let ev = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: down)
-                ev?.flags = flags; ev?.post(tap: .cghidEventTap)
+                ev?.flags = flags; ev?.postToPid(target.processIdentifier)
             }
         }
     }
@@ -67,6 +84,7 @@ final class SnippetExpander {
     private let snippets: SnippetStore
     private let context: ModuleContext
     private var monitor: Any?
+    private var typingApp: pid_t?
     private var buffer = KeywordBuffer(maxLength: 64)
     private var cancellables = Set<AnyCancellable>()
 
@@ -86,6 +104,8 @@ final class SnippetExpander {
     }
 
     private func handle(_ event: NSEvent) {
+        guard let target = NSWorkspace.shared.frontmostApplication else { buffer.reset(); return }
+        if target.processIdentifier != typingApp { buffer.reset(); typingApp = target.processIdentifier }
         let flags = event.modifierFlags.intersection([.command, .control, .option])
         if flags.contains(.command) || flags.contains(.control) { buffer.reset(); return }
         switch Int(event.keyCode) {
@@ -98,9 +118,10 @@ final class SnippetExpander {
               let snippet = snippets.snippet(forKeyword: keyword) else { return }
         let expanded = PlaceholderExpander.expand(snippet.text, context: PlaceholderContext(clipboard: NSPasteboard.general.string(forType: .string)))
         let ctx = context
-        MainThread.after(0.05) {
-            PasteService.postKey(CGKeyCode(kVK_Delete), flags: [], count: keyword.count)
-            PasteService.paste(expanded.text, into: nil, context: ctx, cursorOffsetFromEnd: expanded.cursorOffsetFromEnd, restoreClipboard: true)
+        MainThread.after(0.05) { [weak self] in
+            guard self?.monitor != nil, target.isActive, !target.isTerminated, ctx.isGranted(.accessibility) else { return }
+            PasteService.postKey(CGKeyCode(kVK_Delete), flags: [], count: keyword.count, target: target)
+            PasteService.paste(expanded.text, into: target, context: ctx, cursorOffsetFromEnd: expanded.cursorOffsetFromEnd, restoreClipboard: true)
         }
     }
 }

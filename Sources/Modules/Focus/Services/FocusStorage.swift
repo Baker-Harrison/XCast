@@ -1,6 +1,7 @@
 import Foundation
 import XCastCore
 
+@MainActor
 struct FocusStorage {
     static let sessionsFileName = "sessions.json"
     static let folderName = "Focus Timer"
@@ -8,9 +9,9 @@ struct FocusStorage {
     let files: JSONFileStore
     let blocker: WebsiteBlocker
 
-    init(supportDirectory: URL) {
+    init(supportDirectory: URL, blocker: WebsiteBlocker) {
         files = JSONFileStore(directory: supportDirectory.appendingPathComponent(Self.folderName, isDirectory: true))
-        blocker = WebsiteBlocker(directory: files.directory)
+        self.blocker = blocker
         try? FileManager.default.createDirectory(at: files.directory, withIntermediateDirectories: true)
         let legacy = supportDirectory.deletingLastPathComponent()
             .appendingPathComponent("Tomato2", isDirectory: true)

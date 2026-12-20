@@ -31,24 +31,32 @@ final class ScheduleAndFormatTests: XCTestCase {
         XCTAssertEqual(ClockFormat.menu(30, hideSeconds: true), "<1m")
     }
 
-    func testHostsFile() {
+    func testHostsFile() throws {
         XCTAssertEqual(HostsFile.normalize("HTTPS://Twitter.com/home"), "twitter.com")
         XCTAssertNil(HostsFile.normalize("localhost"))
         let original = "127.0.0.1 localhost\n"
-        let blocked = HostsFile.updated(original, sites: ["twitter.com"], enabled: true)
+        let blocked = try HostsFile.updated(original, sites: ["twitter.com"], enabled: true)
         XCTAssertTrue(blocked.contains("127.0.0.1 twitter.com"))
         XCTAssertTrue(blocked.contains("127.0.0.1 www.twitter.com"))
         XCTAssertTrue(blocked.contains("127.0.0.1 localhost"))
-        let cleared = HostsFile.updated(blocked, sites: ["twitter.com"], enabled: false)
+        let cleared = try HostsFile.updated(blocked, sites: ["twitter.com"], enabled: false)
         XCTAssertFalse(cleared.contains("XCAST-FOCUS"))
         XCTAssertTrue(cleared.contains("localhost"))
-        let twice = HostsFile.updated(blocked, sites: ["news.ycombinator.com"], enabled: true)
+        let twice = try HostsFile.updated(blocked, sites: ["news.ycombinator.com"], enabled: true)
         XCTAssertEqual(twice.components(separatedBy: HostsFile.begin).count, 2)
+    }
+
+    func testMalformedBlocksNeverDiscardUnrelatedLines() throws {
+        let block = "\(HostsFile.begin)\r\nx\r\n\(HostsFile.end)\r\n"
+        XCTAssertEqual(try HostsFile.strip("a\r\n" + block + block + "b"), "a\r\nb")
+        for text in [HostsFile.begin + "\nunrelated", HostsFile.end, HostsFile.begin + "\n" + block, HostsFile.legacyBegin + "\n" + HostsFile.end] {
+            XCTAssertThrowsError(try HostsFile.updated(text, sites: [], enabled: false))
+        }
     }
 
     func testStripsLegacyBlock() {
         let legacy = "127.0.0.1 localhost\n# TOMATO2-BEGIN\n127.0.0.1 x.com\n# TOMATO2-END\n"
-        XCTAssertEqual(HostsFile.strip(legacy), "127.0.0.1 localhost\n")
+        XCTAssertEqual(try HostsFile.strip(legacy), "127.0.0.1 localhost\n")
     }
 
     func testMonday() {

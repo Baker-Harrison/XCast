@@ -9,20 +9,50 @@ final class ClipboardScreen: LauncherScreen {
     let showsDetailPane = true
     var onUpdate: (() -> Void)?
     private let environment: AppEnvironment
+    private let index = ClipboardSearchIndex()
+    private var entries: [ClipboardSearchIndex.Match] = []
+    private var lastQuery: String?
+    private var revision = -1
+    private var task: Task<Void, Never>?
+    private(set) var isLoading = false
+
+    func didDisappear() {
+        task?.cancel()
+        task = nil
+        lastQuery = nil
+        entries = []
+        isLoading = false
+    }
+
     private static let relativeFormatter: RelativeDateTimeFormatter = { let f = RelativeDateTimeFormatter(); f.unitsStyle = .short; return f }()
 
     init(environment: AppEnvironment) { self.environment = environment }
 
     func sections(for query: String) -> [ResultSection] {
-        let entries = environment.clipboard.history.search(query)
+        let clipboard = environment.clipboard
+        if lastQuery != query || revision != clipboard.revision {
+            task?.cancel()
+            lastQuery = query
+            revision = clipboard.revision
+            entries = []
+            isLoading = true
+            task = Task { [weak self, index, history = clipboard.history] in
+                guard let result = try? await index.matches(in: history, query: query),
+                      !Task.isCancelled, let self else { return }
+                self.entries = result
+                self.isLoading = false
+                self.onUpdate?()
+            }
+        }
+        if isLoading { return [] }
         if entries.isEmpty {
             let msg = environment.settings.clipboardHistoryEnabled ? (query.isEmpty ? "Copy something to get started" : "No matching entries") : "Clipboard history is turned off in Settings"
             return [ResultSection(id: "empty", title: nil, items: [ResultItem(id: "clipboard-empty", title: msg, icon: .symbol("doc.on.clipboard", .gray), actions: [])])]
         }
         let now = Date()
         return [
-            ResultSection(id: "pinned", title: "Pinned", items: entries.filter(\.isPinned).map { item($0, now: now) }),
-            ResultSection(id: "recent", title: query.isEmpty ? "Recent" : "Results", items: entries.filter { !$0.isPinned }.map { item($0, now: now) })
+            ResultSection(id: "pinned", title: "Pinned", items: entries.filter(\.entry.isPinned).map { item($0, now: now) }),
+            ResultSection(id: "recent", title: query.isEmpty ? "Recent" : "Results", items: entries.filter { !$0.entry.isPinned }.map { item($0, now: now) })
         ]
     }
 
@@ -40,7 +70,8 @@ final class ClipboardScreen: LauncherScreen {
         return out
     }
 
-    private func item(_ entry: ClipboardEntry, now: Date) -> ResultItem {
+    private func item(_ match: ClipboardSearchIndex.Match, now: Date) -> ResultItem {
+        let entry = match.entry
         let ago = Self.relativeFormatter.localizedString(for: entry.date, relativeTo: now)
         let baseMeta = (entry.sourceApp.map { [("Application", $0)] } ?? []) + [("Copied", ago)]
         if entry.isImage {
@@ -50,14 +81,14 @@ final class ClipboardScreen: LauncherScreen {
                 ItemAction("Copy to Clipboard", symbol: "doc.on.doc") { if let img = cb.image(for: entry) { $0.copy(img) } },
                 CommonActions.revealInFinder(p)
             ] } ?? []
-            return ResultItem(id: "clip:\(entry.id)", title: entry.title, icon: path.map { .preview($0) } ?? .symbol("photo", .purple), accessory: ago,
+            return ResultItem(id: "clip:\(entry.id)", title: match.title, icon: path.map { .preview($0) } ?? .symbol("photo", .purple), accessory: ago,
                               detail: ItemDetail(text: entry.text, metadata: baseMeta, previewPath: path), actions: imgActions + manageActions(entry))
         }
-        let url = URLDetector.url(from: entry.text)
-        let meta = baseMeta + [("Characters", "\(entry.text.count)"), ("Lines", "\(max(1, entry.lineCount))")]
+        let url = match.url
+        let meta = baseMeta + [("Characters", "\(match.characters)"), ("Lines", "\(max(1, match.lines))")]
         var actions = [CommonActions.paste(entry.text), ItemAction("Copy to Clipboard", symbol: "doc.on.doc") { $0.copy(entry.text) }]
         if let url { actions.append(CommonActions.open(url, title: "Open in Browser")) }
-        return ResultItem(id: "clip:\(entry.id)", title: entry.title,
+        return ResultItem(id: "clip:\(entry.id)", title: match.title,
                           icon: entry.isPinned ? .symbol("pin.fill", .orange) : (url != nil ? .symbol("link", .blue) : .symbol("text.alignleft", .orange)),
                           accessory: ago, detail: ItemDetail(text: entry.text, metadata: meta), actions: actions + manageActions(entry, includeClear: true))
     }

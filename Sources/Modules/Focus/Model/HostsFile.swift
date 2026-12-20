@@ -25,36 +25,38 @@ enum HostsFile {
         return alt == host ? [host] : [host, alt]
     }
 
-    static func strip(_ text: String) -> String {
-        var text = text
-        for (open, close) in [(begin, end), (legacyBegin, legacyEnd)] {
-            while let a = text.range(of: open) {
-                guard let b = text.range(of: close, range: a.upperBound..<text.endIndex) else {
-                    text = String(text[..<a.lowerBound])
-                    break
-                }
-                var cut = b.upperBound
-                if cut < text.endIndex, text[cut] == "\n" { cut = text.index(after: cut) }
-                text.removeSubrange(a.lowerBound..<cut)
+    enum UpdateError: Error { case malformedBlock }
+
+    static func strip(_ text: String) throws -> String {
+        var result = "", expected: String?
+        var remaining = text[...]
+        while !remaining.isEmpty {
+            let boundary = remaining.firstIndex(where: \.isNewline).map { remaining.index(after: $0) } ?? remaining.endIndex
+            let line = remaining[..<boundary]
+            remaining = remaining[boundary...]
+            let marker = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch marker {
+            case begin, legacyBegin:
+                guard expected == nil else { throw UpdateError.malformedBlock }
+                expected = marker == begin ? end : legacyEnd
+            case end, legacyEnd:
+                guard expected == marker else { throw UpdateError.malformedBlock }
+                expected = nil
+            default:
+                if expected == nil { result += line }
             }
         }
-        return text
+        guard expected == nil else { throw UpdateError.malformedBlock }
+        return result
     }
 
-    static func updated(_ original: String, sites: [String], enabled: Bool) -> String {
-        var text = strip(original)
+    static func updated(_ original: String, sites: [String], enabled: Bool) throws -> String {
+        var text = try strip(original)
         var seen = Set<String>()
         let unique = sites.compactMap(normalize).flatMap(names).filter { seen.insert($0).inserted }
-        guard enabled, !unique.isEmpty else {
-            if text.hasSuffix("\n\n") { text.removeLast() }
-            return text
-        }
-        if !text.hasSuffix("\n") { text.append("\n") }
+        guard enabled, !unique.isEmpty else { return text }
+        if !text.isEmpty, text.last?.isNewline != true { text.append("\n") }
         let entries = unique.map { "127.0.0.1 \($0)\n::1 \($0)\n" }.joined()
-        return text + "\n\(begin)\n# Added by XCast Focus Timer for the current focus session.\n\(entries)\(end)\n"
-    }
-
-    static func markerIsPresent() -> Bool {
-        (try? String(contentsOfFile: "/etc/hosts", encoding: .utf8))?.contains(begin) == true
+        return text + "\(begin)\n# Added by XCast Focus Timer for the current focus session.\n\(entries)\(end)\n"
     }
 }

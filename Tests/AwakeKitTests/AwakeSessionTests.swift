@@ -7,6 +7,18 @@ import XCastKit
 struct AwakeSessionTests {
     let fake = FakeAwakeSystem()
 
+    @Test func retryRestoresSleepAfterDenial() {
+        let awake = fake.module()
+        fake.closedDisplayDisabled = true
+        fake.closedDisplayChangeSucceeds = false
+        awake.sessions.recoverClosedDisplayIfNeeded()
+        #expect(awake.sessions.restoreFailed)
+        fake.closedDisplayChangeSucceeds = true
+        awake.sessions.recoverClosedDisplayIfNeeded()
+        #expect(!awake.sessions.restoreFailed)
+        #expect(!fake.closedDisplayDisabled)
+    }
+
     @Test func startingHoldsTheSystemAndDisplayAwake() {
         let awake = fake.module()
         awake.sessions.start(.indefinite)

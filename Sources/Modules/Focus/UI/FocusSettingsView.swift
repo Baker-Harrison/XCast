@@ -61,7 +61,7 @@ private struct BlockingTab: View {
             Section {
                 Toggle("Block websites and apps during focus sessions", isOn: $model.blockingEnabled)
                 Text("Blocked sites are added to /etc/hosts while a focus session runs (requires admin password) and removed when it ends.").font(.caption).foregroundStyle(.secondary)
-                if let problem = model.blockingProblem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout) }
+                if let problem = model.blockingProblem { Button("Retry") { model.refreshBlocking() }; Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout) }
             }
             Section("Websites") {
                 if model.blockedSites.isEmpty { Text("No websites yet.").foregroundStyle(.secondary) }

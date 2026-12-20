@@ -51,17 +51,19 @@ final class UsageRecorder {
         self.settings = settings; self.files = files; self.previousApp = previousApp
         frecency = files.load(FrecencyStore.self, from: "frecency.json") ?? FrecencyStore()
         history = files.load(UsageHistory.self, from: "usage.json") ?? UsageHistory()
+        if history.expireQueries(now: Date()) { files.saveInBackground(history, to: "usage.json") }
     }
 
     var isPersonalized: Bool { settings.personalizedRankingEnabled }
     func currentContext() -> UsageContext { UsageContext(frontApp: previousApp()?.bundleIdentifier) }
-    func score(for id: String) -> Double { frecency.score(for: id) }
-    func clearLearnedData() { history.clear(); files.saveInBackground(history, to: "usage.json") }
+    func score(for id: String) -> Double { isPersonalized ? frecency.score(for: id) : 0 }
+    func clearLearnedData() { frecency = FrecencyStore(); files.saveInBackground(frecency, to: "frecency.json"); history.clear(); files.saveInBackground(history, to: "usage.json") }
 
     func record(_ id: String, query: String) {
-        frecency.record(id); files.saveInBackground(frecency, to: "frecency.json")
         guard isPersonalized else { return }
-        history.record(id, query: query, context: currentContext()); files.saveInBackground(history, to: "usage.json")
+        frecency.record(id); files.saveInBackground(frecency, to: "frecency.json")
+        let omitQuery = id == "open-url" || id.hasPrefix("quicklink-direct:") || id.hasPrefix("fallback:")
+        history.record(id, query: omitQuery ? "" : query, context: currentContext()); files.saveInBackground(history, to: "usage.json")
     }
 
     func remove(_ id: String) {

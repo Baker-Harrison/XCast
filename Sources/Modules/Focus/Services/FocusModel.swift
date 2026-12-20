@@ -92,7 +92,9 @@ final class FocusModel: ObservableObject {
         guard active else { return }
         goalSave?.cancel(); if settingsStore.value.goal != goal { settingsStore.value.goal = goal }
         storage?.saveSessions(sessions); saveRunning(); active = false; updateTimer(); blockingProblem = nil
-        if HostsFile.markerIsPresent() { storage?.blocker.apply(sites: blockedSites, enabled: false) }
+        storage?.blocker.apply(sites: [], enabled: false) { [weak self] _, error in
+            self?.blockingProblem = error
+        }
     }
 
     func start(_ activity: Activity, minutes: Int? = nil) {
@@ -231,12 +233,11 @@ final class FocusModel: ObservableObject {
 
     private func chime(for activity: Activity) { if self.playSound { NSSound(named: activity.isBreak ? "Glass" : "Ping")?.play() } }
 
-    private func refreshBlocking() {
-        guard active else { return }
-        let should = blockingEnabled && phase == .tomato
+    func refreshBlocking() {
+        let should = active && blockingEnabled && phase == .tomato
         storage?.blocker.apply(sites: blockedSites, enabled: should) { [weak self] ok, msg in
-            guard let self, self.active else { return }
-            self.blockingProblem = (should && !ok) ? (msg ?? "Website blocking didn't start.") : nil
+            guard let self else { return }
+            self.blockingProblem = !ok ? (msg ?? "Website blocking didn't start.") : nil
         }
     }
 

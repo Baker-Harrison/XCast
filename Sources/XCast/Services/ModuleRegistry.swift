@@ -17,6 +17,7 @@ final class ModuleRegistry: ObservableObject {
     let modules: [XCastModule]
     @Published private(set) var enabledIDs: Set<String>
     private let context: ModuleContext
+    private var startupGeneration = 0
     private var started = Set<String>()
     private var commandCache: [(id: String, name: String, items: [ResultItem])]?
 
@@ -59,7 +60,13 @@ final class ModuleRegistry: ObservableObject {
     func startEnabled(staggered: Bool = false) {
         let pending = modules.filter { enabledIDs.contains($0.id) && !started.contains($0.id) }
         if !staggered { pending.forEach(startIfNeeded); return }
-        for m in pending { MainThread.next { [weak self] in self?.startIfNeeded(m) } }
+        let generation = startupGeneration
+        for m in pending {
+            MainThread.next { [weak self] in
+                guard let self, generation == startupGeneration else { return }
+                startIfNeeded(m)
+            }
+        }
     }
 
     private func startIfNeeded(_ module: XCastModule) {
@@ -68,7 +75,11 @@ final class ModuleRegistry: ObservableObject {
     }
 
     func releaseMemory() { modules.forEach { $0.releaseMemory() } }
-    func stopAll() { monitorInspector.close(); modules.filter { started.contains($0.id) }.forEach { $0.stop() }; started.removeAll() }
+    func finishBlockingChanges() async -> String? {
+        await modules.compactMap { $0 as? FocusModule }.first?.finishBlockingChanges()
+    }
+
+    func stopAll() { startupGeneration += 1; monitorInspector.close(); modules.filter { started.contains($0.id) }.forEach { $0.stop() }; started.removeAll() }
 
     func missingRequiredPermissions() -> [Permission] {
         var needed: [Permission] = [.accessibility]

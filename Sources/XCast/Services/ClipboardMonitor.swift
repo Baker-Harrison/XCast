@@ -28,8 +28,8 @@ struct ClipboardImageStore: Sendable {
         return StoredClipboardImage(fileName: fileName, summary: "Image \(rep.pixelsWide)×\(rep.pixelsHigh)")
     }
 
-    func prune(keeping referenced: Set<String>) {
-        let cutoff = Date().addingTimeInterval(-Self.pruneGracePeriod)
+    func prune(keeping referenced: Set<String>, grace: TimeInterval = Self.pruneGracePeriod) {
+        let cutoff = Date().addingTimeInterval(-grace)
         for name in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [] where !referenced.contains(name) {
             if let modified = (try? url(for: name).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, modified < cutoff {
                 try? FileManager.default.removeItem(at: url(for: name))
@@ -50,16 +50,36 @@ final class ClipboardMonitor: ObservableObject {
         "com.agilebits.onepassword", "com.typeit4me.clipping", "Pasteboard generator type"
     ]
     private var timer: Timer?
-    private var lastChangeCount = NSPasteboard.general.changeCount
+    private var activation: AnyCancellable?
+    private var previousSource: String?
+    private let imageQueue = DispatchQueue(label: "xcast.clipboard.images", qos: .utility)
+    private var pendingImages = 0
+    private var imageWaiters: [CheckedContinuation<Void, Never>] = []
+    private var generation = 0
+    private(set) var revision = 0
+    private let pasteboard: NSPasteboard
+    private var lastChangeCount: Int
+    private let sourceApp: () -> String?
+    private var sweepAtStart = false
     private var cancellables = Set<AnyCancellable>()
     private var pollingCancellable: AnyCancellable?
 
-    init(settings: AppSettings, files: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory)) {
+    init(settings: AppSettings, files: JSONFileStore = JSONFileStore(directory: JSONFileStore.applicationSupportDirectory),
+         pasteboard: NSPasteboard = .general,
+         sourceApp: @escaping () -> String? = { NSWorkspace.shared.frontmostApplication?.localizedName }) {
+        self.pasteboard = pasteboard
+        self.sourceApp = sourceApp
+        lastChangeCount = pasteboard.changeCount
         self.settings = settings; self.files = files
         imageStore = ClipboardImageStore(directory: files.url(for: "clipboard-images"))
-        var loaded = files.load(ClipboardHistory.self, from: Self.fileName) ?? ClipboardHistory()
+        let saved = files.load(ClipboardHistory.self, from: Self.fileName)
+        sweepAtStart = saved != nil
+        var loaded = saved ?? ClipboardHistory()
         loaded.limit = max(10, settings.clipboardHistoryLimit)
         history = loaded
+        settings.$clipboardCapturesImages.dropFirst().sink { [weak self] enabled in
+            if !enabled { self?.generation += 1 }
+        }.store(in: &cancellables)
         settings.$clipboardHistoryLimit.dropFirst().sink { [weak self] limit in
             self?.history.limit = max(10, limit); self?.save()
         }.store(in: &cancellables)
@@ -67,49 +87,92 @@ final class ClipboardMonitor: ObservableObject {
 
     func start() {
         guard pollingCancellable == nil else { return }
+        if sweepAtStart { pruneImages() }
+        activation = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .sink { [weak self] notification in
+                guard let self else { return }
+                let next = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.localizedName
+                sourceChanged(to: next)
+            }
         pollingCancellable = settings.$clipboardHistoryEnabled.removeDuplicates().sink { [weak self] in self?.setPolling($0) }
     }
 
-    func stop() { pollingCancellable?.cancel(); pollingCancellable = nil; timer?.invalidate(); timer = nil }
+    func stop() { activation = nil; generation += 1; pollingCancellable?.cancel(); pollingCancellable = nil; timer?.invalidate(); timer = nil }
 
     private func setPolling(_ enabled: Bool) {
+        generation += 1
         if enabled {
-            lastChangeCount = NSPasteboard.general.changeCount
+            previousSource = sourceApp()
+            lastChangeCount = pasteboard.changeCount
             if timer == nil { timer = MainThread.repeating(every: 1.5, tolerance: 0.75) { [weak self] in self?.poll() } }
         } else { timer?.invalidate(); timer = nil }
     }
 
+    func sourceChanged(to next: String?) {
+        let ignored = ClipboardIgnoreList(parsing: settings.clipboardIgnoredApps)
+        if ignored.ignores(appNamed: previousSource) || ignored.ignores(appNamed: next) {
+            lastChangeCount = pasteboard.changeCount
+        }
+        previousSource = next
+    }
+
     func poll() {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         guard pb.changeCount != lastChangeCount else { return }
         lastChangeCount = pb.changeCount
         guard settings.clipboardHistoryEnabled, !(pb.types?.map(\.rawValue) ?? []).contains(where: { Self.ignoredTypes.contains($0) }) else { return }
-        let source = NSWorkspace.shared.frontmostApplication?.localizedName
-        if ClipboardIgnoreList(parsing: settings.clipboardIgnoredApps).ignores(appNamed: source) { return }
+        let source = sourceApp()
+        let ignored = ClipboardIgnoreList(parsing: settings.clipboardIgnoredApps)
+        guard !ignored.ignores(appNamed: previousSource), !ignored.ignores(appNamed: source),
+              settings.clipboardIgnoredApps.isEmpty || source != nil else { return }
         if let text = pb.string(forType: .string) {
             if history.add(text, sourceApp: source) { save() }
         } else if settings.clipboardCapturesImages, let data = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
-            let images = imageStore
-            Task.detached(priority: .utility) { [weak self] in
-                guard let stored = images.store(imageData: data) else { return }
-                await self?.record(stored, source: source)
+            let images = imageStore, token = generation
+            pendingImages += 1
+            imageQueue.async { [weak self] in
+                let stored = images.store(imageData: data)
+                Task { @MainActor [weak self] in self?.record(stored, source: source, token: token) }
             }
         }
     }
 
-    private func record(_ image: StoredClipboardImage, source: String?) {
-        history.addImage(fileName: image.fileName, summary: image.summary, sourceApp: source); save()
+    private func record(_ image: StoredClipboardImage?, source: String?, token: Int) {
+        pendingImages -= 1
+        defer {
+            if pendingImages == 0 {
+                imageWaiters.forEach { $0.resume() }
+                imageWaiters.removeAll()
+            }
+        }
+        guard let image, generation == token, settings.clipboardCapturesImages, settings.clipboardHistoryEnabled else {
+            pruneImages()
+            return
+        }
+        history.addImage(fileName: image.fileName, summary: image.summary, sourceApp: source)
+        save()
     }
 
     func image(for entry: ClipboardEntry) -> NSImage? { entry.imageFileName.flatMap { imageStore.image(named: $0) } }
     func imageURL(for entry: ClipboardEntry) -> URL? { entry.imageFileName.map { imageStore.url(for: $0) } }
     func remove(_ id: UUID) { history.remove(id: id); save() }
     func togglePin(_ id: UUID) { history.togglePin(id: id); save() }
-    func clear() { history.clear(keepPinned: true); save() }
+    func clear() { generation += 1; lastChangeCount = pasteboard.changeCount; history.clear(keepPinned: true); save() }
 
     private func save() {
         files.saveInBackground(history, to: Self.fileName)
+        revision += 1
+        pruneImages()
+    }
+
+    func finishImageWork() async {
+        if pendingImages > 0 { await withCheckedContinuation { imageWaiters.append($0) } }
+        await withCheckedContinuation { continuation in imageQueue.async { continuation.resume() } }
+    }
+
+    private func pruneImages() {
+        guard pendingImages == 0 else { return }
         let referenced = history.referencedImageFiles, images = imageStore
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) { images.prune(keeping: referenced) }
+        imageQueue.async { images.prune(keeping: referenced, grace: 0) }
     }
 }

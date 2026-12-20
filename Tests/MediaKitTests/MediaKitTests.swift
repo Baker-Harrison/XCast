@@ -194,6 +194,19 @@ private final class FakeSpotifyBridge: SpotifyBridging, Sendable {
         #expect(context.detachedHost?.menuBarStatuses["media"] == nil)
     }
 
+    @Test func stoppingPreventsPendingPlaybackFromRestoringTheMenu() async {
+        let context = ModuleContext.sandboxed("media-stop")
+        let bridge = FakeSpotifyBridge(snapshot: sampleSnapshot())
+        let module = MediaModule(context: context, bridge: bridge)
+        module.start()
+        await module.controller.refresh()
+        module.controller.nextTrack()
+        module.stop()
+        await Task.yield()
+        #expect(module.controller.snapshot == nil)
+        #expect(context.detachedHost?.menuBarStatuses["media"] == nil)
+    }
+
     @Test func muteToggleRestoresPreviousVolume() async {
         let context = ModuleContext.sandboxed("media-mute")
         let bridge = FakeSpotifyBridge(snapshot: sampleSnapshot())

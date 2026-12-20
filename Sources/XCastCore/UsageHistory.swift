@@ -20,7 +20,17 @@ public struct UsageHistory: Codable, Equatable, Sendable {
     public mutating func record(_ id: String, query: String, context: UsageContext) {
         events.append(Event(id: id, date: context.now, query: Self.normalized(query), frontApp: context.frontApp, previousID: events.last?.id))
         if events.count > Self.maxEvents { events.removeFirst(events.count - Self.maxEvents) }
-        for i in events.indices where context.now.timeIntervalSince(events[i].date) > Self.queryRetention { events[i].query = "" }
+        expireQueries(now: context.now)
+    }
+
+    @discardableResult
+    public mutating func expireQueries(now: Date) -> Bool {
+        var changed = false
+        for i in events.indices where !events[i].query.isEmpty && now.timeIntervalSince(events[i].date) > Self.queryRetention {
+            events[i].query = ""
+            changed = true
+        }
+        return changed
     }
 
     public func rankingSignals(query: String, context: UsageContext) -> (boosts: [String: Double], learned: [String: Double]) {

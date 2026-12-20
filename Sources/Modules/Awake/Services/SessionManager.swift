@@ -19,7 +19,11 @@ final class SessionManager: ObservableObject {
     var isHoldingAwake: Bool { !assertions.isEmpty }
     var heldAssertionCount: Int { assertions.count }
     func startDefault() { start(settings.value.defaultSessionKind) }
-    func recoverClosedDisplayIfNeeded() { if system.isClosedDisplaySleepDisabled() { _ = system.setClosedDisplaySleepDisabled(false) } }
+    @Published private(set) var restoreFailed = false
+    func recoverClosedDisplayIfNeeded() {
+        restoreFailed = system.isClosedDisplaySleepDisabled() && !system.setClosedDisplaySleepDisabled(false)
+        if restoreFailed { host.showHUD("Sleep is still disabled. Retry in Keep Awake.", symbol: "exclamationmark.triangle") }
+    }
     private func recordStats(for ended: Session) { settings.update { $0.stats.record(elapsed: now().timeIntervalSince(ended.started)) } }
     private func syncHardwareAndTimer() { applyAssertions(); reconcileClosedDisplay(); rescheduleTimer() }
     private func applyAssertions() { assertions = session.map { system.holdAwake("XCast Keep Awake: \($0.kind.title)", !$0.options.allowDisplaySleep) } ?? [] }
@@ -48,7 +52,12 @@ final class SessionManager: ObservableObject {
 
     private func reconcileClosedDisplay() {
         let wanted = session?.options.preventClosedDisplaySleep ?? false
-        if wanted != system.isClosedDisplaySleepDisabled(), !system.setClosedDisplaySleepDisabled(wanted), wanted { session?.options.preventClosedDisplaySleep = false }
+        guard wanted else { recoverClosedDisplayIfNeeded(); return }
+        restoreFailed = false
+        if !system.isClosedDisplaySleepDisabled(), !system.setClosedDisplaySleepDisabled(true) {
+            session?.options.preventClosedDisplaySleep = false
+            host.showHUD("Could not prevent closed-display sleep", symbol: "exclamationmark.triangle")
+        }
     }
 
     func rescheduleTimer() {

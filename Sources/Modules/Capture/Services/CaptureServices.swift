@@ -5,7 +5,7 @@ import XCastKit
 
 @MainActor
 final class CaptureServices {
-    let context: ModuleContext, settings: SettingsStore<CaptureSettings>, history: History, hotkeys: HotkeyManager, clipboard = CaptureClipboard()
+    let context: ModuleContext, settings: SettingsStore<CaptureSettings>, history: History, hotkeys: HotkeyManager, clipboard: CaptureClipboard
     lazy var sound = CaptureSound { [weak self] in self?.config.playSounds ?? true }
     lazy var desktopIcons = DesktopIcons(services: self)
     lazy var screenCapture = ScreenCapture(services: self)
@@ -21,6 +21,7 @@ final class CaptureServices {
 
     init(context: ModuleContext, historyDirectory: URL? = nil) {
         self.context = context
+        clipboard = CaptureClipboard(isolated: !context.preferences.isStandard)
         let settings = SettingsStore(key: CaptureSettings.storeKey, defaults: CaptureSettings(), preferences: context.preferences, migrations: CaptureSettings.migrations)
         self.settings = settings
         let dir = historyDirectory ?? ProcessInfo.processInfo.environment["XCAST_CAPTURE_HISTORY_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? context.supportDirectory(named: "Capture/History")
@@ -31,7 +32,14 @@ final class CaptureServices {
     func showHUD(_ message: String, symbol: String = "checkmark.circle.fill") { context.host.showHUD(message, symbol: symbol) }
     func openSettings() { context.host.openSettings("capture") }
     func performFromLauncher(_ action: HotkeyAction) { afterLauncher { [weak self] in self?.perform(action) } }
-    func afterLauncher(_ work: @escaping @MainActor () -> Void) { Task { try? await Task.sleep(for: .milliseconds(250)); work() } }
+    private var launchGeneration = 0
+    func afterLauncher(_ work: @escaping @MainActor () -> Void) {
+        let token = launchGeneration
+        MainThread.after(0.25) { [weak self] in
+            guard self?.launchGeneration == token else { return }
+            work()
+        }
+    }
 
     func perform(_ action: HotkeyAction) {
         switch action {
@@ -93,8 +101,15 @@ final class CaptureServices {
         let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".gif")
         try await GIFMaker.convert(video: videoURL, to: out, fps: config.clampedGifFPS, maxWidth: config.clampedGifMaxWidth, range: range)
         let scale = min(1, CGFloat(config.clampedGifMaxWidth) / max(1, size.width))
-        let item = history.add(movie: out, kind: .gif, size: CGSize(width: size.width * scale, height: size.height * scale))
-        if save { exportCopy(of: item) }; return history.item(id: item.id) ?? item
+        let item = try history.add(movie: out, kind: .gif, size: CGSize(width: size.width * scale, height: size.height * scale))
+        return try finishExport(item, save: save)
+    }
+
+    func finishExport(_ item: CaptureItem, save: Bool) throws -> CaptureItem {
+        if save, exportCopy(of: item) == nil {
+            throw CaptureError.failed("Saved in Captures, but the export failed. Choose another folder and try again.")
+        }
+        return history.item(id: item.id) ?? item
     }
 
     func runCountdown(seconds: Int, on screen: NSScreen? = NSScreen.underCursor) async -> Bool {
@@ -117,6 +132,7 @@ final class CaptureServices {
     }
 
     func stopAll() {
+        launchGeneration += 1
         recordingFlow.onStateChange = nil; recordingFlow.cancel(); activeScrolling?.cancel(); activeSelection?.finish(nil)
         allInOne.close(); quickAccess.closeAll(); pins.closeAll(); annotator.closeAll(); videoEditor.closeAll()
         if desktopIcons.hidden { desktopIcons.show() }; clipboard.resolvePromises(); history.flushWrites()

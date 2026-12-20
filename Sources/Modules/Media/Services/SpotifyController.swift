@@ -27,6 +27,7 @@ public final class SpotifyController: ObservableObject {
     private var liveDisplayCount = 0
     private var savedVolumeBeforeMute: Int?
     private var isStarted = false
+    private var generation = 0
     private var refreshTask: Task<Void, Never>?
     private var volumeTask: Task<Void, Never>?
     private var pendingVolume: Int?
@@ -64,6 +65,9 @@ public final class SpotifyController: ObservableObject {
     public func stop() {
         guard isStarted else { return }
         isStarted = false
+        generation += 1
+        snapshot = nil
+        artwork.load(nil)
         refreshTask?.cancel(); refreshTask = nil
         volumeTask?.cancel(); volumeTask = nil
         liveTimer?.invalidate(); liveTimer = nil
@@ -90,7 +94,12 @@ public final class SpotifyController: ObservableObject {
         }
     }
 
-    public func refresh() async { apply(await bridge.fetchSnapshot()) }
+    public func refresh() async {
+        let token = generation
+        let next = await bridge.fetchSnapshot()
+        guard token == generation, !Task.isCancelled else { return }
+        apply(next)
+    }
 
     public func playPause() {
         if var current = snapshot {
@@ -170,9 +179,12 @@ public final class SpotifyController: ObservableObject {
 
     private func performAndRefresh(delayMs: Int, _ action: @escaping @Sendable (SpotifyBridging) async -> Void) {
         let bridge = self.bridge
+        let token = generation
         Task { [weak self] in
+            guard self?.generation == token else { return }
             await action(bridge)
             try? await Task.sleep(for: .milliseconds(delayMs))
+            guard self?.generation == token else { return }
             await self?.refresh()
         }
     }

@@ -13,7 +13,9 @@ final class PDFLibraryMenu: NSObject, NSMenuDelegate {
             menu.addItem(makeItem("Show Recent PDFs…", action: #selector(showRecents)))
             return
         }
-        let snapshot = module.store.snapshot()
+        let snapshot = module.store.searchSnapshot { [weak self, weak menu] in
+            if let menu { self?.menuNeedsUpdate(menu) }
+        }
         if !snapshot.studySets.isEmpty {
             menu.addItem(Self.header("Study Sets"))
             snapshot.studySets.forEach { menu.addItem(makeItem($0.name, action: #selector(openPaths(_:)), object: $0.paths)) }

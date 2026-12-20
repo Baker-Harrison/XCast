@@ -40,7 +40,7 @@ struct SwitcherModuleTests {
 
     @Test func settingsChangesAreIgnoredBeforeTheCoreStarts() {
         let log = KeyLog()
-        let keys = SystemSwitcherKeys { log.changes.append(($0, $1)) }
+        let keys = SystemSwitcherKeys(isEnabled: { _ in true }) { log.changes.append(($0, $1)) }
         let switcher = SwitcherModule(context: .sandboxed("switcher-apply"), systemKeys: keys)
         var new = SwitcherSettings()
         new.shortcuts = [commandTab()]
@@ -50,13 +50,21 @@ struct SwitcherModuleTests {
 
     @Test func commandTabTakesOverTheSystemSwitcherAndGivesItBack() {
         let log = KeyLog()
-        let keys = SystemSwitcherKeys { log.changes.append(($0, $1)) }
+        let keys = SystemSwitcherKeys(isEnabled: { _ in true }) { log.changes.append(($0, $1)) }
         keys.update(for: [commandTab()])
         #expect(keys.disabled == [.commandTab, .commandShiftTab])
         #expect(log.changes.allSatisfy { !$0.1 })
         keys.restoreAll()
         #expect(keys.disabled.isEmpty)
         #expect(log.changes.suffix(2).allSatisfy { $0.1 })
+    }
+
+    @Test func preservesPreviouslyDisabledKeys() {
+        let log = KeyLog()
+        let keys = SystemSwitcherKeys(isEnabled: { _ in false }) { log.changes.append(($0, $1)) }
+        keys.update(for: [commandTab()])
+        keys.restoreAll()
+        #expect(log.changes.isEmpty)
     }
 
     @Test func settingsPersistThroughTheSharedStore() {

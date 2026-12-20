@@ -45,6 +45,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     func previousApp() -> NSRunningApplication? { launcher.previousApp ?? NSWorkspace.shared.frontmostApplication }
     func setMenuBarStatus(_ status: MenuBarStatus?, for moduleID: String) { menuBar.set(status, for: moduleID) }
     func isMenuBarStatusVisible(_ moduleID: String) -> Bool { menuBar.visibleStatusID == moduleID }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        environment.modules.stopAll()
+        environment.clipboard.stop()
+        Task {
+            await environment.clipboard.finishImageWork()
+            if let message = await environment.modules.finishBlockingChanges() {
+                let alert = NSAlert()
+                alert.messageText = message
+                alert.addButton(withTitle: "Return to XCast")
+                alert.addButton(withTitle: "Quit Anyway")
+                if alert.runModal() == .alertFirstButtonReturn {
+                    environment.clipboard.start()
+                    environment.modules.startEnabled()
+                    sender.reply(toApplicationShouldTerminate: false)
+                    return
+                }
+            }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) { environment.modules.stopAll(); environment.files.flushPendingWrites() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { launcher.show(); return true }
 
@@ -71,7 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     }
 
     func refreshLauncherSearch() {
-        guard let launcher, launcher.isVisible, launcher.viewModel.isAtRoot, !launcher.viewModel.query.isEmpty else { return }
+        guard let launcher, launcher.isVisible else { return }
+        let model = launcher.viewModel
+        guard model.isAtRoot ? !model.query.isEmpty : model.currentScreen is ModuleListScreen else { return }
         launcher.viewModel.reload(resetSelection: false)
     }
 

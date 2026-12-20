@@ -56,29 +56,30 @@ public final class SwitcherModule: XCastModule {
             .store(in: &cancellables)
         wakeObserver = MainThread.observe(NSWorkspace.didWakeNotification, in: NSWorkspace.shared.notificationCenter) { [weak self] in
             guard let self, self.coreStarted else { return }
-            self.taps.start()
+            self.checkKeyboard()
         }
-        if context.isGranted(.accessibility) {
-            startCore()
-        } else {
-            watchdog = MainThread.repeating(every: 3, tolerance: 1) { [weak self] in
-                guard let self, self.context.isGranted(.accessibility) else { return }
-                self.startCore()
-            }
-        }
+        checkKeyboard()
+        watchdog = MainThread.repeating(every: 3, tolerance: 1) { [weak self] in self?.checkKeyboard() }
     }
 
-    private func startCore() {
-        guard !coreStarted else { return }
-        coreStarted = true
-        watchdog?.invalidate()
-        watchdog = nil
-        windows.start()
-        if !taps.start() {
-            NSLog("XCast Window Switcher: could not create the keyboard event tap; check Accessibility permission.")
+    private func checkKeyboard() {
+        guard context.isGranted(.accessibility) else {
+            systemKeys.restoreAll()
+            if coreStarted { stopCore() }
+            return
+        }
+        if coreStarted && taps.keyboardReady { return }
+        guard taps.start() else {
+            systemKeys.restoreAll()
+            taps.stop()
+            return
+        }
+        if !coreStarted {
+            coreStarted = true
+            windows.start()
+            windows.thumbnails.setBackgroundCapture(prefs.value.captureInBackground)
         }
         systemKeys.update(for: prefs.value.shortcuts)
-        windows.thumbnails.setBackgroundCapture(prefs.value.captureInBackground)
     }
 
     public func stop() {
@@ -88,16 +89,18 @@ public final class SwitcherModule: XCastModule {
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         wakeObserver = nil
         cancellables.removeAll()
-        if coreStarted {
-            switcherStorage?.cancel()
-            taps.stop()
-            systemKeys.restoreAll()
-            windows.thumbnails.setBackgroundCapture(false)
-            livePreview.stop()
-            windows.stop()
-            coreStarted = false
-        }
+        if coreStarted { stopCore() }
         status = nil
+    }
+
+    private func stopCore() {
+        switcherStorage?.cancel()
+        taps.stop()
+        systemKeys.restoreAll()
+        windows.thumbnails.setBackgroundCapture(false)
+        livePreview.stop()
+        windows.stop()
+        coreStarted = false
     }
 
     public func releaseMemory() {
@@ -112,7 +115,7 @@ public final class SwitcherModule: XCastModule {
     func apply(old: SwitcherSettings, new: SwitcherSettings) {
         guard coreStarted else { return }
         if old.shortcuts != new.shortcuts {
-            systemKeys.update(for: new.shortcuts)
+            if taps.keyboardReady { systemKeys.update(for: new.shortcuts) } else { systemKeys.restoreAll() }
             taps.gate.setTriggers(new.shortcuts)
         }
         if old.gesture != new.gesture { taps.updateGestureTap() }

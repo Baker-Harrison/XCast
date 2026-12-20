@@ -178,7 +178,7 @@ private final class CaptureMenuDelegate: NSObject, NSMenuDelegate {
         }
         add(.allInOne); menu.addItem(.separator())
         for a: HotkeyAction in [.captureArea, .capturePrevious, .captureFullscreen, .captureWindow, .selfTimer] { add(a) }
-        menu.addSubmenu("Self-Timer Delay", symbol: "timer.circle") { sub in [3, 5, 10].forEach { s in sub.addAction("\(s) seconds") { services.coordinator.selfTimer(seconds: s) } } }
+        menu.addSubmenu("Self-Timer Delay", symbol: "timer.circle") { sub in [3, 5, 10].forEach { (s: Int) in sub.addAction("\(s) seconds") { services.coordinator.selfTimer(seconds: s) } } }
         add(.scrolling); add(.ocr); menu.addItem(.separator())
         add(.recordVideo, title: flow.isActive ? "Stop Recording" : nil); add(.recordGIF); menu.addItem(.separator())
         menu.addAction("Open Image in Annotator…", symbol: "pencil.and.outline") { services.coordinator.openImageFile() }

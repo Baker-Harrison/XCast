@@ -24,8 +24,10 @@ final class RecordingFlow: ObservableObject {
         if isRecording { Task { await stop() }; return }
         if isActive { cancel(); return }
         guard services.context.ensure(.screenRecording, for: "Capture") else { return }
+        let generation = recorderID
         Task {
-            guard let o = await SelectionController.select(services: services, allowWindow: true) else { return }
+            guard generation == recorderID, let o = await SelectionController.select(services: services, allowWindow: true),
+                  generation == recorderID else { return }
             isActive = true; self.gif = gif; phase = .setup; elapsed = 0; selection = o.result
             let screen = o.result.screen, cocoa = screen.cocoaRect(fromLocal: o.result.localRect)
             if case .fullscreen = o.result {} else { border = BorderWindow(rect: cocoa); border?.orderFrontRegardless() }
@@ -52,28 +54,38 @@ final class RecordingFlow: ObservableObject {
         } else if let w = webcam { services.visibleWindowIDs.remove(CGWindowID(w.windowNumber)); w.stop(); w.orderOut(nil); webcam = nil }
     }
 
+    private var startup: Task<Void, Never>?
+    private var recorderID = UUID()
+
     func start() {
         guard !starting, phase == .setup, let sel = selection else { return }; starting = true
-        Task {
-            defer { starting = false }; let cfg = services.config
+        startup = Task {
+            defer { if !Task.isCancelled { starting = false; startup = nil } }
+            guard !Task.isCancelled else { return }
+            let cfg = services.config
             if cfg.recMic {
-                guard await AVCaptureDevice.requestAccess(for: .audio) else { services.showHUD("Microphone access denied", symbol: "mic.slash.fill"); services.settings.value.recMic = false; return }
-                guard isActive else { return }
+                let granted = await AVCaptureDevice.requestAccess(for: .audio)
+                guard !Task.isCancelled else { return }
+                guard granted else { services.showHUD("Microphone access denied", symbol: "mic.slash.fill"); services.settings.value.recMic = false; return }
+                guard isActive, !Task.isCancelled else { return }
             }
             if cfg.recCountdown {
                 phase = .countdown; controls?.orderOut(nil)
-                guard await services.runCountdown(seconds: 3, on: sel.screen), isActive else { cancel(); return }
+                let finished = await services.runCountdown(seconds: 3, on: sel.screen)
+                guard !Task.isCancelled else { return }
+                guard finished, isActive else { cancel(); return }
                 controls?.orderFrontRegardless()
             }
             if cfg.recShowClicks { clicks = ClickVisualizer(); clicks?.ids.forEach { services.visibleWindowIDs.insert($0) } }
             if cfg.recShowKeys && services.context.ensure(.accessibility, for: "Capture") { keys = KeystrokeHUD(screen: sel.screen); if let k = keys { services.visibleWindowIDs.insert(CGWindowID(k.windowNumber)) } }
             do { try await startRecorder(sel); phase = .recording; startedAt = Date(); accumulated = 0; startTicker(); border?.setRecording(true); onStateChange?(true) }
-            catch { services.coordinator.report(error); cleanup() }
+            catch { if !Task.isCancelled { services.coordinator.report(error); cleanup() } }
         }
     }
 
     private func startRecorder(_ sel: SelectionResult) async throws {
         let c = try await services.screenCapture.shareable(), screen = sel.screen, filter: SCContentFilter, size: CGSize
+        try Task.checkCancellation()
         var sourceRect: CGRect?
         switch sel {
         case .window(let info, _):
@@ -86,9 +98,13 @@ final class RecordingFlow: ObservableObject {
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4"), cfg = services.config
         let opts = ScreenRecorder.Options(width: Int(size.width), height: Int(size.height), sourceRect: sourceRect, fps: gif ? max(cfg.clampedGifFPS * 2, 30) : cfg.clampedRecFPS, showsCursor: cfg.recShowCursor, systemAudio: cfg.recSystemAudio && !gif, microphone: cfg.recMic && !gif, quality: cfg.recQuality)
-        recorder = try await ScreenRecorder.start(filter: filter, options: opts, url: url) { [weak self] err in
-            Task { @MainActor in guard let self else { return }; self.services.coordinator.report(err); await self.stop() }
+        let token = UUID()
+        recorderID = token
+        let started = try await ScreenRecorder.start(filter: filter, options: opts, url: url) { [weak self] err in
+            Task { @MainActor in guard let self, self.recorderID == token else { return }; self.services.coordinator.report(err); await self.stop() }
         }
+        guard !Task.isCancelled, isActive else { await started.cancel(); throw CancellationError() }
+        recorder = started
     }
 
     private func startTicker() {
@@ -107,29 +123,49 @@ final class RecordingFlow: ObservableObject {
     }
 
     func restart() {
-        guard let sel = selection, let r = recorder else { return }
-        Task {
-            await r.cancel(); recorder = nil; timer?.invalidate()
-            do { try await startRecorder(sel); phase = .recording; startedAt = Date(); accumulated = 0; elapsed = 0; startTicker() } catch { services.coordinator.report(error); cleanup() }
+        guard !starting, let sel = selection, let r = recorder else { return }
+        starting = true
+        recorderID = UUID()
+        recorder = nil
+        startup = Task {
+            defer { if !Task.isCancelled { starting = false; startup = nil } }
+            await r.cancel()
+            guard !Task.isCancelled else { return }
+            timer?.invalidate()
+            do { try await startRecorder(sel); phase = .recording; startedAt = Date(); accumulated = 0; elapsed = 0; startTicker() } catch { if !Task.isCancelled { services.coordinator.report(error); cleanup() } }
         }
     }
 
     func stop() async {
-        guard let r = recorder else { cleanup(); return }
+        guard let r = recorder else { cancel(); return }
+        recorderID = UUID()
         phase = .finishing; recorder = nil; timer?.invalidate(); let isGif = gif; cleanup()
         do {
             let url = try await r.stop(), asset = AVURLAsset(url: url), cfg = services.config
             var size = CGSize(width: 1280, height: 720)
             if let track = try? await asset.loadTracks(withMediaType: .video).first, let s = try? await track.load(.naturalSize) { size = s }
             let finalItem: CaptureItem
-            if isGif { defer { try? FileManager.default.removeItem(at: url) }; finalItem = try await services.exportGIF(from: url, size: size, save: cfg.saveToDisk) }
-            else { let item = services.history.add(movie: url, kind: .video, size: size); if cfg.saveToDisk { services.exportCopy(of: item) }; finalItem = services.history.item(id: item.id) ?? item }
+            if isGif {
+                finalItem = try await services.exportGIF(from: url, size: size, save: cfg.saveToDisk)
+                try? FileManager.default.removeItem(at: url)
+            } else {
+                let item = try services.history.add(movie: url, kind: .video, size: size)
+                finalItem = try services.finishExport(item, save: cfg.saveToDisk)
+            }
             services.sound.capture(); if cfg.copyToClipboard { services.clipboard.copyFile(services.history.shareURL(finalItem)) }
             services.showHUD(isGif ? "GIF saved" : "Recording saved"); if cfg.showQuickAccess { services.quickAccess.show(finalItem) }
         } catch { services.coordinator.report(error) }
     }
 
-    func cancel() { if let r = recorder { Task { await r.cancel() } }; recorder = nil; cleanup() }
+    func cancel() {
+        recorderID = UUID()
+        startup?.cancel()
+        startup = nil
+        starting = false
+        if let r = recorder { Task { await r.cancel() } }
+        recorder = nil
+        cleanup()
+    }
 
     private func cleanup() {
         timer?.invalidate(); timer = nil; border?.orderOut(nil); border = nil; controls?.orderOut(nil); controls = nil

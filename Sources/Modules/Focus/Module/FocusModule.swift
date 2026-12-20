@@ -14,12 +14,25 @@ public final class FocusModule: XCastModule {
     private nonisolated static let goalRegex = try? NSRegularExpression(pattern: #"^(?:focus\s+|tomato\s+)?goal[:\s]\s*(.+)$"#, options: .caseInsensitive)
 
     public convenience init(context: ModuleContext) {
-        self.init(context: context, model: FocusModel(defaults: context.preferences, storage: FocusStorage(supportDirectory: context.supportDirectory), migratesLegacySettings: context.preferences.isStandard))
+        let live = context.preferences.isStandard
+        let blocker = live ? WebsiteBlocker() : WebsiteBlocker(change: { _, _ in nil })
+        let storage = FocusStorage(supportDirectory: context.supportDirectory, blocker: blocker)
+        self.init(context: context, model: FocusModel(defaults: context.preferences, storage: storage, migratesLegacySettings: live))
     }
 
     init(context: ModuleContext, model: FocusModel) { self.context = context; self.model = model }
     public func start() { if controller == nil { controller = FocusController(model: model, host: context.host, moduleID: id) } }
-    public func stop() { controller?.teardown(); controller = nil }
+    public func stop() {
+        guard let controller else { return }
+        controller.teardown()
+        self.controller = nil
+        Task { [weak self] in
+            if let message = await self?.finishBlockingChanges(), let self, self.controller == nil {
+                context.host.showHUD(message, symbol: "exclamationmark.triangle")
+            }
+        }
+    }
+    public func finishBlockingChanges() async -> String? { await model.storage?.blocker.finish() }
     public func menuItems() -> [NSMenuItem] { controller.map { [submenu(delegate: $0)] } ?? [] }
     public func settingsView() -> AnyView? { AnyView(FocusSettingsView(model: model)) }
 
