@@ -36,7 +36,14 @@ final class SMC {
         case "flt ": return size >= 4 && bytes.count >= 4 ? Double(Float(bitPattern: UInt32(bytes[0]) | UInt32(bytes[1]) << 8 | UInt32(bytes[2]) << 16 | UInt32(bytes[3]) << 24)) : nil
         case "ui8 ", "char": return size >= 1 && bytes.count >= 1 ? Double(bytes[0]) : nil
         case "ui16": return size >= 2 && bytes.count >= 2 ? Double(be16()) : nil
-        case "ui32": return size >= 4 && bytes.count >= 4 ? Double(UInt32(bytes[0]) << 24 | UInt32(bytes[1]) << 16 | UInt32(bytes[2]) << 8 | UInt32(bytes[3])) : nil
+        case "ui32":
+            guard size >= 4, bytes.count >= 4 else { return nil }
+            let high: UInt32 = UInt32(bytes[0]) << 24
+            let upper: UInt32 = UInt32(bytes[1]) << 16
+            let lower: UInt32 = UInt32(bytes[2]) << 8
+            let low: UInt32 = UInt32(bytes[3])
+            let value: UInt32 = high | upper | lower | low
+            return Double(value)
         case "si8 ": return size >= 1 && bytes.count >= 1 ? Double(Int8(bitPattern: bytes[0])) : nil
         case "si16": return size >= 2 && bytes.count >= 2 ? Double(Int16(bitPattern: be16())) : nil
         default:
