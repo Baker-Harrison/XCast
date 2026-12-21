@@ -176,7 +176,7 @@ struct GeneralSettingsView: View {
                 if settings.shortcutUnavailable {
                     Label("This shortcut is unavailable. Choose another combination.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
                 }
-                Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                Toggle("Launch at login", isOn: Binding(get: { launchAtLogin }, set: { enabled in setLaunchAtLogin(enabled) }))
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
                 Toggle("Show menu bar icon", isOn: $settings.showMenuBarIcon)
             }
