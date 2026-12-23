@@ -61,7 +61,7 @@ final class WindowManager {
             }
         }
         runningAppsObservation = NSWorkspace.shared.observe(\.runningApplications, options: [.new]) { [weak self] _, _ in
-            Task { @MainActor in self?.promoteProhibitedApps() }
+            Task { @MainActor in self?.reconcileRunningApps() }
         }
         for app in NSWorkspace.shared.runningApplications { addApp(app, initial: true) }
         frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -79,12 +79,18 @@ final class WindowManager {
         prohibited = [:]; nonWindows = [:]; byElement = [:]; windows = [:]; frontPid = nil
     }
 
-    func promoteProhibitedApps() {
-        guard started, !prohibited.isEmpty else { return }
+    func reconcileRunningApps() {
+        guard started else { return }
+        let running = NSWorkspace.shared.runningApplications
+        removeMissingApps(runningPids: Set(running.map(\.processIdentifier)))
         for (pid, app) in prohibited where app.isTerminated || app.activationPolicy != .prohibited {
             prohibited.removeValue(forKey: pid)
             if !app.isTerminated { addApp(app, initial: false) }
         }
+    }
+
+    func removeMissingApps(runningPids: Set<pid_t>) {
+        for pid in apps.keys where !runningPids.contains(pid) { removeApp(pid) }
     }
 
     func addApp(_ running: NSRunningApplication, initial: Bool) {
@@ -93,8 +99,7 @@ final class WindowManager {
         guard running.activationPolicy != .prohibited else { prohibited[pid] = running; return }
         guard !Application.isXPCService(running) else { return }
         prohibited.removeValue(forKey: pid)
-        let app = Application(running, spaces: spaces, callbacks: AXCallbackTarget(pid: pid, manager: self))
-        apps[pid] = app
+        let app = trackApp(running)
         observe(app)
         discoverWindows(app, bruteForce: initial)
         if !initial {
@@ -107,6 +112,13 @@ final class WindowManager {
             }
         }
         notifyChange()
+    }
+
+    func trackApp(_ running: NSRunningApplication) -> Application {
+        let pid = running.processIdentifier
+        let app = Application(running, spaces: spaces, callbacks: AXCallbackTarget(pid: pid, manager: self))
+        apps[pid] = app
+        return app
     }
 
     func removeApp(_ pid: pid_t) {

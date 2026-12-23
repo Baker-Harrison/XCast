@@ -15,6 +15,19 @@ struct SwitcherModuleTests {
         return shortcut
     }
 
+    @Test func missedTerminationDoesNotLeaveAWindowlessEntryAfterRelaunch() {
+        let manager = SwitcherModule(context: .sandboxed("switcher-relaunch")).windows
+        let app = manager.trackApp(.current)
+        app.isRegular = true
+        let shortcut = ShortcutConfig()
+        manager.removeMissingApps(runningPids: [app.pid])
+        #expect(manager.list(for: shortcut, screen: nil).map(\.id) == ["app-\(app.pid)"])
+
+        manager.removeMissingApps(runningPids: [app.pid + 1])
+        #expect(manager.list(for: shortcut, screen: nil).isEmpty)
+        #expect(manager.apps[app.pid] == nil)
+    }
+
     @Test func withoutAccessibilityTheLauncherExplainsWhatIsMissing() throws {
         let context = ModuleContext.sandboxed("switcher-no-ax")
         let switcher = SwitcherModule(context: context)

@@ -29,6 +29,7 @@ extension WindowManager {
     }
 
     func refreshForShow() {
+        reconcileRunningApps()
         spaces.refresh()
         refreshFromWindowServer()
         let now = CFAbsoluteTimeGetCurrent()
