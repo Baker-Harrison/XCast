@@ -17,6 +17,20 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     func set(_ status: MenuBarStatus?, for moduleID: String) { if statuses[moduleID] != status { statuses[moduleID] = status; render(force: false) } }
     func menuNeedsUpdate(_ menu: NSMenu) { menu.removeAllItems(); populate(menu) }
 
+    static func populate(_ menu: NSMenu, shortcut: HotKeyCombo, open: @escaping @MainActor () -> Void,
+                         allTools: @escaping @MainActor () -> Void, settings: @escaping @MainActor () -> Void) {
+        let launcher = menu.addAction("Open XCast", symbol: "command", action: open)
+        launcher.toolTip = shortcut.displayString
+        if let key = KeyNames.character(for: Int(shortcut.keyCode), asciiLayout: true), key.count == 1 {
+            launcher.keyEquivalent = key.lowercased()
+            launcher.keyEquivalentModifierMask = shortcut.modifierFlags
+        }
+        menu.addAction("All Tools", symbol: "square.grid.2x2", action: allTools)
+        menu.addItem(.separator())
+        menu.addAction("Settings…", symbol: "gearshape", key: ",", action: settings)
+        menu.addAction("Quit XCast", symbol: "power", key: "q") { NSApp.terminate(nil) }
+    }
+
     private func updateVisibleStatus() {
         let onScreen = item.map { $0.button?.window?.occlusionState.contains(.visible) ?? true } ?? false
         let id = onScreen ? statuses.max { $0.value.importance < $1.value.importance }?.key : nil

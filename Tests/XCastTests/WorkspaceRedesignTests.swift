@@ -93,6 +93,24 @@ struct WorkspaceRedesignTests {
         #expect(vm.items.first?.title == "Media Action")
     }
 
+    @Test func statusMenuOpensAllToolsWithoutModuleSubmenus() {
+        let vm = makeViewModel(modules: [StubWorkspaceModule(id: "focus", name: "Focus")])
+        vm.prepareForShow()
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        MenuBarController.populate(menu, shortcut: .defaultLauncher, open: {}, allTools: vm.openAllTools, settings: {})
+        #expect(menu.items.map(\.title) == ["Open XCast", "All Tools", "", "Settings…", "Quit XCast"])
+        #expect(menu.items[2].isSeparatorItem)
+        #expect(menu.items.allSatisfy { $0.submenu == nil && ($0.isSeparatorItem || $0.image != nil) })
+        #expect(menu.items.map(\.keyEquivalent) == [" ", "", "", ",", "q"])
+        #expect(menu.items[0].keyEquivalentModifierMask == .option)
+        menu.performActionForItem(at: 1)
+        #expect(vm.currentScreen is ToolDirectory)
+        menu.performActionForItem(at: 1)
+        vm.pop()
+        #expect(vm.isAtRoot)
+    }
+
     @Test func directoryOpensFromAnExplicitSearch() throws {
         let vm = makeViewModel(modules: [])
         vm.prepareForShow()

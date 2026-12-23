@@ -108,19 +108,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, XCastHosting {
     }
 
     private func fillStatusMenu(_ menu: NSMenu) {
-        let open = menu.addAction("Open XCast", symbol: "command") { [weak self] in self?.launcher.show() }
-        open.toolTip = environment.settings.launcherHotKey.displayString
-        menu.addItem(.separator())
-        menu.addSubmenu("Tools", symbol: "square.grid.2x2") { tools in
-            for ws in WorkspaceDescriptor.all where ws.id == "clipboard" || environment.modules.module(withID: ws.id) != nil {
-                tools.addAction(ws.menuTitle, symbol: ws.menuSymbol) { [weak self] in self?.launcher.openWorkspace(ws.id) }
-            }
-        }
-        let moduleItems = environment.modules.menuItems()
-        if !moduleItems.isEmpty { menu.addItem(.separator()); moduleItems.forEach(menu.addItem) }
-        menu.addItem(.separator())
-        menu.addAction("Settings…", key: ",") { [weak self] in self?.launcher.hide(); self?.settingsWindow.show() }
-        menu.addItem(NSMenuItem(title: "Quit XCast", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        MenuBarController.populate(menu, shortcut: environment.settings.launcherHotKey, open: { [weak self] in
+            self?.launcher.show()
+        }, allTools: { [weak self] in
+            guard let self else { return }
+            launcher.show()
+            launcher.viewModel.openAllTools()
+        }, settings: { [weak self] in
+            self?.launcher.hide()
+            self?.settingsWindow.show()
+        })
     }
 
     private func buildMainMenu() {

@@ -96,7 +96,6 @@ final class ModuleRegistry: ObservableObject {
     func commandItems() -> [ResultItem] { commandSections().flatMap(\.items) }
     func livePills() -> [ModuleLivePill] { active.flatMap { $0.livePills() }.sorted { $0.priority > $1.priority } }
     func workspace(for moduleID: String) -> ModuleWorkspace? { module(withID: moduleID)?.workspace() }
-    func menuItems() -> [NSMenuItem] { active.flatMap { $0.menuItems() } }
     func fallbackItems(_ query: String) -> [ResultItem] { active.flatMap { m in m.fallbackResults(for: query).map { ModuleItems.item($0, module: m, idPrefix: "fallback:\(m.id)") } } }
     func queryItems(_ query: String) -> [ResultItem] {
         let wantsPlayback = ["now playing", "spotify", "music", "media", "player"].contains(query.lowercased())

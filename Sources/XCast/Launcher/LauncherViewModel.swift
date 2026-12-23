@@ -77,6 +77,12 @@ final class LauncherViewModel: ObservableObject {
             .filter { $0.id == "clipboard" || environment.modules.module(withID: $0.id) != nil }
     }
 
+    func openAllTools() {
+        guard !(currentScreen is ToolDirectory) else { return }
+        popToRoot()
+        push(ToolDirectory(environment: environment))
+    }
+
     func openWorkspace(_ id: String) {
         if id == "monitor", controller != nil, let ws = environment.modules.workspace(for: id) {
             close(); environment.modules.monitorInspector.present(ws) { [weak self] in self?.openSettings(.module(id)) }; return
